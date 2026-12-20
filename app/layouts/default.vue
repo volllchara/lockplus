@@ -40,15 +40,6 @@ const route = useRoute()
                 Поиск матча
               </NuxtLink>
             </li>
-            <li>
-              <NuxtLink
-                class="site-nav__link site-nav__link--accent"
-                :class="{ 'site-nav__link--active': route.path === '/match/demo' }"
-                to="/match/demo"
-              >
-                Демо-матч
-              </NuxtLink>
-            </li>
           </ul>
         </nav>
       </div>
@@ -160,11 +151,6 @@ const route = useRoute()
     &:hover {
       color: var(--color-text-primary);
       background: var(--color-bg-elevated);
-    }
-
-    &--accent {
-      border-color: var(--color-border-subtle);
-      color: var(--color-weapon-light);
     }
 
     &--active {

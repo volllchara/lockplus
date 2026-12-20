@@ -2,9 +2,21 @@
 import type { ThreatProfile } from '~~/shared/types/deadlock'
 import { formatSeverityLabel } from '~/utils/formatters'
 
-defineProps<{
+const props = defineProps<{
   threat: ThreatProfile
 }>()
+
+const economyLabel = computed(() => {
+  const diff = props.threat.context.netWorthDiffPct
+  const sign = diff > 0 ? '+' : ''
+  if (props.threat.context.economyState === 'ahead') return `Впереди (${sign}${diff}%)`
+  if (props.threat.context.economyState === 'behind') return `Отставание (${diff}%)`
+  return `Ровно (${sign}${diff}%)`
+})
+
+const laneOpponentsLabel = computed(() =>
+  props.threat.context.laneOpponents.map((o) => o.heroName).join(', '),
+)
 </script>
 
 <template>
@@ -165,6 +177,25 @@ defineProps<{
           Мобильных / ченелинг целей:
         </dt>
         <dd>{{ threat.enemyMobilityThreats }}</dd>
+      </div>
+      <div class="threat-foot__item">
+        <dt>Экономика:</dt>
+        <dd>{{ economyLabel }}</dd>
+      </div>
+      <div class="threat-foot__item">
+        <dt>Фокус по тебе:</dt>
+        <dd>{{ threat.context.focusPressure }}x от ср. команды</dd>
+      </div>
+      <div v-if="laneOpponentsLabel" class="threat-foot__item">
+        <dt>Противники на линии:</dt>
+        <dd>{{ laneOpponentsLabel }}</dd>
+      </div>
+      <div class="threat-foot__item">
+        <dt>Урон союзников:</dt>
+        <dd>
+          {{ threat.context.allyDamageSplit.bulletPct }}% Bullet /
+          {{ threat.context.allyDamageSplit.spiritPct }}% Spirit
+        </dd>
       </div>
     </dl>
   </section>

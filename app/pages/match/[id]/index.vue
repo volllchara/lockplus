@@ -49,6 +49,7 @@ const rankFilterOptions = computed(() => {
 })
 
 function selectPlayer(accountId: number) {
+  if (accountId === selectedAccountId.value) return
   router.replace({
     query: {
       ...route.query,
@@ -59,6 +60,8 @@ function selectPlayer(accountId: number) {
 
 function onRankFilterChange(event: Event) {
   const value = (event.target as HTMLSelectElement).value
+  const current = selectedMinBadge.value ? String(selectedMinBadge.value) : ''
+  if (value === current) return
   const nextQuery = { ...route.query }
   if (value) {
     nextQuery.minBadge = value
@@ -68,7 +71,7 @@ function onRankFilterChange(event: Event) {
   router.replace({ query: nextQuery })
 }
 
-const groupMode = ref<'category' | 'stage'>('category')
+const groupMode = ref<'category' | 'stage' | 'order'>('category')
 const analysisSectionRef = ref<HTMLElement | null>(null)
 const rankSelectId = useId()
 
@@ -76,36 +79,133 @@ const shareCardUrl = computed(() => {
   if (!selectedAccountId.value) return null
   const params = new URLSearchParams({ player: String(selectedAccountId.value) })
   if (selectedMinBadge.value) params.set('minBadge', String(selectedMinBadge.value))
-  if (groupMode.value === 'stage') params.set('group', 'stage')
+  if (groupMode.value !== 'category') params.set('group', groupMode.value)
   return `/match/${matchIdParam.value}/card?${params.toString()}`
 })
 
-const {
-  data: analysis,
-  status: analysisStatus,
-  error: analysisFetchError,
-} = await useAsyncData<MatchBuildAnalysis | null>(
-  () => `analysis-${matchIdParam.value}-${selectedAccountId.value ?? 'none'}-${selectedMinBadge.value ?? 'auto'}`,
-  async () => {
-    if (!matchIdParam.value || !selectedAccountId.value) return null
-    const query: Record<string, string | number> = { player: selectedAccountId.value }
-    if (selectedMinBadge.value) query.minBadge = selectedMinBadge.value
-    return await $fetch<MatchBuildAnalysis>(`/api/match/${matchIdParam.value}/analyze`, { query })
-  },
-  {
-    watch: [matchIdParam, selectedAccountId, selectedMinBadge],
+const analysisCache = new Map<string, MatchBuildAnalysis>()
+const analysis = ref<MatchBuildAnalysis | null>(null)
+const analysisLoading = ref(false)
+const analysisError = ref<string | null>(null)
+
+let activeAbortController: AbortController | null = null
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let requestSeq = 0
+
+function isClientAbort(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const e = err as { name?: unknown; cause?: { name?: unknown } }
+  return e.name === 'AbortError' || e.cause?.name === 'AbortError'
+}
+
+function extractAnalysisError(err: unknown): string {
+  const e = err as { data?: { statusMessage?: string }; statusMessage?: string } | null
+  return e?.data?.statusMessage || e?.statusMessage || 'Не удалось выполнить анализ билда.'
+}
+
+function cancelPendingAnalysis() {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
+  if (activeAbortController) {
+    activeAbortController.abort()
+    activeAbortController = null
+  }
+}
+
+async function fetchAnalysisNow(matchId: string, accountId: number, minBadge: number | null) {
+  const cacheKey = `${matchId}:${accountId}:${minBadge ?? 'auto'}`
+  const cached = analysisCache.get(cacheKey)
+  if (cached) {
+    analysis.value = cached
+    analysisError.value = null
+    analysisLoading.value = false
+    return
+  }
+
+  const seq = ++requestSeq
+  const controller = new AbortController()
+  activeAbortController = controller
+  analysisLoading.value = true
+  analysisError.value = null
+
+  try {
+    const query: Record<string, string | number> = { player: accountId }
+    if (minBadge) query.minBadge = minBadge
+
+    const result = await $fetch<MatchBuildAnalysis>(`/api/match/${matchId}/analyze`, {
+      query,
+      signal: controller.signal,
+    })
+
+    if (seq !== requestSeq) return
+    analysisCache.set(cacheKey, result)
+    analysis.value = result
+    analysisLoading.value = false
+  } catch (err: unknown) {
+    if (seq !== requestSeq || isClientAbort(err)) return
+    analysisError.value = extractAnalysisError(err)
+    analysisLoading.value = false
+  } finally {
+    if (activeAbortController === controller) {
+      activeAbortController = null
+    }
+  }
+}
+
+// Initial SSR/hydration load when player query param is already in URL
+if (matchIdParam.value && selectedAccountId.value) {
+  const initialKey = `analysis-ssr-${matchIdParam.value}-${selectedAccountId.value}-${selectedMinBadge.value ?? 'auto'}`
+  const { data: initialData, error: initialErr } = await useAsyncData<MatchBuildAnalysis | null>(
+    initialKey,
+    async () => {
+      if (!matchIdParam.value || !selectedAccountId.value) return null
+      const query: Record<string, string | number> = { player: selectedAccountId.value }
+      if (selectedMinBadge.value) query.minBadge = selectedMinBadge.value
+      return await $fetch<MatchBuildAnalysis>(`/api/match/${matchIdParam.value}/analyze`, { query })
+    },
+  )
+  if (initialData.value) {
+    const cacheKey = `${matchIdParam.value}:${selectedAccountId.value}:${selectedMinBadge.value ?? 'auto'}`
+    analysisCache.set(cacheKey, initialData.value)
+    analysis.value = initialData.value
+  } else if (initialErr.value) {
+    analysisError.value = extractAnalysisError(initialErr.value)
+  }
+}
+
+watch(
+  [matchIdParam, selectedAccountId, selectedMinBadge],
+  ([matchId, accountId, minBadge]) => {
+    cancelPendingAnalysis()
+    if (!matchId || !accountId) {
+      analysis.value = null
+      analysisError.value = null
+      analysisLoading.value = false
+      return
+    }
+
+    const cacheKey = `${matchId}:${accountId}:${minBadge ?? 'auto'}`
+    const cached = analysisCache.get(cacheKey)
+    if (cached) {
+      analysis.value = cached
+      analysisError.value = null
+      analysisLoading.value = false
+      return
+    }
+
+    analysisLoading.value = true
+    analysisError.value = null
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null
+      void fetchAnalysisNow(matchId, accountId, minBadge)
+    }, 220)
   },
 )
 
-const analysisLoading = computed(() => analysisStatus.value === 'pending')
-const analysisError = computed(() => {
-  if (!analysisFetchError.value) return null
-  return (
-    (analysisFetchError.value as { data?: { statusMessage?: string }; statusMessage?: string })?.data
-      ?.statusMessage
-    || analysisFetchError.value.statusMessage
-    || 'Не удалось выполнить анализ билда.'
-  )
+onBeforeUnmount(() => {
+  cancelPendingAnalysis()
 })
 
 watch(selectedAccountId, (playerId, prevPlayerId) => {
@@ -128,7 +228,6 @@ useHead(() => ({
       <div class="match-bar__info">
         <div class="match-bar__eyebrow">
           <NuxtLink class="match-bar__back" to="/">← Все матчи</NuxtLink>
-          <span v-if="roster?.isDemo" class="demo-pill">Демо-матч</span>
           <span v-if="roster?.matchRank" class="rank-pill">
             <img
               v-if="roster.matchRank.imageUrl"
@@ -171,7 +270,7 @@ useHead(() => ({
       </div>
 
       <div class="match-bar__search">
-        <MatchSearchForm :initial-match-id="matchIdParam === 'demo' ? '' : matchIdParam" compact />
+        <MatchSearchForm :initial-match-id="matchIdParam" compact />
       </div>
     </header>
 
@@ -195,9 +294,6 @@ useHead(() => ({
         <button type="button" class="action-btn" @click="refreshRoster()">
           Повторить
         </button>
-        <NuxtLink class="action-btn action-btn--soul" to="/match/demo">
-          Открыть демо-матч
-        </NuxtLink>
       </div>
     </section>
 
@@ -207,6 +303,7 @@ useHead(() => ({
         :players="roster.players"
         :winning-team="roster.winningTeam"
         :selected-account-id="selectedAccountId"
+        :loading-account-id="analysisLoading ? selectedAccountId : null"
         @select="selectPlayer"
       />
 
@@ -345,6 +442,7 @@ useHead(() => ({
           <BuildComparison
             :actual-build="analysis.actualBuild"
             :recommended-build="analysis.recommendedBuild"
+            :purchase-order="analysis.purchaseOrder"
             :missed-high-impact-items="analysis.missedHighImpactItems"
             :initial-group-mode="groupMode"
             @update:group-mode="groupMode = $event"
@@ -493,18 +591,6 @@ useHead(() => ({
   }
 }
 
-.demo-pill {
-  padding: 2px 8px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-soul);
-  background: var(--color-soul-soft);
-  border: 1px solid rgba(112, 248, 193, 0.35);
-  border-radius: var(--radius-pill);
-}
-
 .rank-pill {
   display: inline-flex;
   align-items: center;
@@ -569,11 +655,6 @@ useHead(() => ({
 
   &:hover {
     background: var(--color-bg-hover);
-  }
-
-  &--soul {
-    color: var(--color-soul);
-    border-color: rgba(112, 248, 193, 0.4);
   }
 }
 

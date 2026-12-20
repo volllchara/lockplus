@@ -21,7 +21,6 @@
   --color-weapon: #ec9719;
   --color-weapon-light: #ffd18d;
   --color-weapon-deep: #302306;
-  --color-weapon-soft: rgba(236, 151, 25, 0.14);
 
   --color-vitality: #7bba1d;
   --color-vitality-light: #d3fc96;
@@ -39,16 +38,12 @@
 
   --color-team-amber: #d4860b;
   --color-team-amber-bright: #fbdca0;
-  --color-team-amber-soft: rgba(212, 134, 11, 0.14);
 
   --color-team-sapphire: #4d75c3;
   --color-team-sapphire-bright: #bdcbff;
-  --color-team-sapphire-soft: rgba(77, 117, 195, 0.16);
 
   // Semantic feedback
-  --color-status-good: #7bba1d;
   --color-status-good-soft: rgba(123, 186, 29, 0.15);
-  --color-status-warn: #ec9719;
   --color-status-warn-soft: rgba(236, 151, 25, 0.15);
   --color-status-danger: #e05252;
   --color-status-danger-soft: rgba(224, 82, 82, 0.16);
@@ -81,7 +76,6 @@
   --radius-xs: 3px;
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
   --radius-pill: 999px;
 
   --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.35);

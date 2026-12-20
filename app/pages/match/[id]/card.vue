@@ -16,8 +16,12 @@ const minBadge = computed(() => {
   const n = Number(route.query.minBadge)
   return Number.isInteger(n) && n >= 11 && n <= 116 ? n : null
 })
-const initialGroupMode = computed<'category' | 'stage'>(() =>
-  route.query.group === 'stage' ? 'stage' : 'category',
+const initialGroupMode = computed<'category' | 'stage' | 'order'>(() =>
+  route.query.group === 'stage'
+    ? 'stage'
+    : route.query.group === 'order'
+      ? 'order'
+      : 'category',
 )
 
 const {
@@ -228,6 +232,7 @@ useHead(() => ({
         <BuildComparison
           :actual-build="analysis.actualBuild"
           :recommended-build="analysis.recommendedBuild"
+          :purchase-order="analysis.purchaseOrder"
           :missed-high-impact-items="analysis.missedHighImpactItems"
           :initial-group-mode="initialGroupMode"
         />

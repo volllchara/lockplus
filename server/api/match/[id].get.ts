@@ -20,7 +20,6 @@ export interface MatchRosterPlayer {
 
 export interface MatchRosterResponse {
   matchId: number
-  isDemo: boolean
   durationS: number
   startTime: number
   winningTeam: 0 | 1
@@ -60,7 +59,6 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
 
   return {
     matchId: match.matchId,
-    isDemo: match.isDemo,
     durationS: match.durationS,
     startTime: match.startTime,
     winningTeam: match.winningTeam,

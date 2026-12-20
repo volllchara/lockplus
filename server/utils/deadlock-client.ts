@@ -1,3 +1,23 @@
+import {
+  AnalyticsApi,
+  AssetsBucketApi,
+  Configuration,
+  HeroesApi,
+  ItemsApi,
+  MatchesApi,
+  RanksApi,
+  SteamApi,
+  type ClickhouseMatchInfo,
+  type HashMapItemSlotTypeVecMapModCostBonusValueInner,
+  type Hero,
+  type Item,
+  type ItemFlowStats,
+  type ItemPermutationStats,
+  type ItemStats,
+  type ItemWpaStats,
+  type Rank,
+  type Upgrade,
+} from 'deadlock_api_client'
 import { createError } from 'h3'
 import { DEFAULT_HERO_COST_BONUSES } from '~~/shared/analyzer/investments'
 import { computeMedianBadge, DEFAULT_FALLBACK_MIN_BADGE } from '~~/shared/analyzer/ranks'
@@ -7,129 +27,34 @@ import type {
   CostBonusStep,
   DamageMatrixDealer,
   DeadlockCatalog,
+  DeadlockSemanticIcons,
   HeroCostBonuses,
   ItemFlowData,
   ItemPairStat,
   ItemSlotType,
   ItemStatEntry,
+  ItemWpaEntry,
   MatchPlayer,
   NormalizedMatch,
   RankTierInfo,
 } from '~~/shared/types/deadlock'
-import { createDemoMatch, DEMO_MATCH_ID } from './demo-match'
 
-interface RawCostBonusStep {
-  gold_threshold?: number
-  bonus?: number
+/**
+ * `/v1/matches/{match_id}/metadata` is typed as `object` in the OpenAPI schema
+ * because it mirrors the decoded Valve protobuf `CMsgMatchMetaDataContents`.
+ */
+interface MatchMetadataPayload {
+  match_info?: MatchMetadataInfo
 }
 
-interface RawHero {
-  id: number
-  class_name: string
-  name: string
-  hero_type?: string | null
-  images?: {
-    icon_hero_card_webp?: string
-    icon_hero_card?: string
-    icon_image_small_webp?: string
-    icon_image_small?: string
-    top_bar_vertical_image_webp?: string
-    top_bar_vertical_image?: string
-    background_image_webp?: string
-    background_image?: string
-    name_image?: string
-  }
-  colors?: {
-    ui?: [number, number, number]
-  }
-  cost_bonuses?: {
-    weapon?: RawCostBonusStep[]
-    vitality?: RawCostBonusStep[]
-    spirit?: RawCostBonusStep[]
-  }
-}
-
-interface RawItem {
-  id: number
-  class_name: string
-  name: string
-  item_slot_type?: string
-  item_tier?: number
-  cost?: number
-  is_active_item?: boolean
-  shopable?: boolean
-  image_webp?: string
-  image?: string
-  shop_image_webp?: string
-  shop_image?: string
-  component_items?: string[]
-  description?: {
-    desc?: string
-    active?: string
-    passive?: string
-  }
-}
-
-interface RawRank {
-  tier: number
-  name: string
-  color?: string
-  images?: Record<string, string>
-}
-
-interface RawSteamProfile {
-  account_id: number
-  personaname?: string
-  avatarmedium?: string
-  avatar?: string
-}
-
-interface RawItemStat {
-  item_id: number
-  wins: number
-  losses: number
-  matches: number
-  sold?: number
-  avg_buy_time_s?: number
-  avg_sell_time_s?: number
-}
-
-interface RawFlowPayload {
-  summary?: {
-    matches?: number
-    avg_net_worth?: number
-  }
-  reached_per_column?: number[]
-  reached_wins_per_column?: number[]
-  nodes?: Array<{
-    column: number
-    item_id: number
-    wins: number
-    losses: number
-    matches: number
-    adjusted_win_rate: number
-    avg_net_worth_at_buy?: number
-  }>
-}
-
-interface RawPairStat {
-  item_ids: [number, number]
-  wins: number
-  losses: number
-  matches: number
-}
-
-interface RawMatchMetadataPayload {
-  match_info?: RawMatchInfo
-}
-
-interface RawMatchInfo {
+interface MatchMetadataInfo {
   match_id: number
   duration_s?: number
   start_time?: number
   winning_team?: number
   game_mode?: number
   match_mode?: number
+  average_badge?: number
   average_badge_team0?: number
   average_badge_team1?: number
   objectives?: Array<{
@@ -137,7 +62,7 @@ interface RawMatchInfo {
     team_objective_id?: number
     destroyed_time_s?: number
   }>
-  players?: RawMatchPlayer[]
+  players?: MatchMetadataPlayer[]
   damage_matrix?: {
     damage_dealers?: Array<{
       dealer_player_slot: number
@@ -156,7 +81,7 @@ interface RawMatchInfo {
   }
 }
 
-interface RawMatchPlayer {
+interface MatchMetadataPlayer {
   account_id: number
   player_slot?: number
   team?: number
@@ -180,7 +105,165 @@ interface RawMatchPlayer {
   stats?: Array<Record<string, number>>
 }
 
-function stripMarkup(raw: string | undefined): string {
+function createApiClients() {
+  const config = useRuntimeConfig()
+  const basePath = (config.deadlockApiBase || 'https://api.deadlock-api.com').replace(/\/$/, '')
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  }
+  if (config.deadlockApiKey) {
+    headers['X-API-Key'] = config.deadlockApiKey
+  }
+
+  const configuration = new Configuration({
+    basePath,
+    baseOptions: {
+      timeout: 15000,
+      headers,
+    },
+  })
+
+  return {
+    heroes: new HeroesApi(configuration),
+    items: new ItemsApi(configuration),
+    ranks: new RanksApi(configuration),
+    steam: new SteamApi(configuration),
+    matches: new MatchesApi(configuration),
+    analytics: new AnalyticsApi(configuration),
+    assetsBucket: new AssetsBucketApi(configuration),
+  }
+}
+
+export function isAbortError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const e = err as { code?: unknown; name?: unknown }
+  return e.code === 'ERR_CANCELED' || e.name === 'CanceledError' || e.name === 'AbortError'
+}
+
+function extractHttpErrorInfo(err: unknown): { status: number; retryAfter: string | null } {
+  if (typeof err === 'object' && err !== null) {
+    if ('response' in err) {
+      const response = (
+        err as { response?: { status?: unknown; headers?: Record<string, unknown> } }
+      ).response
+      const status = typeof response?.status === 'number' ? response.status : 502
+      const rawRetry = response?.headers?.['retry-after'] ?? response?.headers?.['Retry-After']
+      const retryAfter = typeof rawRetry === 'string' || typeof rawRetry === 'number'
+        ? String(rawRetry)
+        : null
+      return { status, retryAfter }
+    }
+    if ('status' in err && typeof (err as { status?: unknown }).status === 'number') {
+      return { status: (err as { status: number }).status, retryAfter: null }
+    }
+  }
+  return { status: 502, retryAfter: null }
+}
+
+function toDeadlockError(err: unknown): never {
+  if (isAbortError(err)) {
+    throw err
+  }
+
+  const { status, retryAfter } = extractHttpErrorInfo(err)
+  const retryHint = retryAfter ? ` (повторите через ~${retryAfter} с)` : ''
+
+  if (status === 404) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: 'Матч с таким ID не найден или еще не проиндексирован в Deadlock API.',
+    })
+  }
+  if (status === 429) {
+    throw createError({
+      statusCode: 429,
+      statusMessage: `Deadlock API временно ограничил частоту запросов (429)${retryHint}.`,
+    })
+  }
+  if (status === 503 || status === 504) {
+    throw createError({
+      statusCode: status,
+      statusMessage: `Аналитическая база Deadlock API сейчас перегружена (${status})${retryHint}.`,
+    })
+  }
+
+  throw createError({
+    statusCode: 502,
+    statusMessage: 'Не удалось получить данные от Deadlock API. Попробуйте позже.',
+  })
+}
+
+async function runApiCall<T>(call: () => Promise<{ data: T }>): Promise<T> {
+  try {
+    const response = await call()
+    return response.data
+  } catch (err: unknown) {
+    toDeadlockError(err)
+  }
+}
+
+/**
+ * Simple concurrency semaphore to avoid triggering Deadlock API ClickHouse load shedding
+ * (which advises against sending many uncached analytics queries in parallel).
+ */
+const MAX_CONCURRENT_CLICKHOUSE = 2
+let activeClickhouseCount = 0
+const clickhouseWaitQueue: Array<() => void> = []
+
+async function withClickhouseSlot<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) {
+    const cancel = new Error('Aborted')
+    cancel.name = 'AbortError'
+    throw cancel
+  }
+
+  if (activeClickhouseCount >= MAX_CONCURRENT_CLICKHOUSE) {
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        const idx = clickhouseWaitQueue.indexOf(release)
+        if (idx >= 0) clickhouseWaitQueue.splice(idx, 1)
+        const cancel = new Error('Aborted')
+        cancel.name = 'AbortError'
+        reject(cancel)
+      }
+      const release = () => {
+        signal?.removeEventListener('abort', onAbort)
+        resolve()
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      clickhouseWaitQueue.push(release)
+    })
+  }
+
+  activeClickhouseCount += 1
+  try {
+    return await task()
+  } finally {
+    activeClickhouseCount -= 1
+    const next = clickhouseWaitQueue.shift()
+    if (next) next()
+  }
+}
+
+/**
+ * Quantize `min_unix_timestamp` to UTC midnight so every request within the same UTC day
+ * shares identical query parameters and hits Deadlock API's 1-hour server-side cache.
+ */
+export function quantizeMinTimestampDays(daysAgo: number): number {
+  const nowDayStartS = Math.floor(Date.now() / 86_400_000) * 86_400
+  return nowDayStartS - daysAgo * 86_400
+}
+
+/**
+ * Quantize badge (11..116) to its rank tier start (11, 21, ..., 111) to maximize cache hits
+ * and match `item-wpa-stats` tier resolution.
+ */
+export function quantizeBadgeToTier(badge: number): number {
+  const clamped = Math.max(11, Math.min(116, Math.round(badge || DEFAULT_FALLBACK_MIN_BADGE)))
+  return Math.floor(clamped / 10) * 10 + 1
+}
+
+function stripMarkup(raw: string | null | undefined): string {
   if (!raw) return ''
   return raw
     .replace(/<svg[\s\S]*?<\/svg>/gi, '')
@@ -190,9 +273,12 @@ function stripMarkup(raw: string | undefined): string {
     .slice(0, 180)
 }
 
-function rgbToHex(rgb?: [number, number, number]): string | null {
-  if (!rgb || rgb.length !== 3) return null
-  return `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`
+function rgbToHex(rgb?: number[] | null): string | null {
+  if (!rgb || rgb.length < 3) return null
+  return `#${rgb
+    .slice(0, 3)
+    .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+    .join('')}`
 }
 
 function toSlotType(raw?: string): ItemSlotType {
@@ -200,23 +286,27 @@ function toSlotType(raw?: string): ItemSlotType {
   return 'weapon'
 }
 
+function isUpgradeItem(item: Item): item is Upgrade {
+  return 'item_slot_type' in item
+}
+
 function normalizeCostBonusSteps(
-  raw: RawCostBonusStep[] | undefined,
+  raw: HashMapItemSlotTypeVecMapModCostBonusValueInner[] | undefined,
   fallback: CostBonusStep[],
 ): CostBonusStep[] {
   if (!raw || raw.length === 0) return fallback
   const mapped = raw
     .filter((s) => typeof s.gold_threshold === 'number' && typeof s.bonus === 'number')
     .map((s) => ({
-      goldThreshold: s.gold_threshold!,
-      bonus: s.bonus!,
+      goldThreshold: s.gold_threshold,
+      bonus: s.bonus,
     }))
     .sort((a, b) => a.goldThreshold - b.goldThreshold)
 
   return mapped.length > 0 ? mapped : fallback
 }
 
-function normalizeHeroCostBonuses(raw: RawHero['cost_bonuses']): HeroCostBonuses {
+function normalizeHeroCostBonuses(raw: Hero['cost_bonuses']): HeroCostBonuses {
   return {
     weapon: normalizeCostBonusSteps(raw?.weapon, DEFAULT_HERO_COST_BONUSES.weapon),
     vitality: normalizeCostBonusSteps(raw?.vitality, DEFAULT_HERO_COST_BONUSES.vitality),
@@ -224,81 +314,144 @@ function normalizeHeroCostBonuses(raw: RawHero['cost_bonuses']): HeroCostBonuses
   }
 }
 
-export async function deadlockApiFetch<T>(
-  path: string,
-  query?: Record<string, string | number | boolean | undefined>,
-): Promise<T> {
-  const config = useRuntimeConfig()
-  const base = (config.deadlockApiBase || 'https://api.deadlock-api.com').replace(/\/$/, '')
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-  }
-  if (config.deadlockApiKey) {
-    headers['X-API-Key'] = config.deadlockApiKey
-  }
-
-  try {
-    return await $fetch<T>(`${base}${path}`, {
-      headers,
-      query,
-      timeout: 15000,
-    })
-  } catch (err: unknown) {
-    const status =
-      (err as { response?: { status?: number }; statusCode?: number })?.response?.status
-      ?? (err as { statusCode?: number })?.statusCode
-      ?? 502
-
-    if (status === 404) {
-      throw createError({
-        statusCode: 404,
-        statusMessage: 'Матч с таким ID не найден или еще не проиндексирован в Deadlock API.',
-      })
-    }
-    if (status === 429) {
-      throw createError({
-        statusCode: 429,
-        statusMessage:
-          'Deadlock API временно ограничил частоту запросов (429). Попробуйте через пару секунд или откройте демо-матч.',
-      })
-    }
-
-    throw createError({
-      statusCode: 502,
-      statusMessage: 'Не удалось получить данные от Deadlock API. Попробуйте позже или откройте демо-матч.',
-    })
+function normalizeHeroPopularItems(
+  raw: Hero['popular_items'],
+): CatalogHero['popularItems'] | undefined {
+  if (!raw) return undefined
+  const mapList = (list: typeof raw.early_game) =>
+    list.map((entry) => ({
+      itemId: entry.item_id,
+      pickPct: entry.pick_pct,
+      winratePct: entry.winrate_pct,
+    }))
+  return {
+    early: mapList(raw.early_game),
+    mid: mapList(raw.mid_game),
+    late: mapList(raw.late_game),
   }
 }
 
+function normalizeRankImages(images: Rank['images']): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const [key, value] of Object.entries(images)) {
+    if (typeof value === 'string' && value.length > 0) {
+      result[key] = value
+    }
+  }
+  return result
+}
+
 const CATALOG_TTL_MS = 6 * 60 * 60 * 1000
+const ICONS_TTL_MS = 6 * 60 * 60 * 1000
 const MATCH_TTL_MS = 10 * 60 * 1000
-const ANALYTICS_TTL_MS = 30 * 60 * 1000
-const MAX_CACHED_MATCHES = 24
-const MAX_CACHED_ANALYTICS = 64
+const HERO_ANALYTICS_TTL_MS = 2 * 60 * 60 * 1000
+const MATCHUP_ANALYTICS_TTL_MS = 30 * 60 * 1000
+const LANE_ANALYTICS_TTL_MS = 2 * 60 * 60 * 1000
+const MAX_CACHED_MATCHES = 32
+const MAX_CACHED_HERO_ANALYTICS = 96
+const MAX_CACHED_SCOPED_STATS = 128
+
+interface HeroCoreAnalyticsBundle {
+  baselineStats: ItemStatEntry[]
+  flowData: ItemFlowData | null
+  pairStats: ItemPairStat[]
+  wpaStats: ItemWpaEntry[]
+}
 
 let catalogCache: { data: DeadlockCatalog; expiresAt: number } | null = null
+let iconsCache: { data: DeadlockSemanticIcons; expiresAt: number } | null = null
 const matchCache = new Map<string, { data: NormalizedMatch; expiresAt: number }>()
-const heroAnalyticsCache = new Map<
-  string,
-  {
-    data: {
-      baselineStats: ItemStatEntry[]
-      flowData: ItemFlowData | null
-      pairStats: ItemPairStat[]
-    }
-    expiresAt: number
+const heroAnalyticsCache = new Map<string, { data: HeroCoreAnalyticsBundle; expiresAt: number }>()
+const scopedItemStatsCache = new Map<string, { data: ItemStatEntry[]; expiresAt: number }>()
+
+const inFlightHeroAnalytics = new Map<string, Promise<HeroCoreAnalyticsBundle>>()
+const inFlightScopedStats = new Map<string, Promise<ItemStatEntry[]>>()
+
+function setBoundedCache<V>(
+  map: Map<string, { data: V; expiresAt: number }>,
+  key: string,
+  data: V,
+  ttlMs: number,
+  maxSize: number,
+): void {
+  if (map.size >= maxSize) {
+    const oldest = map.keys().next().value
+    if (oldest) map.delete(oldest)
   }
->()
+  map.set(key, { data, expiresAt: Date.now() + ttlMs })
+}
+
+const ICON_ASSET_SUFFIXES: Record<keyof DeadlockSemanticIcons, string> = {
+  weapon: 'catalog_shop_tab_icon_weapon.webp',
+  vitality: 'catalog_shop_tab_icon_vitality.webp',
+  spirit: 'catalog_shop_tab_icon_spirit.webp',
+  bulletDamage: 'properties/gun.svg',
+  spiritDamage: 'properties/damage_magic_color.svg',
+  meleeDamage: 'properties/armor_melee.svg',
+  bulletResist: 'properties/resist_bullet_color.svg',
+  spiritResist: 'properties/resist_spirit_color.svg',
+  heal: 'properties/heal.svg',
+  antiHeal: 'properties/debuff_healing_reduction.svg',
+  stun: 'properties/condition_stun.svg',
+  silence: 'properties/condition_silence.svg',
+  knockdown: 'properties/condition_knockdown.svg',
+  lifestealBullet: 'properties/health_stealing_bullets_color.svg',
+  lifestealSpirit: 'properties/health_stealing_spirit_color.svg',
+}
+
+function collectLeafUrls(node: unknown, out: string[]): void {
+  if (typeof node === 'string') {
+    out.push(node)
+    return
+  }
+  if (node && typeof node === 'object') {
+    for (const value of Object.values(node as Record<string, unknown>)) {
+      collectLeafUrls(value, out)
+    }
+  }
+}
+
+export async function fetchDeadlockIcons(): Promise<DeadlockSemanticIcons> {
+  if (iconsCache && iconsCache.expiresAt > Date.now()) {
+    return iconsCache.data
+  }
+
+  const clients = createApiClients()
+  const [iconsTree, imagesTree] = await Promise.all([
+    runApiCall(() => clients.assetsBucket.icons()).catch(() => ({})),
+    runApiCall(() => clients.assetsBucket.images()).catch(() => ({})),
+  ])
+
+  const urls: string[] = []
+  collectLeafUrls(iconsTree, urls)
+  collectLeafUrls(imagesTree, urls)
+
+  const resolved = {} as DeadlockSemanticIcons
+  let resolvedCount = 0
+  for (const [key, suffix] of Object.entries(ICON_ASSET_SUFFIXES) as Array<
+    [keyof DeadlockSemanticIcons, string]
+  >) {
+    const found = urls.find((url) => url.endsWith(`/${suffix}`) || url.endsWith(suffix)) ?? ''
+    resolved[key] = found
+    if (found) resolvedCount += 1
+  }
+
+  if (resolvedCount > 0) {
+    iconsCache = { data: resolved, expiresAt: Date.now() + ICONS_TTL_MS }
+  }
+  return resolved
+}
 
 export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
   if (catalogCache && catalogCache.expiresAt > Date.now()) {
     return catalogCache.data
   }
 
+  const clients = createApiClients()
   const [rawHeroes, rawItems, rawRanks] = await Promise.all([
-    deadlockApiFetch<RawHero[]>('/v1/assets/heroes'),
-    deadlockApiFetch<RawItem[]>('/v1/assets/items/by-type/upgrade'),
-    deadlockApiFetch<RawRank[]>('/v1/assets/ranks').catch(() => [] as RawRank[]),
+    runApiCall(() => clients.heroes.listHeroes()),
+    runApiCall(() => clients.items.getItemsByType({ type: 'upgrade' })),
+    runApiCall(() => clients.ranks.listRanks()).catch(() => [] as Rank[]),
   ])
 
   const heroes: Record<number, CatalogHero> = {}
@@ -308,18 +461,21 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
       className: h.class_name,
       name: h.name,
       heroType: h.hero_type ?? null,
-      cardImage: h.images?.icon_hero_card_webp || h.images?.icon_hero_card || '',
-      smallImage: h.images?.icon_image_small_webp || h.images?.icon_image_small || '',
-      verticalImage: h.images?.top_bar_vertical_image_webp || h.images?.top_bar_vertical_image || '',
-      backgroundImage: h.images?.background_image_webp || h.images?.background_image || '',
-      nameSvg: h.images?.name_image || null,
-      accentColor: rgbToHex(h.colors?.ui),
+      cardImage: h.images.icon_hero_card_webp || h.images.icon_hero_card || '',
+      smallImage: h.images.icon_image_small_webp || h.images.icon_image_small || '',
+      verticalImage: h.images.top_bar_vertical_image_webp || h.images.top_bar_vertical_image || '',
+      backgroundImage: h.images.background_image_webp || h.images.background_image || '',
+      nameSvg: h.images.name_image ?? null,
+      accentColor: rgbToHex(h.colors.ui),
       costBonuses: normalizeHeroCostBonuses(h.cost_bonuses),
+      popularItems: normalizeHeroPopularItems(h.popular_items),
     }
   }
 
   const items: Record<number, CatalogItem> = {}
   for (const it of rawItems) {
+    if (!isUpgradeItem(it)) continue
+
     const summary =
       stripMarkup(it.description?.desc) ||
       stripMarkup(it.description?.active) ||
@@ -338,6 +494,7 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
       shopImage: it.shop_image_webp || it.shop_image || it.image_webp || it.image || '',
       summary,
       componentClasses: Array.isArray(it.component_items) ? it.component_items : [],
+      shopFilters: Array.isArray(it.shop_filters) ? it.shop_filters : undefined,
     }
   }
 
@@ -346,8 +503,8 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
     ranks[r.tier] = {
       tier: r.tier,
       name: r.name,
-      color: r.color ?? '#948f84',
-      images: r.images ?? {},
+      color: r.color || '#948f84',
+      images: normalizeRankImages(r.images),
     }
   }
 
@@ -356,7 +513,7 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
   return data
 }
 
-function normalizeDamageMatrix(raw: RawMatchInfo['damage_matrix']): DamageMatrixDealer[] {
+function normalizeDamageMatrix(raw: MatchMetadataInfo['damage_matrix']): DamageMatrixDealer[] {
   if (!raw?.damage_dealers || !raw.source_details?.stat_type || !raw.source_details?.source_name) {
     return []
   }
@@ -398,14 +555,14 @@ function normalizeDamageMatrix(raw: RawMatchInfo['damage_matrix']): DamageMatrix
 
 async function fetchSteamProfilesSafe(
   accountIds: number[],
+  signal?: AbortSignal,
 ): Promise<Map<number, { name: string; avatar: string | null }>> {
   const map = new Map<number, { name: string; avatar: string | null }>()
   if (accountIds.length === 0) return map
 
   try {
-    const profiles = await deadlockApiFetch<RawSteamProfile[]>('/v1/players/steam', {
-      account_ids: accountIds.join(','),
-    })
+    const clients = createApiClients()
+    const profiles = await runApiCall(() => clients.steam.steam({ accountIds }, { signal }))
     for (const p of profiles) {
       if (p.personaname) {
         map.set(p.account_id, {
@@ -414,18 +571,18 @@ async function fetchSteamProfilesSafe(
         })
       }
     }
-  } catch {
+  } catch (err: unknown) {
+    if (isAbortError(err)) throw err
     // Gracefully fall back to generic player labels
   }
 
   return map
 }
 
-export async function fetchNormalizedMatch(rawId: string): Promise<NormalizedMatch> {
-  if (rawId === 'demo' || Number(rawId) === DEMO_MATCH_ID) {
-    return createDemoMatch()
-  }
-
+export async function fetchNormalizedMatch(
+  rawId: string,
+  signal?: AbortSignal,
+): Promise<NormalizedMatch> {
   const numericId = Number(rawId)
   if (!Number.isInteger(numericId) || numericId <= 0) {
     throw createError({
@@ -440,7 +597,11 @@ export async function fetchNormalizedMatch(rawId: string): Promise<NormalizedMat
     return cached.data
   }
 
-  const payload = await deadlockApiFetch<RawMatchMetadataPayload>(`/v1/matches/${numericId}/metadata`)
+  const clients = createApiClients()
+  const payload = (await runApiCall(() =>
+    clients.matches.metadata({ matchId: numericId }, { signal }),
+  )) as MatchMetadataPayload
+
   const info = payload.match_info
   if (!info || !Array.isArray(info.players) || info.players.length === 0) {
     throw createError({
@@ -450,7 +611,7 @@ export async function fetchNormalizedMatch(rawId: string): Promise<NormalizedMat
   }
 
   const accountIds = info.players.map((p) => p.account_id).filter((id) => id > 0)
-  const profileMap = await fetchSteamProfilesSafe(accountIds)
+  const profileMap = await fetchSteamProfilesSafe(accountIds, signal)
 
   const players: MatchPlayer[] = info.players.map((p, index) => {
     const lastStat = p.stats && p.stats.length > 0 ? p.stats[p.stats.length - 1] : undefined
@@ -496,13 +657,15 @@ export async function fetchNormalizedMatch(rawId: string): Promise<NormalizedMat
     }
   })
 
-  // Compute exact match average rank from per-player display ranks, falling back to team average badges
+  // Compute exact match average rank from per-player display ranks, falling back to match/team badges
   const playerMedianBadge = computeMedianBadge(players.map((p) => p.rankBadge))
+  const matchAverageBadge =
+    info.average_badge && info.average_badge >= 11 ? info.average_badge : null
   const teamMedianBadge = computeMedianBadge([
     info.average_badge_team0 && info.average_badge_team0 >= 11 ? info.average_badge_team0 : null,
     info.average_badge_team1 && info.average_badge_team1 >= 11 ? info.average_badge_team1 : null,
   ])
-  const averageBadge = playerMedianBadge ?? teamMedianBadge
+  const averageBadge = playerMedianBadge ?? matchAverageBadge ?? teamMedianBadge
 
   // Compute unlocked Flex slots (9 base + up to 3 Flex) from destroyed enemy objectives
   const unlockedSlotsByTeam: [number, number] | undefined =
@@ -516,7 +679,8 @@ export async function fetchNormalizedMatch(rawId: string): Promise<NormalizedMat
             (o) => (o.team_objective_id ?? 0) >= 5 && (o.team_objective_id ?? 0) <= 8,
           ).length
           const base = destroyedEnemy.filter((o) => (o.team_objective_id ?? 0) >= 9).length
-          const flex = (guardians >= 2 ? 1 : 0) + (walkers >= 2 ? 1 : 0) + (walkers >= 3 || base >= 1 ? 1 : 0)
+          const flex =
+            (guardians >= 2 ? 1 : 0) + (walkers >= 2 ? 1 : 0) + (walkers >= 3 || base >= 1 ? 1 : 0)
           return Math.min(12, 9 + flex)
         }) as [number, number])
       : undefined
@@ -530,59 +694,16 @@ export async function fetchNormalizedMatch(rawId: string): Promise<NormalizedMat
     matchMode: info.match_mode ?? 1,
     averageBadge,
     unlockedSlotsByTeam,
-    isDemo: false,
     players,
     damageMatrix: normalizeDamageMatrix(info.damage_matrix),
   }
 
-  if (matchCache.size >= MAX_CACHED_MATCHES) {
-    const oldestKey = matchCache.keys().next().value
-    if (oldestKey) matchCache.delete(oldestKey)
-  }
-  matchCache.set(cacheKey, { data: normalized, expiresAt: Date.now() + MATCH_TTL_MS })
-
+  setBoundedCache(matchCache, cacheKey, normalized, MATCH_TTL_MS, MAX_CACHED_MATCHES)
   return normalized
 }
 
-async function fetchHeroCoreAnalytics(
-  heroId: number,
-  minAverageBadge: number,
-): Promise<{
-  baselineStats: ItemStatEntry[]
-  flowData: ItemFlowData | null
-  pairStats: ItemPairStat[]
-}> {
-  const cacheKey = `${heroId}:${minAverageBadge}`
-  const cached = heroAnalyticsCache.get(cacheKey)
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.data
-  }
-
-  const sixtyDaysAgo = Math.floor(Date.now() / 1000) - 60 * 24 * 3600
-
-  const [rawStats, rawFlow, rawPairs] = await Promise.all([
-    deadlockApiFetch<RawItemStat[]>('/v1/analytics/item-stats', {
-      hero_id: heroId,
-      min_average_badge: minAverageBadge,
-      min_matches: 35,
-      min_unix_timestamp: sixtyDaysAgo,
-    }).catch(() => [] as RawItemStat[]),
-    deadlockApiFetch<RawFlowPayload>('/v1/analytics/item-flow-stats', {
-      hero_ids: String(heroId),
-      min_average_badge: minAverageBadge,
-      min_matches: 35,
-      min_unix_timestamp: sixtyDaysAgo,
-    }).catch(() => null),
-    deadlockApiFetch<RawPairStat[]>('/v1/analytics/item-permutation-stats', {
-      hero_id: heroId,
-      comb_size: 2,
-      min_average_badge: minAverageBadge,
-      min_matches: 60,
-      min_unix_timestamp: sixtyDaysAgo,
-    }).catch(() => [] as RawPairStat[]),
-  ])
-
-  const baselineStats: ItemStatEntry[] = rawStats.map((row) => ({
+function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
+  return rows.map((row) => ({
     itemId: row.item_id,
     wins: row.wins,
     losses: row.losses,
@@ -591,59 +712,254 @@ async function fetchHeroCoreAnalytics(
     avgBuyTimeS: row.avg_buy_time_s ?? 0,
     avgSellTimeS: row.avg_sell_time_s ?? 0,
   }))
-
-  const flowData: ItemFlowData | null =
-    rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
-      ? {
-          totalMatches: rawFlow.summary?.matches ?? 0,
-          avgNetWorth: rawFlow.summary?.avg_net_worth ?? 35000,
-          reachedPerColumn: rawFlow.reached_per_column ?? [],
-          reachedWinsPerColumn: rawFlow.reached_wins_per_column ?? [],
-          nodes: rawFlow.nodes.map((n) => ({
-            column: n.column,
-            itemId: n.item_id,
-            wins: n.wins,
-            losses: n.losses,
-            matches: n.matches,
-            adjustedWinRate: n.adjusted_win_rate,
-            avgNetWorthAtBuy: n.avg_net_worth_at_buy ?? 0,
-          })),
-        }
-      : null
-
-  const pairStats: ItemPairStat[] = rawPairs
-    .filter((p) => Array.isArray(p.item_ids) && p.item_ids.length === 2)
-    .map((p) => ({
-      itemA: p.item_ids[0],
-      itemB: p.item_ids[1],
-      wins: p.wins,
-      losses: p.losses,
-      matches: p.matches,
-    }))
-
-  const bundle = { baselineStats, flowData, pairStats }
-  if (heroAnalyticsCache.size >= MAX_CACHED_ANALYTICS) {
-    const oldest = heroAnalyticsCache.keys().next().value
-    if (oldest) heroAnalyticsCache.delete(oldest)
-  }
-  heroAnalyticsCache.set(cacheKey, { data: bundle, expiresAt: Date.now() + ANALYTICS_TTL_MS })
-  return bundle
 }
 
-export async function fetchRankFilteredHeroAnalytics(
+function mapWpaStats(rows: ItemWpaStats[]): ItemWpaEntry[] {
+  return rows.map((row) => ({
+    itemId: row.item_id,
+    wpa: row.wpa,
+    wpaLow: row.wpa_low,
+    wpaHigh: row.wpa_high,
+    grade: row.grade,
+    purchases: row.purchases,
+    effectivePurchases: row.effective_purchases,
+  }))
+}
+
+function toApiGameMode(gameMode: number): 'normal' | 'street_brawl' {
+  return gameMode === 4 ? 'street_brawl' : 'normal'
+}
+
+async function fetchHeroCoreAnalytics(
   heroId: number,
-  requestedMinBadge: number,
-  enemyHeroIds: number[],
-): Promise<{
+  tierBadge: number,
+  apiGameMode: 'normal' | 'street_brawl',
+): Promise<HeroCoreAnalyticsBundle> {
+  const minUnixTimestamp = quantizeMinTimestampDays(30)
+  const cacheKey = `${heroId}:${tierBadge}:${apiGameMode}:${minUnixTimestamp}`
+
+  const cached = heroAnalyticsCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data
+  }
+
+  const existing = inFlightHeroAnalytics.get(cacheKey)
+  if (existing) {
+    return existing
+  }
+
+  const promise = (async (): Promise<HeroCoreAnalyticsBundle> => {
+    const clients = createApiClients()
+
+    const [rawStats, rawFlow, rawPairs, rawWpa] = await Promise.all([
+      withClickhouseSlot(() =>
+        runApiCall(() =>
+          clients.analytics.itemStats({
+            heroId,
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 35,
+            minUnixTimestamp,
+          }),
+        ),
+      ).catch(() => [] as ItemStats[]),
+      withClickhouseSlot(() =>
+        runApiCall(() =>
+          clients.analytics.itemFlowStats({
+            heroIds: String(heroId),
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 35,
+            minUnixTimestamp,
+          }),
+        ),
+      ).catch(() => null as ItemFlowStats | null),
+      withClickhouseSlot(() =>
+        runApiCall(() =>
+          clients.analytics.itemPermutationStats({
+            heroId,
+            combSize: 2,
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 60,
+            minUnixTimestamp,
+          }),
+        ),
+      ).catch(() => [] as ItemPermutationStats[]),
+      apiGameMode === 'normal'
+        ? withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.itemWpaStats({
+                heroIds: String(heroId),
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+                minPurchases: 20,
+              }),
+            ),
+          ).catch(() => [] as ItemWpaStats[])
+        : Promise.resolve([] as ItemWpaStats[]),
+    ])
+
+    const baselineStats = mapItemStats(rawStats)
+
+    const flowData: ItemFlowData | null =
+      rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
+        ? {
+            totalMatches: rawFlow.summary.matches,
+            avgNetWorth: rawFlow.summary.avg_net_worth || 35000,
+            reachedPerColumn: rawFlow.reached_per_column,
+            reachedWinsPerColumn: rawFlow.reached_wins_per_column ?? [],
+            nodes: rawFlow.nodes.map((n) => ({
+              column: n.column,
+              itemId: n.item_id,
+              wins: n.wins,
+              losses: n.losses,
+              matches: n.matches,
+              adjustedWinRate: n.adjusted_win_rate,
+              avgNetWorthAtBuy: n.avg_net_worth_at_buy,
+            })),
+            edges: Array.isArray(rawFlow.edges)
+              ? rawFlow.edges.map((e) => ({
+                  fromColumn: e.from_column,
+                  fromItemId: e.from_item_id,
+                  toItemId: e.to_item_id,
+                  wins: e.wins,
+                  losses: e.losses,
+                  matches: e.matches,
+                }))
+              : [],
+          }
+        : null
+
+    const pairStats: ItemPairStat[] = rawPairs
+      .filter((p) => Array.isArray(p.item_ids) && p.item_ids.length === 2)
+      .map((p) => ({
+        itemA: p.item_ids[0]!,
+        itemB: p.item_ids[1]!,
+        wins: p.wins,
+        losses: p.losses,
+        matches: p.matches,
+      }))
+
+    const wpaStats = mapWpaStats(rawWpa)
+
+    const bundle: HeroCoreAnalyticsBundle = { baselineStats, flowData, pairStats, wpaStats }
+
+    // Prevent cache poisoning: never cache completely empty bundles caused by transient 503/429 failures
+    if (baselineStats.length > 0 || flowData !== null || wpaStats.length > 0) {
+      setBoundedCache(
+        heroAnalyticsCache,
+        cacheKey,
+        bundle,
+        HERO_ANALYTICS_TTL_MS,
+        MAX_CACHED_HERO_ANALYTICS,
+      )
+    }
+
+    return bundle
+  })().finally(() => {
+    inFlightHeroAnalytics.delete(cacheKey)
+  })
+
+  inFlightHeroAnalytics.set(cacheKey, promise)
+  return promise
+}
+
+async function fetchScopedEnemyItemStats(params: {
+  heroId: number
+  enemyHeroIds: number[]
+  sameLaneFilter: boolean
+  tierBadge: number
+  apiGameMode: 'normal' | 'street_brawl'
+  minMatches: number
+  ttlMs: number
+  signal?: AbortSignal
+}): Promise<ItemStatEntry[]> {
+  const { heroId, enemyHeroIds, sameLaneFilter, tierBadge, apiGameMode, minMatches, ttlMs, signal } =
+    params
+  if (enemyHeroIds.length === 0) return []
+  if (signal?.aborted) {
+    const cancel = new Error('Aborted')
+    cancel.name = 'AbortError'
+    throw cancel
+  }
+
+  const sortedIds = [...new Set(enemyHeroIds)].sort((a, b) => a - b)
+  const minUnixTimestamp = quantizeMinTimestampDays(30)
+  const cacheKey = `${sameLaneFilter ? 'lane' : 'vs'}:${heroId}:${tierBadge}:${apiGameMode}:${minUnixTimestamp}:${sortedIds.join(',')}`
+
+  const cached = scopedItemStatsCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data
+  }
+
+  const existing = inFlightScopedStats.get(cacheKey)
+  if (existing) {
+    return existing
+  }
+
+  const promise = withClickhouseSlot(async () => {
+    const clients = createApiClients()
+    const rows = await runApiCall(() =>
+      clients.analytics.itemStats(
+        {
+          heroId,
+          enemyHeroIds: sortedIds.join(','),
+          enemyHeroIdsAllMatch: false,
+          sameLaneFilter: sameLaneFilter ? true : undefined,
+          gameMode: apiGameMode,
+          minAverageBadge: tierBadge,
+          minMatches,
+          minUnixTimestamp,
+        },
+        { signal },
+      ),
+    )
+    const mapped = mapItemStats(rows)
+    if (mapped.length > 0) {
+      setBoundedCache(scopedItemStatsCache, cacheKey, mapped, ttlMs, MAX_CACHED_SCOPED_STATS)
+    }
+    return mapped
+  }, signal)
+    .catch((err: unknown) => {
+      if (isAbortError(err)) throw err
+      return [] as ItemStatEntry[]
+    })
+    .finally(() => {
+      inFlightScopedStats.delete(cacheKey)
+    })
+
+  inFlightScopedStats.set(cacheKey, promise)
+  return promise
+}
+
+export async function fetchRankFilteredHeroAnalytics(params: {
+  heroId: number
+  requestedMinBadge: number
+  enemyHeroIds: number[]
+  laneEnemyHeroIds: number[]
+  gameMode: number
+  signal?: AbortSignal
+}): Promise<{
   effectiveMinBadge: number
   baselineStats: ItemStatEntry[]
   matchupStats: ItemStatEntry[]
+  laneStats: ItemStatEntry[]
   flowData: ItemFlowData | null
   pairStats: ItemPairStat[]
+  wpaStats: ItemWpaEntry[]
 }> {
-  const safeRequested = Math.max(11, Math.min(116, Math.round(requestedMinBadge || DEFAULT_FALLBACK_MIN_BADGE)))
-  let effectiveMinBadge = safeRequested
-  let core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge)
+  const { heroId, requestedMinBadge, enemyHeroIds, laneEnemyHeroIds, gameMode, signal } = params
+  const apiGameMode = toApiGameMode(gameMode)
+
+  let effectiveMinBadge = quantizeBadgeToTier(requestedMinBadge)
+  let core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode)
+
+  if (signal?.aborted) {
+    const cancel = new Error('Aborted')
+    cancel.name = 'AbortError'
+    throw cancel
+  }
 
   // If highest rank bracket has too few matches for a rare/new hero, step down one rank tier cleanly
   if (
@@ -652,42 +968,44 @@ export async function fetchRankFilteredHeroAnalytics(
     effectiveMinBadge >= 81
   ) {
     effectiveMinBadge = Math.max(61, effectiveMinBadge - 10)
-    core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge)
+    core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode)
   }
 
-  const sixtyDaysAgo = Math.floor(Date.now() / 1000) - 60 * 24 * 3600
-  const rawMatchup =
-    enemyHeroIds.length > 0
-      ? await deadlockApiFetch<RawItemStat[]>('/v1/analytics/item-stats', {
-          hero_id: heroId,
-          enemy_hero_ids: enemyHeroIds.join(','),
-          enemy_hero_ids_all_match: false,
-          min_average_badge: effectiveMinBadge,
-          min_matches: 25,
-          min_unix_timestamp: sixtyDaysAgo,
-        }).catch(() => [] as RawItemStat[])
-      : []
-
-  const matchupStats: ItemStatEntry[] = rawMatchup.map((row) => ({
-    itemId: row.item_id,
-    wins: row.wins,
-    losses: row.losses,
-    matches: row.matches,
-    sold: row.sold ?? 0,
-    avgBuyTimeS: row.avg_buy_time_s ?? 0,
-    avgSellTimeS: row.avg_sell_time_s ?? 0,
-  }))
+  const [matchupStats, laneStats] = await Promise.all([
+    fetchScopedEnemyItemStats({
+      heroId,
+      enemyHeroIds,
+      sameLaneFilter: false,
+      tierBadge: effectiveMinBadge,
+      apiGameMode,
+      minMatches: 25,
+      ttlMs: MATCHUP_ANALYTICS_TTL_MS,
+      signal,
+    }),
+    fetchScopedEnemyItemStats({
+      heroId,
+      enemyHeroIds: laneEnemyHeroIds,
+      sameLaneFilter: true,
+      tierBadge: effectiveMinBadge,
+      apiGameMode,
+      minMatches: 15,
+      ttlMs: LANE_ANALYTICS_TTL_MS,
+      signal,
+    }),
+  ])
 
   return {
     effectiveMinBadge,
     baselineStats: core.baselineStats,
     matchupStats,
+    laneStats,
     flowData: core.flowData,
     pairStats: core.pairStats,
+    wpaStats: core.wpaStats,
   }
 }
 
-export interface RecentMatchPreview {
+interface RecentMatchPreview {
   matchId: number
   durationS: number
   startTime: number
@@ -696,27 +1014,18 @@ export interface RecentMatchPreview {
 }
 
 export async function fetchRecentStandardMatches(): Promise<RecentMatchPreview[]> {
-  interface RawRecentMatch {
-    match_id: number
-    duration_s: number
-    start_time: number
-    game_mode?: number
-    average_badge?: number | null
-    average_badge_team0?: number | null
-    players?: Array<{ account_id: number }>
-  }
-
   try {
-    const list = await deadlockApiFetch<RawRecentMatch[]>('/v1/matches/recently-fetched')
+    const clients = createApiClients()
+    const list: ClickhouseMatchInfo[] = await runApiCall(() => clients.matches.recentlyFetched())
     return list
-      .filter((m) => (m.players?.length ?? 0) === 12 && m.duration_s >= 900 && m.game_mode !== 4)
+      .filter((m) => m.players.length === 12 && m.duration_s >= 900 && m.game_mode !== 4)
       .sort((a, b) => (b.average_badge ?? 0) - (a.average_badge ?? 0))
       .slice(0, 4)
       .map((m) => ({
         matchId: m.match_id,
         durationS: m.duration_s,
         startTime: m.start_time,
-        playerCount: m.players?.length ?? 12,
+        playerCount: m.players.length,
         averageBadge:
           (m.average_badge && m.average_badge >= 11 ? m.average_badge : null)
           ?? (m.average_badge_team0 && m.average_badge_team0 >= 11 ? m.average_badge_team0 : null),

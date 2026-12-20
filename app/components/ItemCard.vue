@@ -11,6 +11,7 @@ const props = withDefaults(
     pickRatePct?: number | null
     winRate?: number | null
     flowWinRateDelta?: number | null
+    wpaLow?: number | null
     matchupWinRate?: number | null
     timeS?: number | null
     timeLabel?: string
@@ -24,6 +25,7 @@ const props = withDefaults(
     pickRatePct: null,
     winRate: null,
     flowWinRateDelta: null,
+    wpaLow: null,
     matchupWinRate: null,
     timeS: null,
     timeLabel: '',
@@ -126,7 +128,19 @@ const roleMeta = computed(() => {
         </div>
 
         <div
-          v-if="flowWinRateDelta !== null && flowWinRateDelta !== undefined && Math.abs(flowWinRateDelta) >= 0.2"
+          v-if="wpaLow !== null && wpaLow !== undefined && Math.abs(wpaLow) >= 0.2"
+          class="item-card__meta-pair"
+        >
+          <dt class="sr-only">Чистый вклад в вероятность победы (WPA)</dt>
+          <dd
+            class="item-card__wr"
+            :class="wpaLow > 0 ? 'item-card__wr--matchup' : 'item-card__wr--neg'"
+          >
+            {{ wpaLow > 0 ? '+' : '' }}{{ wpaLow.toFixed(1) }} pp WPA
+          </dd>
+        </div>
+        <div
+          v-else-if="flowWinRateDelta !== null && flowWinRateDelta !== undefined && Math.abs(flowWinRateDelta) >= 0.2"
           class="item-card__meta-pair"
         >
           <dt class="sr-only">Влияние на винрейт</dt>

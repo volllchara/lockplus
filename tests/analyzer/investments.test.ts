@@ -80,9 +80,17 @@ describe('ranks', () => {
     const median = computeMedianBadge([84, 86, 85, 85, 83, null, 0])
     expect(median).toBe(85)
 
-    const resolved = resolveBadgeInfo(85)
+    const resolved = resolveBadgeInfo(85, {
+      8: {
+        tier: 8,
+        name: 'Oracle',
+        color: '#955138',
+        images: { subrank5_webp: 'https://cdn.example/oracle5.webp' },
+      },
+    })
     expect(resolved.tier).toBe(8)
     expect(resolved.subrank).toBe(5)
     expect(resolved.label).toBe('Oracle V')
+    expect(resolved.imageUrl).toBe('https://cdn.example/oracle5.webp')
   })
 })

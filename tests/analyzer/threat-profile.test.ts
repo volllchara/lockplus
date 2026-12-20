@@ -89,7 +89,6 @@ function createMatch(): NormalizedMatch {
     gameMode: 1,
     matchMode: 1,
     averageBadge: 85,
-    isDemo: true,
     players: [
       {
         accountId: 10,
@@ -273,5 +272,30 @@ describe('buildThreatProfile', () => {
         profile.incomingDamage.spiritPct +
         profile.incomingDamage.meleePct,
     ).toBe(100)
+  })
+
+  it('does not double-count overlapping playerHealing + selfHealing + teammateHealing and detects lane & economy context', () => {
+    const match = createMatch()
+    // Simulate overlapping stats fields (playerHealing already includes self + teammate)
+    const enemy = match.players[1]!
+    enemy.totals.playerHealing = 10000
+    enemy.totals.selfHealing = 6000
+    enemy.totals.teammateHealing = 4000
+    // Empty damageMatrix to test fallback healing formula
+    match.damageMatrix = []
+
+    const catalog = createCatalog()
+    const profile = buildThreatProfile(match, match.players[0]!, catalog)
+
+    // Without double-counting, total enemy healing must NOT be 10000 + 6000 + 4000 = 20000
+    const expectedNonDoubled = match.players
+      .filter((p) => p.team !== match.players[0]!.team)
+      .reduce((s, e) => s + Math.max(e.totals.playerHealing, e.totals.selfHealing + e.totals.teammateHealing), 0)
+    expect(profile.enemyHealingTotal).toBe(expectedNonDoubled)
+
+    // Context signals must be populated
+    expect(['ahead', 'even', 'behind']).toContain(profile.context.economyState)
+    expect(profile.context.focusPressure).toBeGreaterThanOrEqual(0.5)
+    expect(profile.context.laneOpponents.length).toBeGreaterThan(0)
   })
 })

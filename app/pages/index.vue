@@ -39,12 +39,8 @@ useHead({
       <div class="hero__panel">
         <MatchSearchForm />
 
-        <div class="hero__actions">
-          <NuxtLink class="demo-btn" to="/match/demo">
-            Демо-матч
-          </NuxtLink>
+        <div v-if="recentMatches && recentMatches.length > 0" class="hero__actions">
           <ul
-            v-if="recentMatches && recentMatches.length > 0"
             class="recent-list"
             aria-label="Недавние матчи"
           >
@@ -129,31 +125,6 @@ useHead({
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-xs);
-  }
-}
-
-.demo-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 34px;
-  padding: 0 0.9rem;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  line-height: 1;
-  text-align: center;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-soul);
-  background: var(--color-soul-soft);
-  border: 1px solid rgba(112, 248, 193, 0.32);
-  border-radius: var(--radius-sm);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
-  @include focus-ring;
-
-  &:hover {
-    background: rgba(112, 248, 193, 0.2);
-    border-color: var(--color-soul);
   }
 }
 

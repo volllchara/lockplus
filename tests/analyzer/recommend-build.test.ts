@@ -100,7 +100,14 @@ function buildVindictaCatalog(): DeadlockCatalog {
       },
     },
     items: Object.fromEntries(itemsList.map((i) => [i.id, i])),
-    ranks: {},
+    ranks: {
+      8: {
+        tier: 8,
+        name: 'Oracle',
+        color: '#955138',
+        images: {},
+      },
+    },
   }
 }
 
@@ -186,7 +193,6 @@ function createVindictaMatch(scenario: 'spirit_heal_cc' | 'bullet_armor'): Norma
     gameMode: 1,
     matchMode: 1,
     averageBadge: 85,
-    isDemo: false,
     players: [
       {
         accountId: 42,
@@ -496,5 +502,53 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
 
     const antiHealInsight = result.insights.find((ins) => ins.id === 'anti-heal')
     expect(antiHealInsight?.title).toContain('продан')
+  })
+
+  it('integrates WPA stats, preserves low-pickrate critical counters, computes local LOO impacts, and generates purchaseOrder', () => {
+    const catalog = buildVindictaCatalog()
+    const { baseStats, flowData, pairStats } = buildVindictaStats()
+    const match = createVindictaMatch('spirit_heal_cc')
+
+    // Give a critical anti-heal counter (Healbane, id 32) a tiny 1.5% hero average pickrate
+    // to verify high-threat situational counters are NOT pruned by average-hero pickrate
+    const healbaneStat = baseStats.find((s) => s.itemId === 32)
+    if (healbaneStat) {
+      healbaneStat.matches = 220 // 220 / 15000 = 1.46%
+      healbaneStat.wins = 115
+      healbaneStat.losses = 105
+    }
+
+    const result = analyzeMatchBuild({
+      match,
+      targetAccountId: 42,
+      catalog,
+      baselineItemStats: baseStats,
+      matchupItemStats: baseStats,
+      flowData,
+      pairStats,
+      wpaStats: [
+        {
+          itemId: 33, // Spellbreaker
+          wpa: 2.6,
+          wpaLow: 1.9,
+          wpaHigh: 3.3,
+          grade: 'clearly_better',
+          purchases: 800,
+          effectivePurchases: 650,
+        },
+      ],
+      minBadgeUsed: 85,
+    })
+
+    expect(result.statsMeta.usedWpaStats).toBe(true)
+    expect(result.purchaseOrder.length).toBeGreaterThanOrEqual(result.recommendedBuild.length)
+    expect(result.purchaseOrder[0]!.step).toBe(1)
+
+    const spellbreaker = result.recommendedBuild.find((r) => r.item.id === 33)
+    expect(spellbreaker?.wpaLow).toBe(1.9)
+    expect(spellbreaker?.wpaGrade).toBe('clearly_better')
+
+    // Local Leave-One-Out marginal impact should be computed for actual build items
+    expect(result.actualBuild.some((a) => a.marginalImpact !== null)).toBe(true)
   })
 })

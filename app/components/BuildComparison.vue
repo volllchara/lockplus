@@ -3,27 +3,33 @@ import type {
   ActualBuildItem,
   BuildStage,
   ItemSlotType,
+  PurchaseStep,
+  PurchaseStepStage,
   RecommendedItem,
 } from '~~/shared/types/deadlock'
-import { formatSlotLabel, formatSoulsExact, formatStageLabel } from '~/utils/formatters'
+import { formatDuration, formatSlotLabel, formatSoulsExact, formatStageLabel } from '~/utils/formatters'
+
+type GroupMode = 'category' | 'stage' | 'order'
 
 const props = withDefaults(
   defineProps<{
     actualBuild: ActualBuildItem[]
     recommendedBuild: RecommendedItem[]
+    purchaseOrder?: PurchaseStep[]
     missedHighImpactItems: RecommendedItem[]
-    initialGroupMode?: 'category' | 'stage'
+    initialGroupMode?: GroupMode
   }>(),
   {
+    purchaseOrder: () => [],
     initialGroupMode: 'category',
   },
 )
 
 const emit = defineEmits<{
-  'update:groupMode': [mode: 'category' | 'stage']
+  'update:groupMode': [mode: GroupMode]
 }>()
 
-const groupMode = ref<'category' | 'stage'>(props.initialGroupMode)
+const groupMode = ref<GroupMode>(props.initialGroupMode)
 
 watch(
   () => props.initialGroupMode,
@@ -32,9 +38,31 @@ watch(
   },
 )
 
-function setGroupMode(mode: 'category' | 'stage') {
+function setGroupMode(mode: GroupMode) {
   groupMode.value = mode
   emit('update:groupMode', mode)
+}
+
+const purchaseStages: Array<{ key: PurchaseStepStage; label: string }> = [
+  { key: 'lane', label: 'Старт линии (800)' },
+  { key: 'early_mid', label: 'Ранний мид' },
+  { key: 'mid', label: 'Мидгейм' },
+  { key: 'late', label: 'Лейт' },
+]
+
+const purchaseStageGroups = computed(() =>
+  purchaseStages
+    .map((st) => ({
+      ...st,
+      steps: props.purchaseOrder.filter((s) => s.stage === st.key),
+    }))
+    .filter((g) => g.steps.length > 0),
+)
+
+function formatStepAction(action: PurchaseStep['action']): string {
+  if (action === 'upgrade') return 'Апгрейд'
+  if (action === 'temporary') return 'Временный'
+  return 'Покупка'
 }
 
 const stages: BuildStage[] = ['early', 'mid', 'late']
@@ -121,6 +149,16 @@ const actualGroups = computed(() => {
         >
           По стадиям
         </button>
+        <button
+          v-if="purchaseOrder.length > 0"
+          type="button"
+          class="view-switch__btn"
+          :class="{ 'view-switch__btn--active': groupMode === 'order' }"
+          :aria-pressed="groupMode === 'order'"
+          @click="setGroupMode('order')"
+        >
+          Закупка от 800
+        </button>
       </fieldset>
     </header>
 
@@ -142,6 +180,7 @@ const actualGroups = computed(() => {
             :pick-rate-pct="entry.pickRatePct"
             :win-rate="entry.metaWinRate"
             :flow-win-rate-delta="entry.flowWinRateDelta"
+            :wpa-low="entry.wpaLow"
             :matchup-win-rate="entry.matchupWinRate"
             :upgrades-from="entry.upgradesFrom"
             :note="entry.reasons[0]"
@@ -150,8 +189,83 @@ const actualGroups = computed(() => {
       </ul>
     </aside>
 
+    <!-- Step-by-step purchase progression (from 800-soul items) -->
+    <section
+      v-if="groupMode === 'order' && purchaseStageGroups.length > 0"
+      class="order-timeline"
+      aria-label="Пошаговая закупка от 800 душ"
+    >
+      <div
+        v-for="stageGroup in purchaseStageGroups"
+        :key="stageGroup.key"
+        class="order-stage"
+      >
+        <h3 class="order-stage__title">{{ stageGroup.label }}</h3>
+        <ol class="order-stage__list">
+          <li
+            v-for="step in stageGroup.steps"
+            :key="`${step.step}-${step.item.id}`"
+            class="order-step"
+            :class="[
+              `order-step--${step.item.slotType}`,
+              step.wasBought ? 'order-step--bought' : 'order-step--missed',
+            ]"
+          >
+            <span class="order-step__num">#{{ step.step }}</span>
+
+            <div class="order-step__art-wrap">
+              <img
+                v-if="step.item.shopImage || step.item.image"
+                class="order-step__art"
+                :src="step.item.shopImage || step.item.image"
+                :alt="step.item.name"
+                width="38"
+                height="38"
+                loading="lazy"
+                decoding="async"
+              >
+              <CategoryIcon v-else :name="step.item.slotType" :size="18" />
+            </div>
+
+            <div class="order-step__body">
+              <div class="order-step__head">
+                <strong class="order-step__name">{{ step.item.name }}</strong>
+                <span class="order-step__tag" :class="`order-step__tag--${step.action}`">
+                  {{ formatStepAction(step.action) }}
+                </span>
+                <span v-if="step.wasBought" class="order-step__status order-step__status--bought">
+                  Куплен{{ step.boughtAtS !== null ? ` · ${formatDuration(step.boughtAtS)}` : '' }}
+                </span>
+              </div>
+
+              <div class="order-step__meta">
+                <span class="order-step__cost">
+                  <SoulIcon :size="11" />
+                  +{{ formatSoulsExact(step.incrementalCost) }}
+                </span>
+                <span class="order-step__cum">
+                  Всего: {{ formatSoulsExact(step.cumulativeSouls) }}
+                </span>
+                <span v-if="step.upgradesFrom" class="order-step__chain">
+                  Из: {{ step.upgradesFrom.name }}
+                </span>
+                <span v-else-if="step.upgradesInto" class="order-step__chain">
+                  -> {{ step.upgradesInto }}
+                </span>
+                <span v-if="step.replacesTempItem" class="order-step__replace">
+                  Продать: {{ step.replacesTempItem }}
+                </span>
+              </div>
+
+              <p class="order-step__reason">{{ step.reason }}</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
     <!-- Side-by-side comparison -->
-    <div class="comparison__columns">
+    <div v-else class="comparison__columns">
       <!-- Optimal Build -->
       <section class="build-column build-column--optimal" aria-labelledby="optimal-col-heading">
         <header class="build-column__header">
@@ -185,6 +299,7 @@ const actualGroups = computed(() => {
                   :pick-rate-pct="rec.pickRatePct"
                   :win-rate="rec.metaWinRate"
                   :flow-win-rate-delta="rec.flowWinRateDelta"
+                  :wpa-low="rec.wpaLow"
                   :matchup-win-rate="rec.matchupWinRate"
                   :time-s="rec.avgBuyTimeS"
                   time-label="ср."
@@ -415,6 +530,175 @@ const actualGroups = computed(() => {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
+  }
+}
+
+.order-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.order-stage {
+  @include deadlock-panel;
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+
+  &__title {
+    font-size: var(--text-xs);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-weapon-light);
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  &__list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-xs);
+
+    @include bp-lg {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+.order-step {
+  display: grid;
+  grid-template-columns: 32px 42px minmax(0, 1fr);
+  gap: var(--space-xs);
+  align-items: center;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-subtle);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+
+  &--weapon {
+    border-left-color: var(--color-weapon);
+  }
+
+  &--vitality {
+    border-left-color: var(--color-vitality);
+  }
+
+  &--spirit {
+    border-left-color: var(--color-spirit);
+  }
+
+  &--bought {
+    background: rgba(123, 186, 29, 0.07);
+  }
+
+  &__num {
+    @include tabular-nums;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+
+  &__art-wrap {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-xs);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    overflow: hidden;
+  }
+
+  &__art {
+    width: 38px;
+    height: 38px;
+    object-fit: cover;
+  }
+
+  &__body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__name {
+    font-size: var(--text-sm);
+    color: var(--color-text-primary);
+  }
+
+  &__tag {
+    padding: 1px 6px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border-radius: var(--radius-xs);
+    background: var(--color-bg-inset);
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border-subtle);
+
+    &--upgrade {
+      color: var(--color-weapon-light);
+      border-color: rgba(236, 151, 25, 0.35);
+    }
+
+    &--temporary {
+      color: var(--color-spirit-light);
+      border-color: rgba(206, 144, 255, 0.35);
+    }
+  }
+
+  &__status {
+    font-size: 0.68rem;
+    font-weight: 600;
+
+    &--bought {
+      color: var(--color-vitality-light);
+    }
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    @include tabular-nums;
+  }
+
+  &__cost {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: 700;
+    color: var(--color-soul);
+  }
+
+  &__chain {
+    color: var(--color-text-secondary);
+  }
+
+  &__replace {
+    color: var(--color-status-danger);
+  }
+
+  &__reason {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    line-height: 1.3;
   }
 }
 </style>

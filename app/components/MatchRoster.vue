@@ -6,6 +6,7 @@ const props = defineProps<{
   players: MatchRosterPlayer[]
   winningTeam: 0 | 1
   selectedAccountId: number | null
+  loadingAccountId?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -69,7 +70,7 @@ const sapphirePlayers = computed(() =>
                     v-if="selectedAccountId === player.accountId"
                     class="player-card__selected-pill"
                   >
-                    Выбран
+                    {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
                   </span>
                 </span>
                 <span class="player-card__persona">{{ player.personaName }}</span>
@@ -137,7 +138,7 @@ const sapphirePlayers = computed(() =>
                     v-if="selectedAccountId === player.accountId"
                     class="player-card__selected-pill"
                   >
-                    Выбран
+                    {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
                   </span>
                 </span>
                 <span class="player-card__persona">{{ player.personaName }}</span>

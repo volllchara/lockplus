@@ -9,7 +9,7 @@ export interface WeightedCounterTag {
  * Weighted tactical counter effectiveness per Deadlock upgrade `class_name`.
  * Verified against live `/v1/assets/items/by-type/upgrade` catalog.
  */
-export const ITEM_COUNTER_WEIGHTS: Record<string, WeightedCounterTag[]> = {
+const ITEM_COUNTER_WEIGHTS: Record<string, WeightedCounterTag[]> = {
   // Anti-heal
   upgrade_healbane: [{ tag: 'anti_heal', weight: 0.9 }],
   upgrade_toxic_bullets: [{ tag: 'anti_heal', weight: 0.95 }],
@@ -108,7 +108,7 @@ export const ITEM_COUNTER_WEIGHTS: Record<string, WeightedCounterTag[]> = {
   upgrade_proc_silence: [{ tag: 'anti_mobility', weight: 0.85 }], // Silencer
 }
 
-export const SUSTAIN_SOURCE_CLASSES = new Set<string>([
+const SUSTAIN_SOURCE_CLASSES = new Set<string>([
   'upgrade_medic_bullets',
   'upgrade_lifestrike_gauntlets',
   'upgrade_vampire',
@@ -156,13 +156,48 @@ export const HIGH_SUSTAIN_HEROES = new Set<string>([
   'hero_victor',
 ])
 
-export function getWeightedCounterTags(className: string): WeightedCounterTag[] {
-  return ITEM_COUNTER_WEIGHTS[className] ?? []
+const SHOP_FILTER_RULES: Array<{ match: RegExp; tag: CounterThreatKey; weight: number }> = [
+  { match: /anti_heal|healing_reduc|heal_reduc/i, tag: 'anti_heal', weight: 0.72 },
+  { match: /spirit_resist|spirit_armor|tech_resist/i, tag: 'spirit_defense', weight: 0.68 },
+  { match: /bullet_resist|bullet_armor|weapon_resist/i, tag: 'bullet_defense', weight: 0.68 },
+  { match: /melee_resist|melee_parry/i, tag: 'melee_defense', weight: 0.75 },
+  { match: /debuff|cleanse|unstoppable|cc_resist/i, tag: 'anti_cc', weight: 0.72 },
+  { match: /bullet_shred|armor_pierce|bullet_resist_shred/i, tag: 'bullet_shred', weight: 0.7 },
+  { match: /spirit_shred|spirit_resist_shred/i, tag: 'spirit_shred', weight: 0.7 },
+  { match: /silence|stun|grounded|disarm|knockdown|root|curse/i, tag: 'anti_mobility', weight: 0.7 },
+]
+
+const SUSTAIN_FILTER_RE = /lifesteal|heal|regen|sustain/i
+
+export function getWeightedCounterTags(
+  className: string,
+  shopFilters?: string[],
+): WeightedCounterTag[] {
+  const manual = ITEM_COUNTER_WEIGHTS[className]
+  if (manual && manual.length > 0) return manual
+  if (!shopFilters || shopFilters.length === 0) return []
+
+  const derived = new Map<CounterThreatKey, number>()
+  for (const filter of shopFilters) {
+    for (const rule of SHOP_FILTER_RULES) {
+      if (rule.match.test(filter)) {
+        const prev = derived.get(rule.tag) ?? 0
+        if (rule.weight > prev) derived.set(rule.tag, rule.weight)
+      }
+    }
+  }
+
+  return [...derived.entries()].map(([tag, weight]) => ({ tag, weight }))
 }
 
-export function getItemTags(className: string): TacticalTag[] {
-  const tags: TacticalTag[] = (ITEM_COUNTER_WEIGHTS[className] ?? []).map((entry) => entry.tag)
-  if (SUSTAIN_SOURCE_CLASSES.has(className)) {
+export function getItemTags(className: string, shopFilters?: string[]): TacticalTag[] {
+  const tags: TacticalTag[] = getWeightedCounterTags(className, shopFilters).map(
+    (entry) => entry.tag,
+  )
+  const isSustainByFilter =
+    Boolean(shopFilters?.some((f) => SUSTAIN_FILTER_RE.test(f))) &&
+    !tags.includes('anti_heal')
+  if (SUSTAIN_SOURCE_CLASSES.has(className) || isSustainByFilter) {
     tags.push('sustain_source')
   }
   return tags

@@ -1,0 +1,298 @@
+import { describe, expect, it } from 'vitest'
+import { buildPurchaseOrder } from '../../shared/analyzer/purchase-order'
+import { buildThreatProfile } from '../../shared/analyzer/threat-profile'
+import { buildUpgradeGraph } from '../../shared/analyzer/upgrade-chains'
+import type {
+  CatalogItem,
+  DeadlockCatalog,
+  ItemFlowData,
+  NormalizedMatch,
+  RecommendedItem,
+} from '../../shared/types/deadlock'
+import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
+
+function mkItem(
+  id: number,
+  className: string,
+  name: string,
+  slotType: 'weapon' | 'vitality' | 'spirit',
+  tier: number,
+  cost: number,
+  componentClasses: string[] = [],
+): CatalogItem {
+  return {
+    id,
+    className,
+    name,
+    slotType,
+    tier,
+    cost,
+    isActive: false,
+    shopable: true,
+    image: '',
+    shopImage: '',
+    summary: '',
+    componentClasses,
+  }
+}
+
+describe('purchase-order (step-by-step from 800 souls)', () => {
+  it('expands 800-soul prerequisites before upgrades, calculates incremental costs, and links temporary lane items', () => {
+    const longRange = mkItem(1, 'upgrade_long_range', 'Long Range', 'weapon', 1, 800)
+    const sharpshooter = mkItem(2, 'upgrade_sharpshooter', 'Sharpshooter', 'weapon', 3, 3200, [
+      'upgrade_long_range',
+    ])
+    const extraRegen = mkItem(3, 'upgrade_medic_bullets', 'Restorative Shot', 'weapon', 1, 800)
+    const healbane = mkItem(4, 'upgrade_healbane', 'Healbane', 'vitality', 2, 1600)
+    const glassCannon = mkItem(5, 'upgrade_glass_cannon', 'Glass Cannon', 'weapon', 4, 6400)
+
+    const catalog: DeadlockCatalog = {
+      heroes: {
+        1: {
+          id: 1,
+          className: 'hero_hornet',
+          name: 'Vindicta',
+          heroType: 'marksman',
+          cardImage: '',
+          smallImage: '',
+          verticalImage: '',
+          backgroundImage: '',
+          nameSvg: null,
+          accentColor: null,
+          costBonuses: DEFAULT_HERO_COST_BONUSES,
+        },
+        2: {
+          id: 2,
+          className: 'hero_atlas',
+          name: 'Abrams',
+          heroType: 'brawler',
+          cardImage: '',
+          smallImage: '',
+          verticalImage: '',
+          backgroundImage: '',
+          nameSvg: null,
+          accentColor: null,
+          costBonuses: DEFAULT_HERO_COST_BONUSES,
+        },
+      },
+      items: {
+        1: longRange,
+        2: sharpshooter,
+        3: extraRegen,
+        4: healbane,
+        5: glassCannon,
+      },
+      ranks: {},
+    }
+
+    const match: NormalizedMatch = {
+      matchId: 12345,
+      durationS: 1800,
+      startTime: 1797000000,
+      winningTeam: 0,
+      gameMode: 1,
+      matchMode: 1,
+      averageBadge: 85,
+      players: [
+        {
+          accountId: 10,
+          personaName: 'Player',
+          avatarUrl: null,
+          playerSlot: 1,
+          team: 0,
+          heroId: 1,
+          kills: 6,
+          deaths: 4,
+          assists: 5,
+          netWorth: 24000,
+          lastHits: 120,
+          denies: 8,
+          assignedLane: 1,
+          level: 15,
+          rankBadge: 85,
+          items: [
+            { itemId: 1, gameTimeS: 180, soldTimeS: 900 },
+            { itemId: 2, gameTimeS: 900, soldTimeS: 0 },
+          ],
+          totals: {
+            playerDamage: 24000,
+            playerDamageTaken: 16000,
+            playerHealing: 1500,
+            selfHealing: 1500,
+            teammateHealing: 0,
+            healPrevented: 0,
+            damageMitigated: 1000,
+            weaponPower: 55,
+            techPower: 10,
+            bulletKills: 5,
+            abilityKills: 1,
+            meleeKills: 0,
+          },
+        },
+        {
+          accountId: 20,
+          personaName: 'AbramsEnemy',
+          avatarUrl: null,
+          playerSlot: 7,
+          team: 1,
+          heroId: 2,
+          kills: 5,
+          deaths: 5,
+          assists: 4,
+          netWorth: 22000,
+          lastHits: 110,
+          denies: 5,
+          assignedLane: 1,
+          level: 15,
+          rankBadge: 85,
+          items: [],
+          totals: {
+            playerDamage: 18000,
+            playerDamageTaken: 28000,
+            playerHealing: 12000,
+            selfHealing: 12000,
+            teammateHealing: 0,
+            healPrevented: 0,
+            damageMitigated: 5000,
+            weaponPower: 30,
+            techPower: 30,
+            bulletKills: 2,
+            abilityKills: 1,
+            meleeKills: 2,
+          },
+        },
+      ],
+      damageMatrix: [],
+    }
+
+    const threatProfile = buildThreatProfile(match, match.players[0]!, catalog)
+    const upgradeGraph = buildUpgradeGraph(catalog.items)
+
+    const recommendedBuild: RecommendedItem[] = [
+      {
+        item: sharpshooter,
+        stage: 'mid',
+        role: 'core',
+        score: 1.2,
+        pickRatePct: 60,
+        metaWinRate: 53,
+        flowWinRateDelta: 1.5,
+        wpaLow: 1.1,
+        wpaGrade: 'better',
+        matchupWinRate: 54,
+        sampleSize: 1000,
+        avgBuyTimeS: 950,
+        wasBought: true,
+        boughtAtS: 900,
+        upgradesFrom: ['Long Range'],
+        tags: [],
+        reasons: ['Кор-слот'],
+      },
+      {
+        item: healbane,
+        stage: 'mid',
+        role: 'counter',
+        score: 1.0,
+        pickRatePct: 35,
+        metaWinRate: 52,
+        flowWinRateDelta: 1.0,
+        wpaLow: 0.8,
+        wpaGrade: 'better',
+        matchupWinRate: 55,
+        sampleSize: 800,
+        avgBuyTimeS: 720,
+        wasBought: false,
+        boughtAtS: null,
+        upgradesFrom: [],
+        tags: ['anti_heal'],
+        reasons: ['Против хила'],
+      },
+      {
+        item: glassCannon,
+        stage: 'late',
+        role: 'core',
+        score: 1.5,
+        pickRatePct: 45,
+        metaWinRate: 55,
+        flowWinRateDelta: 2.0,
+        wpaLow: 1.6,
+        wpaGrade: 'clearly_better',
+        matchupWinRate: 55,
+        sampleSize: 700,
+        avgBuyTimeS: 1500,
+        wasBought: false,
+        boughtAtS: null,
+        upgradesFrom: [],
+        tags: [],
+        reasons: ['Лейт-спайк'],
+      },
+    ]
+
+    const flowData: ItemFlowData = {
+      totalMatches: 5000,
+      avgNetWorth: 28000,
+      reachedPerColumn: [5000, 4500, 3800, 2000],
+      reachedWinsPerColumn: [2500, 2250, 1900, 1000],
+      nodes: [
+        {
+          column: 0,
+          itemId: 3,
+          wins: 1600,
+          losses: 1400,
+          matches: 3000,
+          adjustedWinRate: 0.52,
+          avgNetWorthAtBuy: 1600,
+        },
+        {
+          column: 0,
+          itemId: 1,
+          wins: 1300,
+          losses: 1200,
+          matches: 2500,
+          adjustedWinRate: 0.52,
+          avgNetWorthAtBuy: 2400,
+        },
+      ],
+      edges: [
+        { fromColumn: 0, fromItemId: 3, toItemId: 1, wins: 900, losses: 800, matches: 1700 },
+      ],
+    }
+
+    const steps = buildPurchaseOrder({
+      recommendedBuild,
+      catalog,
+      upgradeGraph,
+      flowData,
+      baselineStats: new Map(),
+      laneStats: new Map(),
+      threatProfile,
+      actualBuyTimeMap: new Map([
+        [1, 180],
+        [2, 900],
+      ]),
+      budget: 24000,
+      targetSlots: 3,
+    })
+
+    // Must start with 800-soul items
+    expect(steps[0]!.item.tier).toBe(1)
+    expect(steps[0]!.item.cost).toBe(800)
+
+    // Prerequisite Long Range (id 1) must appear strictly before upgrade Sharpshooter (id 2)
+    const idxLongRange = steps.findIndex((s) => s.item.id === 1)
+    const idxSharpshooter = steps.findIndex((s) => s.item.id === 2)
+    expect(idxLongRange).toBeGreaterThanOrEqual(0)
+    expect(idxSharpshooter).toBeGreaterThan(idxLongRange)
+
+    const sharpStep = steps[idxSharpshooter]!
+    expect(sharpStep.action).toBe('upgrade')
+    expect(sharpStep.incrementalCost).toBe(2400) // 3200 - 800
+    expect(sharpStep.upgradesFrom?.id).toBe(1)
+    expect(sharpStep.wasBought).toBe(true)
+
+    // Temporary lane bridge item (id 3) should be included and replaced when slots fill up
+    const tempStep = steps.find((s) => s.item.id === 3)
+    expect(tempStep?.action).toBe('temporary')
+    expect(steps.some((s) => s.replacesTempItem === 'Restorative Shot')).toBe(true)
+  })
+})

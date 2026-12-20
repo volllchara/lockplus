@@ -29,12 +29,6 @@ async function handleSubmit() {
     return
   }
 
-  if (cleaned.toLowerCase() === 'demo') {
-    validationError.value = ''
-    await navigateTo('/match/demo')
-    return
-  }
-
   if (!/^\d{5,14}$/.test(cleaned)) {
     validationError.value = 'ID матча должен состоять из цифр (5-14 знаков).'
     return

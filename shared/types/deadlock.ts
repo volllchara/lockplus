@@ -47,37 +47,6 @@ export interface DeadlockSemanticIcons {
   lifestealSpirit: string
 }
 
-export const DEADLOCK_ICONS: DeadlockSemanticIcons = {
-  weapon:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/images/shop/catalog/catalog_shop_tab_icon_weapon.webp',
-  vitality:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/images/shop/catalog/catalog_shop_tab_icon_vitality.webp',
-  spirit:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/images/shop/catalog/catalog_shop_tab_icon_spirit.webp',
-  bulletDamage:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/gun.svg',
-  spiritDamage:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/damage_magic_color.svg',
-  meleeDamage:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/armor_melee.svg',
-  bulletResist:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/resist_bullet_color.svg',
-  spiritResist:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/resist_spirit_color.svg',
-  heal: 'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/heal.svg',
-  antiHeal:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/debuff_healing_reduction.svg',
-  stun: 'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/condition_stun.svg',
-  silence:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/condition_silence.svg',
-  knockdown:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/condition_knockdown.svg',
-  lifestealBullet:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/health_stealing_bullets_color.svg',
-  lifestealSpirit:
-    'https://assets-bucket.deadlock-api.com/assets-api-res/icons/icons/properties/health_stealing_spirit_color.svg',
-}
-
 export interface CostBonusStep {
   goldThreshold: number
   bonus: number
@@ -106,6 +75,12 @@ export interface ResolvedBadgeInfo {
   imageUrl: string | null
 }
 
+export interface HeroPopularItemEntry {
+  itemId: number
+  pickPct: number
+  winratePct: number
+}
+
 export interface CatalogHero {
   id: number
   className: string
@@ -118,6 +93,11 @@ export interface CatalogHero {
   nameSvg: string | null
   accentColor: string | null
   costBonuses: HeroCostBonuses
+  popularItems?: {
+    early: HeroPopularItemEntry[]
+    mid: HeroPopularItemEntry[]
+    late: HeroPopularItemEntry[]
+  }
 }
 
 export interface CatalogItem {
@@ -133,6 +113,7 @@ export interface CatalogItem {
   shopImage: string
   summary: string
   componentClasses: string[]
+  shopFilters?: string[]
 }
 
 export interface DeadlockCatalog {
@@ -141,13 +122,13 @@ export interface DeadlockCatalog {
   ranks: Record<number, RankTierInfo>
 }
 
-export interface MatchPlayerItem {
+interface MatchPlayerItem {
   itemId: number
   gameTimeS: number
   soldTimeS: number
 }
 
-export interface MatchPlayerTotals {
+interface MatchPlayerTotals {
   playerDamage: number
   playerDamageTaken: number
   playerHealing: number
@@ -182,7 +163,7 @@ export interface MatchPlayer {
   totals: MatchPlayerTotals
 }
 
-export interface DamageMatrixSourceEntry {
+interface DamageMatrixSourceEntry {
   targetSlot: number
   finalValue: number
 }
@@ -205,7 +186,6 @@ export interface NormalizedMatch {
   matchMode: number
   averageBadge: number | null
   unlockedSlotsByTeam?: [number, number]
-  isDemo: boolean
   players: MatchPlayer[]
   damageMatrix: DamageMatrixDealer[]
 }
@@ -220,7 +200,7 @@ export interface ItemStatEntry {
   avgSellTimeS: number
 }
 
-export interface ItemFlowNode {
+interface ItemFlowNode {
   column: number
   itemId: number
   wins: number
@@ -230,12 +210,39 @@ export interface ItemFlowNode {
   avgNetWorthAtBuy: number
 }
 
+export interface ItemFlowEdge {
+  fromColumn: number
+  fromItemId: number
+  toItemId: number
+  wins: number
+  losses: number
+  matches: number
+}
+
 export interface ItemFlowData {
   totalMatches: number
   avgNetWorth: number
   reachedPerColumn: number[]
   reachedWinsPerColumn: number[]
   nodes: ItemFlowNode[]
+  edges?: ItemFlowEdge[]
+}
+
+export type WpaGradeLabel =
+  | 'clearly_better'
+  | 'better'
+  | 'unclear'
+  | 'worse'
+  | 'clearly_worse'
+
+export interface ItemWpaEntry {
+  itemId: number
+  wpa: number
+  wpaLow: number
+  wpaHigh: number
+  grade: WpaGradeLabel
+  purchases: number
+  effectivePurchases: number
 }
 
 export interface ItemPairStat {
@@ -284,7 +291,33 @@ export interface ThreatProfile {
     mobilityThreat: ThreatSeverity
     armorShredNeed: ThreatSeverity
   }
+  context: MatchContextSignals
   dataSource: 'damage_matrix' | 'player_stats_fallback'
+}
+
+export interface MatchContextSignals {
+  economyState: 'ahead' | 'even' | 'behind'
+  netWorthDiffPct: number
+  focusPressure: number
+  playerArchetype: 'weapon' | 'spirit' | 'vitality' | 'hybrid'
+  allyDamageSplit: {
+    bulletPct: number
+    spiritPct: number
+    meleePct: number
+    skewedType: 'bullet' | 'spirit' | 'balanced'
+  }
+  laneOpponents: Array<{
+    accountId: number
+    heroId: number
+    heroName: string
+  }>
+  laneThreat: {
+    bulletPct: number
+    spiritPct: number
+    meleePct: number
+    hasHighSustain: boolean
+    hasHighCc: boolean
+  }
 }
 
 export interface CategoryInvestmentStat {
@@ -314,6 +347,8 @@ export interface RecommendedItem {
   pickRatePct: number | null
   metaWinRate: number | null
   flowWinRateDelta: number | null
+  wpaLow: number | null
+  wpaGrade: WpaGradeLabel | null
   matchupWinRate: number | null
   sampleSize: number
   avgBuyTimeS: number | null
@@ -324,6 +359,25 @@ export interface RecommendedItem {
   reasons: string[]
 }
 
+export type PurchaseStepStage = 'lane' | 'early_mid' | 'mid' | 'late'
+export type PurchaseStepAction = 'buy' | 'upgrade' | 'temporary'
+
+export interface PurchaseStep {
+  step: number
+  item: CatalogItem
+  stage: PurchaseStepStage
+  action: PurchaseStepAction
+  role: SlotRole
+  incrementalCost: number
+  cumulativeSouls: number
+  upgradesFrom: CatalogItem | null
+  upgradesInto: string | null
+  replacesTempItem: string | null
+  wasBought: boolean
+  boughtAtS: number | null
+  reason: string
+}
+
 export interface ActualBuildItem {
   item: CatalogItem
   boughtAtS: number
@@ -332,6 +386,7 @@ export interface ActualBuildItem {
   status: RecommendationStatus
   metaWinRate: number | null
   pickRatePct: number | null
+  marginalImpact: number | null
   note: string
 }
 
@@ -347,7 +402,6 @@ export interface BuildInsight {
 
 export interface MatchBuildAnalysis {
   matchId: number
-  isDemo: boolean
   durationS: number
   winningTeam: 0 | 1
   matchRank: ResolvedBadgeInfo | null
@@ -380,6 +434,7 @@ export interface MatchBuildAnalysis {
   buildAlignmentScore: number
   actualBuild: ActualBuildItem[]
   recommendedBuild: RecommendedItem[]
+  purchaseOrder: PurchaseStep[]
   missedHighImpactItems: RecommendedItem[]
   insights: BuildInsight[]
   statsMeta: {
@@ -388,6 +443,8 @@ export interface MatchBuildAnalysis {
     usedMatchupStats: boolean
     usedFlowStats: boolean
     usedSynergyStats: boolean
+    usedWpaStats: boolean
+    usedLaneStats: boolean
     minBadgeUsed: number
     optimizerRuntimeMs: number
   }
