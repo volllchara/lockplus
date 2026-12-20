@@ -1,0 +1,277 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
+import { buildThreatProfile } from '../../shared/analyzer/threat-profile'
+import type { DeadlockCatalog, NormalizedMatch } from '../../shared/types/deadlock'
+
+function createCatalog(): DeadlockCatalog {
+  return {
+    heroes: {
+      1: {
+        id: 1,
+        className: 'hero_inferno',
+        name: 'Infernus',
+        heroType: 'marksman',
+        cardImage: '',
+        smallImage: '',
+        verticalImage: '',
+        backgroundImage: '',
+        nameSvg: null,
+        accentColor: null,
+        costBonuses: DEFAULT_HERO_COST_BONUSES,
+      },
+      2: {
+        id: 2,
+        className: 'hero_hornet',
+        name: 'Vindicta',
+        heroType: 'marksman',
+        cardImage: '',
+        smallImage: '',
+        verticalImage: '',
+        backgroundImage: '',
+        nameSvg: null,
+        accentColor: null,
+        costBonuses: DEFAULT_HERO_COST_BONUSES,
+      },
+      3: {
+        id: 3,
+        className: 'hero_atlas',
+        name: 'Abrams',
+        heroType: 'brawler',
+        cardImage: '',
+        smallImage: '',
+        verticalImage: '',
+        backgroundImage: '',
+        nameSvg: null,
+        accentColor: null,
+        costBonuses: DEFAULT_HERO_COST_BONUSES,
+      },
+    },
+    items: {
+      100: {
+        id: 100,
+        className: 'upgrade_damage_recycler',
+        name: 'Leech',
+        slotType: 'vitality',
+        tier: 4,
+        cost: 6400,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+      101: {
+        id: 101,
+        className: 'upgrade_improved_bullet_armor',
+        name: 'Bullet Resilience',
+        slotType: 'vitality',
+        tier: 3,
+        cost: 3200,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+    },
+    ranks: {},
+  }
+}
+
+function createMatch(): NormalizedMatch {
+  return {
+    matchId: 999,
+    durationS: 1800,
+    startTime: 1797000000,
+    winningTeam: 0,
+    gameMode: 1,
+    matchMode: 1,
+    averageBadge: 85,
+    isDemo: true,
+    players: [
+      {
+        accountId: 10,
+        personaName: 'SelfPlayer',
+        avatarUrl: null,
+        playerSlot: 1,
+        team: 0,
+        heroId: 1,
+        kills: 8,
+        deaths: 5,
+        assists: 10,
+        netWorth: 42000,
+        lastHits: 180,
+        denies: 10,
+        assignedLane: 1,
+        level: 25,
+        rankBadge: 85,
+        items: [],
+        totals: {
+          playerDamage: 38000,
+          playerDamageTaken: 35000,
+          playerHealing: 5000,
+          selfHealing: 3000,
+          teammateHealing: 0,
+          healPrevented: 0,
+          damageMitigated: 4000,
+          weaponPower: 180,
+          techPower: 90,
+          bulletKills: 6,
+          abilityKills: 2,
+          meleeKills: 0,
+        },
+      },
+      {
+        accountId: 20,
+        personaName: 'EnemyCarry',
+        avatarUrl: null,
+        playerSlot: 7,
+        team: 1,
+        heroId: 2,
+        kills: 11,
+        deaths: 4,
+        assists: 9,
+        netWorth: 48000,
+        lastHits: 210,
+        denies: 15,
+        assignedLane: 1,
+        level: 26,
+        rankBadge: 86,
+        items: [
+          { itemId: 100, gameTimeS: 1400, soldTimeS: 0 },
+          { itemId: 101, gameTimeS: 1100, soldTimeS: 0 },
+        ],
+        totals: {
+          playerDamage: 45000,
+          playerDamageTaken: 28000,
+          playerHealing: 60000,
+          selfHealing: 45000,
+          teammateHealing: 5000,
+          healPrevented: 0,
+          damageMitigated: 5000,
+          weaponPower: 200,
+          techPower: 120,
+          bulletKills: 4,
+          abilityKills: 7,
+          meleeKills: 0,
+        },
+      },
+      {
+        accountId: 21,
+        personaName: 'EnemyTank',
+        avatarUrl: null,
+        playerSlot: 8,
+        team: 1,
+        heroId: 3,
+        kills: 5,
+        deaths: 6,
+        assists: 14,
+        netWorth: 40000,
+        lastHits: 160,
+        denies: 8,
+        assignedLane: 2,
+        level: 24,
+        rankBadge: 84,
+        items: [
+          { itemId: 100, gameTimeS: 1500, soldTimeS: 0 },
+          { itemId: 101, gameTimeS: 1000, soldTimeS: 0 },
+        ],
+        totals: {
+          playerDamage: 30000,
+          playerDamageTaken: 55000,
+          playerHealing: 50000,
+          selfHealing: 30000,
+          teammateHealing: 0,
+          healPrevented: 0,
+          damageMitigated: 12000,
+          weaponPower: 110,
+          techPower: 150,
+          bulletKills: 1,
+          abilityKills: 4,
+          meleeKills: 0,
+        },
+      },
+    ],
+    damageMatrix: [
+      {
+        dealerSlot: 7,
+        sources: [
+          {
+            statType: 0,
+            sourceName: 'Ability',
+            targets: [{ targetSlot: 1, finalValue: 24000 }],
+          },
+          {
+            statType: 0,
+            sourceName: 'Bullet',
+            targets: [{ targetSlot: 1, finalValue: 10000 }],
+          },
+          {
+            statType: 6,
+            sourceName: 'Citadel_Graph_CrowdControl_Stun',
+            targets: [{ targetSlot: 1, finalValue: 22000 }],
+          },
+          {
+            statType: 6,
+            sourceName: 'Citadel_Graph_CrowdControl_Silence',
+            targets: [{ targetSlot: 1, finalValue: 12000 }],
+          },
+        ],
+      },
+      {
+        dealerSlot: 1,
+        sources: [
+          {
+            statType: 0,
+            sourceName: 'Bullet',
+            targets: [{ targetSlot: 7, finalValue: 26000 }],
+          },
+          {
+            statType: 0,
+            sourceName: 'Ability',
+            targets: [{ targetSlot: 7, finalValue: 8000 }],
+          },
+        ],
+      },
+    ],
+  }
+}
+
+describe('buildThreatProfile', () => {
+  it('extracts incoming damage split, healing threat, and hard CC from damage_matrix', () => {
+    const match = createMatch()
+    const catalog = createCatalog()
+    const target = match.players[0]!
+
+    const profile = buildThreatProfile(match, target, catalog)
+
+    expect(profile.dataSource).toBe('damage_matrix')
+    expect(profile.incomingDamage.spiritPct).toBe(71)
+    expect(profile.incomingDamage.bulletPct).toBe(29)
+    expect(profile.severities.spiritThreat).toBe('high')
+    expect(profile.severities.healThreat).toBe('high')
+    expect(profile.enemyCcSeconds.hardCc).toBe(34)
+    expect(profile.severities.ccThreat).toBe('high')
+    expect(profile.outgoingDamage.dominantType).toBe('bullet')
+    expect(profile.enemyDefenses.bulletResistItems).toBe(2)
+  })
+
+  it('falls back gracefully when damage_matrix is empty', () => {
+    const match = createMatch()
+    match.damageMatrix = []
+    const catalog = createCatalog()
+    const target = match.players[0]!
+
+    const profile = buildThreatProfile(match, target, catalog)
+
+    expect(profile.dataSource).toBe('player_stats_fallback')
+    expect(profile.incomingDamage.total).toBeGreaterThan(0)
+    expect(
+      profile.incomingDamage.bulletPct +
+        profile.incomingDamage.spiritPct +
+        profile.incomingDamage.meleePct,
+    ).toBe(100)
+  })
+})
