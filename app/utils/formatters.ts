@@ -1,0 +1,50 @@
+import type { BuildStage, ItemSlotType, ThreatSeverity } from '~~/shared/types/deadlock'
+
+export function formatDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds))
+  const mins = Math.floor(safe / 60)
+  const secs = safe % 60
+  return `${mins}:${String(secs).padStart(2, '0')}`
+}
+
+export function formatSouls(amount: number): string {
+  if (amount >= 1000) {
+    return `${(amount / 1000).toFixed(1)}k`
+  }
+  return amount.toLocaleString('ru-RU')
+}
+
+export function formatSoulsExact(amount: number): string {
+  return amount.toLocaleString('ru-RU')
+}
+
+export function formatSlotLabel(slot: ItemSlotType): string {
+  const map: Record<ItemSlotType, string> = {
+    weapon: 'Weapon',
+    vitality: 'Vitality',
+    spirit: 'Spirit',
+  }
+  return map[slot]
+}
+
+export function formatStageLabel(stage: BuildStage): string {
+  const map: Record<BuildStage, string> = {
+    early: 'Early Game',
+    mid: 'Mid Game',
+    late: 'Late Game',
+  }
+  return map[stage]
+}
+
+export function formatSeverityLabel(severity: ThreatSeverity): string {
+  const map: Record<ThreatSeverity, string> = {
+    low: 'Низкая',
+    medium: 'Средняя',
+    high: 'Критичная',
+  }
+  return map[severity]
+}
+
+export function formatTeamName(team: 0 | 1): string {
+  return team === 0 ? 'Amber Hand' : 'Sapphire Flame'
+}

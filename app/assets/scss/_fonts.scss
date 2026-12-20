@@ -1,0 +1,73 @@
+$deadlock-fonts-base: 'https://assets-bucket.deadlock-api.com/assets-api-res/fonts';
+
+@font-face {
+  font-family: 'Valve Pulp';
+  src: url('#{$deadlock-fonts-base}/valvepulp-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Valve Oracle';
+  src: url('#{$deadlock-fonts-base}/valveoracle-medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Valve Oracle';
+  src: url('#{$deadlock-fonts-base}/valveoracle-semibold.ttf') format('truetype');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Reaver';
+  src: url('#{$deadlock-fonts-base}/reaver-regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Reaver';
+  src: url('#{$deadlock-fonts-base}/reaver-semibold.otf') format('opentype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Reaver';
+  src: url('#{$deadlock-fonts-base}/reaver-bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Radiance';
+  src: url('#{$deadlock-fonts-base}/radiance-regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Radiance';
+  src: url('#{$deadlock-fonts-base}/radiance-semibold.otf') format('opentype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Radiance';
+  src: url('#{$deadlock-fonts-base}/radiance-bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
