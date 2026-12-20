@@ -12,7 +12,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
-      title: 'LOCK+ — Адаптивный разбор билдов Deadlock',
+      title: 'LOCK+ — Анализ матчей Deadlock',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },

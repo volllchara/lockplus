@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronDown, ChevronUp, Loader2, Users } from 'lucide-vue-next'
 import type { MatchRosterPlayer } from '~~/server/api/match/[id].get'
 import { formatSouls } from '~/utils/formatters'
 
@@ -13,157 +14,194 @@ const emit = defineEmits<{
   select: [accountId: number]
 }>()
 
-const amberPlayers = computed(() =>
-  props.players.filter((p) => p.team === 0).sort((a, b) => b.netWorth - a.netWorth),
+const isExpanded = ref(props.selectedAccountId === null)
+
+watch(
+  () => props.selectedAccountId,
+  (next, prev) => {
+    if (next === null) {
+      isExpanded.value = true
+    } else if (prev === null) {
+      isExpanded.value = false
+    }
+  },
 )
-const sapphirePlayers = computed(() =>
-  props.players.filter((p) => p.team === 1).sort((a, b) => b.netWorth - a.netWorth),
-)
+
+const teams = computed(() => [
+  {
+    id: 0 as const,
+    name: 'The Amber Hand',
+    mod: 'amber' as const,
+    players: props.players
+      .filter((p) => p.team === 0)
+      .sort((a, b) => b.netWorth - a.netWorth),
+  },
+  {
+    id: 1 as const,
+    name: 'The Sapphire Flame',
+    mod: 'sapphire' as const,
+    players: props.players
+      .filter((p) => p.team === 1)
+      .sort((a, b) => b.netWorth - a.netWorth),
+  },
+])
+
+function handleSelect(accountId: number) {
+  emit('select', accountId)
+  isExpanded.value = false
+}
 </script>
 
 <template>
   <section class="roster" aria-labelledby="roster-heading">
-    <header class="roster__header">
-      <h2 id="roster-heading" class="roster__title">Выберите себя</h2>
-    </header>
+    <!-- Compact quick-switcher bar when a player is selected and roster is collapsed -->
+    <div v-if="selectedAccountId !== null && !isExpanded" class="roster-bar">
+      <div class="roster-bar__head">
+        <span id="roster-heading" class="roster-bar__label">
+          <Users :size="14" :stroke-width="2" aria-hidden="true" />
+          Герои матча
+        </span>
+        <UiButton
+          variant="ghost"
+          size="sm"
+          :aria-expanded="isExpanded"
+          @click="isExpanded = true"
+        >
+          <span>Весь состав</span>
+          <ChevronDown :size="14" :stroke-width="2" aria-hidden="true" />
+        </UiButton>
+      </div>
 
-    <div class="roster__teams">
-      <!-- Team 0: Amber Hand -->
-      <section class="roster-team roster-team--amber" aria-labelledby="team-amber-heading">
-        <header class="roster-team__header">
-          <h3 id="team-amber-heading" class="roster-team__name">The Amber Hand</h3>
-          <span
-            class="roster-team__result"
-            :class="winningTeam === 0 ? 'roster-team__result--win' : 'roster-team__result--loss'"
-          >
-            {{ winningTeam === 0 ? 'Победа' : 'Поражение' }}
-          </span>
-        </header>
-
-        <ul class="roster-team__list">
-          <li v-for="player in amberPlayers" :key="player.accountId">
+      <div class="roster-bar__teams">
+        <ul
+          v-for="team in teams"
+          :key="team.id"
+          class="roster-bar__group"
+          :class="`roster-bar__group--${team.mod}`"
+          :aria-label="team.name"
+        >
+          <li v-for="player in team.players" :key="player.accountId">
             <button
               type="button"
-              class="player-card"
-              :class="{ 'player-card--selected': selectedAccountId === player.accountId }"
+              class="hero-pill"
+              :class="{ 'hero-pill--selected': selectedAccountId === player.accountId }"
               :aria-pressed="selectedAccountId === player.accountId"
-              @click="emit('select', player.accountId)"
+              :title="`${player.hero.name} (${player.personaName}) · ${player.kills}/${player.deaths}/${player.assists}`"
+              @click="handleSelect(player.accountId)"
             >
-              <span class="player-card__portrait">
-                <img
-                  v-if="player.hero.smallImage || player.hero.cardImage"
-                  :src="player.hero.smallImage || player.hero.cardImage"
-                  :alt="player.hero.name"
-                  width="44"
-                  height="44"
-                  loading="lazy"
-                >
-                <span v-else class="player-card__fallback" aria-hidden="true">
-                  {{ player.hero.name.slice(0, 2) }}
-                </span>
-              </span>
-
-              <span class="player-card__identity">
-                <span class="player-card__hero-row">
-                  <span class="player-card__hero">{{ player.hero.name }}</span>
-                  <span
-                    v-if="selectedAccountId === player.accountId"
-                    class="player-card__selected-pill"
-                  >
-                    {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
-                  </span>
-                </span>
-                <span class="player-card__persona">{{ player.personaName }}</span>
-              </span>
-
-              <dl class="player-card__stats">
-                <div class="player-card__stat">
-                  <dt class="sr-only">K/D/A</dt>
-                  <dd class="player-card__kda">
-                    {{ player.kills }} / {{ player.deaths }} / {{ player.assists }}
-                  </dd>
-                </div>
-                <div class="player-card__stat player-card__stat--souls">
-                  <dt class="sr-only">Души</dt>
-                  <dd class="player-card__souls">
-                    <SoulIcon :size="13" />
-                    {{ formatSouls(player.netWorth) }}
-                  </dd>
-                </div>
-              </dl>
+              <img
+                v-if="player.hero.smallImage || player.hero.cardImage"
+                class="hero-pill__img"
+                :src="player.hero.smallImage || player.hero.cardImage"
+                :alt="player.hero.name"
+                width="24"
+                height="24"
+              >
+              <span class="hero-pill__name">{{ player.hero.name }}</span>
+              <Loader2
+                v-if="loadingAccountId === player.accountId"
+                class="hero-pill__spinner"
+                :size="12"
+                :stroke-width="2.2"
+                aria-hidden="true"
+              />
             </button>
           </li>
         </ul>
-      </section>
-
-      <!-- Team 1: Sapphire Flame -->
-      <section class="roster-team roster-team--sapphire" aria-labelledby="team-sapphire-heading">
-        <header class="roster-team__header">
-          <h3 id="team-sapphire-heading" class="roster-team__name">The Sapphire Flame</h3>
-          <span
-            class="roster-team__result"
-            :class="winningTeam === 1 ? 'roster-team__result--win' : 'roster-team__result--loss'"
-          >
-            {{ winningTeam === 1 ? 'Победа' : 'Поражение' }}
-          </span>
-        </header>
-
-        <ul class="roster-team__list">
-          <li v-for="player in sapphirePlayers" :key="player.accountId">
-            <button
-              type="button"
-              class="player-card"
-              :class="{ 'player-card--selected': selectedAccountId === player.accountId }"
-              :aria-pressed="selectedAccountId === player.accountId"
-              @click="emit('select', player.accountId)"
-            >
-              <span class="player-card__portrait">
-                <img
-                  v-if="player.hero.smallImage || player.hero.cardImage"
-                  :src="player.hero.smallImage || player.hero.cardImage"
-                  :alt="player.hero.name"
-                  width="44"
-                  height="44"
-                  loading="lazy"
-                >
-                <span v-else class="player-card__fallback" aria-hidden="true">
-                  {{ player.hero.name.slice(0, 2) }}
-                </span>
-              </span>
-
-              <span class="player-card__identity">
-                <span class="player-card__hero-row">
-                  <span class="player-card__hero">{{ player.hero.name }}</span>
-                  <span
-                    v-if="selectedAccountId === player.accountId"
-                    class="player-card__selected-pill"
-                  >
-                    {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
-                  </span>
-                </span>
-                <span class="player-card__persona">{{ player.personaName }}</span>
-              </span>
-
-              <dl class="player-card__stats">
-                <div class="player-card__stat">
-                  <dt class="sr-only">K/D/A</dt>
-                  <dd class="player-card__kda">
-                    {{ player.kills }} / {{ player.deaths }} / {{ player.assists }}
-                  </dd>
-                </div>
-                <div class="player-card__stat player-card__stat--souls">
-                  <dt class="sr-only">Души</dt>
-                  <dd class="player-card__souls">
-                    <SoulIcon :size="13" />
-                    {{ formatSouls(player.netWorth) }}
-                  </dd>
-                </div>
-              </dl>
-            </button>
-          </li>
-        </ul>
-      </section>
+      </div>
     </div>
+
+    <!-- Full 2-team roster -->
+    <template v-else>
+      <header class="roster__header">
+        <h2 id="roster-heading" class="roster__title">
+          {{ selectedAccountId === null ? 'Выберите героя для разбора' : 'Состав матча' }}
+        </h2>
+        <UiButton
+          v-if="selectedAccountId !== null"
+          variant="ghost"
+          size="sm"
+          :aria-expanded="isExpanded"
+          @click="isExpanded = false"
+        >
+          <span>Свернуть</span>
+          <ChevronUp :size="14" :stroke-width="2" aria-hidden="true" />
+        </UiButton>
+      </header>
+
+      <div class="roster__teams">
+        <section
+          v-for="team in teams"
+          :key="team.id"
+          class="roster-team"
+          :class="`roster-team--${team.mod}`"
+          :aria-labelledby="`team-${team.mod}-heading`"
+        >
+          <header class="roster-team__header">
+            <h3 :id="`team-${team.mod}-heading`" class="roster-team__name">{{ team.name }}</h3>
+            <UiBadge :tone="winningTeam === team.id ? 'good' : 'neutral'">
+              {{ winningTeam === team.id ? 'Победа' : 'Поражение' }}
+            </UiBadge>
+          </header>
+
+          <ul class="roster-team__list">
+            <li v-for="player in team.players" :key="player.accountId">
+              <button
+                type="button"
+                class="player-card"
+                :class="{ 'player-card--selected': selectedAccountId === player.accountId }"
+                :aria-pressed="selectedAccountId === player.accountId"
+                @click="handleSelect(player.accountId)"
+              >
+                <span class="player-card__portrait">
+                  <img
+                    v-if="player.hero.smallImage || player.hero.cardImage"
+                    :src="player.hero.smallImage || player.hero.cardImage"
+                    :alt="player.hero.name"
+                    width="40"
+                    height="40"
+                    loading="lazy"
+                  >
+                  <span v-else class="player-card__fallback" aria-hidden="true">
+                    {{ player.hero.name.slice(0, 2) }}
+                  </span>
+                </span>
+
+                <span class="player-card__identity">
+                  <span class="player-card__hero-row">
+                    <span class="player-card__hero">{{ player.hero.name }}</span>
+                    <UiBadge
+                      v-if="selectedAccountId === player.accountId"
+                      tone="soul"
+                      pill
+                    >
+                      {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
+                    </UiBadge>
+                  </span>
+                  <span class="player-card__persona">{{ player.personaName }}</span>
+                </span>
+
+                <dl class="player-card__stats">
+                  <div class="player-card__stat">
+                    <dt class="sr-only">K/D/A</dt>
+                    <dd class="player-card__kda">
+                      {{ player.kills }} / {{ player.deaths }} / {{ player.assists }}
+                    </dd>
+                  </div>
+                  <div class="player-card__stat">
+                    <dt class="sr-only">Души</dt>
+                    <dd class="player-card__souls">
+                      <SoulIcon :size="12" />
+                      {{ formatSouls(player.netWorth) }}
+                    </dd>
+                  </div>
+                </dl>
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </template>
   </section>
 </template>
 
@@ -171,12 +209,19 @@ const sapphirePlayers = computed(() =>
 .roster {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-sm);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
 
   &__title {
     font-family: var(--font-display);
-    font-size: var(--text-xl);
-    letter-spacing: 0.04em;
+    font-size: var(--text-lg);
+    letter-spacing: 0.03em;
     color: var(--color-text-primary);
   }
 
@@ -188,6 +233,104 @@ const sapphirePlayers = computed(() =>
     @include bp-md {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+  }
+}
+
+.roster-bar {
+  @include deadlock-panel;
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+
+  &__label {
+    @include eyebrow-label;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__teams {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-md);
+  }
+
+  &__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-left: var(--space-xs);
+    border-left: 2px solid var(--color-border-default);
+
+    &--amber {
+      border-left-color: var(--color-team-amber);
+    }
+
+    &--sapphire {
+      border-left-color: var(--color-team-sapphire);
+    }
+  }
+}
+
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-sm);
+  padding: 0 10px 0 4px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+  @include focus-ring;
+
+  &:hover {
+    color: var(--color-text-primary);
+    background: var(--color-bg-hover);
+    border-color: var(--color-border-default);
+  }
+
+  &--selected {
+    color: var(--color-text-primary);
+    background: var(--color-soul-soft);
+    border-color: var(--color-soul-border);
+    font-weight: 600;
+  }
+
+  &__img {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-xs);
+    object-fit: cover;
+    background: var(--color-bg-inset);
+    flex-shrink: 0;
+  }
+
+  &__name {
+    max-width: 120px;
+    line-height: 1;
+    @include truncate;
+    @include optical-text;
+  }
+
+  &__spinner {
+    color: var(--color-soul);
+    animation: spin 1s linear infinite;
   }
 }
 
@@ -216,74 +359,51 @@ const sapphirePlayers = computed(() =>
 
   &__name {
     font-family: var(--font-display);
-    font-size: var(--text-base);
-    letter-spacing: 0.06em;
+    font-size: var(--text-sm);
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-  }
-
-  &__result {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    padding: 0.2rem 0.55rem;
-    border-radius: var(--radius-xs);
-
-    &--win {
-      color: var(--color-vitality-light);
-      background: var(--color-vitality-soft);
-      border: 1px solid rgba(123, 186, 29, 0.35);
-    }
-
-    &--loss {
-      color: var(--color-text-muted);
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--color-border-subtle);
-    }
   }
 
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: 6px;
   }
 }
 
 .player-card {
-  position: relative;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-sm);
   width: 100%;
-  padding: var(--space-xs) var(--space-sm);
+  padding: 6px var(--space-sm);
   text-align: left;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
   transition:
     background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    transform var(--transition-fast);
+    border-color var(--transition-fast);
   @include focus-ring;
 
   &:hover {
     background: var(--color-bg-hover);
-    border-color: var(--color-border-strong);
+    border-color: var(--color-border-default);
   }
 
   &--selected {
-    background: linear-gradient(90deg, rgba(112, 248, 193, 0.12), rgba(236, 151, 25, 0.08));
-    border-color: var(--color-soul);
+    background: var(--color-soul-soft);
+    border-color: var(--color-soul-border);
   }
 
   &__portrait {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     overflow: hidden;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     background: var(--color-bg-inset);
     border: 1px solid var(--color-border-subtle);
 
@@ -296,7 +416,7 @@ const sapphirePlayers = computed(() =>
 
   &__fallback {
     font-family: var(--font-display);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
 
@@ -318,17 +438,13 @@ const sapphirePlayers = computed(() =>
     font-weight: 600;
     font-size: var(--text-sm);
     color: var(--color-text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include truncate;
   }
 
   &__persona {
     font-size: var(--text-xs);
     color: var(--color-text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include truncate;
   }
 
   &__stats {
@@ -353,21 +469,11 @@ const sapphirePlayers = computed(() =>
     font-weight: 600;
     color: var(--color-soul);
   }
+}
 
-  &__selected-pill {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2px 7px;
-    font-size: 0.62rem;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--color-text-inverse);
-    background: var(--color-soul);
-    border-radius: var(--radius-pill);
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 </style>

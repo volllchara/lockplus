@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "deadlock_api_client": "github:deadlock-api/openapi-clients#path:/typescript",
+    "lucide-vue-next": "^1.0.0",
     "nuxt": "^4.0.0",
     "vue": "^3.5.13",
     "vue-router": "^4.5.0"

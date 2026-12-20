@@ -1,44 +1,50 @@
 :root {
-  // Surfaces (Deadlock occult-noir obsidian palette)
-  --color-bg-canvas: #0c0e12;
-  --color-bg-surface: #13161c;
-  --color-bg-elevated: #1a1e26;
-  --color-bg-hover: #222732;
-  --color-bg-inset: #090b0e;
+  // Surfaces (clean minimalist obsidian palette)
+  --color-bg-canvas: #0b0d11;
+  --color-bg-surface: #11141a;
+  --color-bg-elevated: #171b23;
+  --color-bg-hover: #1e232d;
+  --color-bg-inset: #080a0e;
 
   // Borders & hairlines (warm parchment tint)
-  --color-border-subtle: rgba(255, 239, 215, 0.1);
-  --color-border-strong: rgba(255, 239, 215, 0.22);
-  --color-border-accent: rgba(236, 151, 25, 0.5);
+  --color-border-subtle: rgba(255, 241, 222, 0.08);
+  --color-border-default: rgba(255, 241, 222, 0.14);
+  --color-border-strong: rgba(255, 241, 222, 0.24);
+  --color-border-accent: rgba(236, 151, 25, 0.48);
 
   // Typography colors (WCAG AA compliant on dark surfaces)
-  --color-text-primary: #f5ecdc;
-  --color-text-secondary: #b7b0a2;
-  --color-text-muted: #8a8478;
+  --color-text-primary: #f4ece0;
+  --color-text-secondary: #b5afa2;
+  --color-text-muted: #847f74;
   --color-text-inverse: #141008;
 
-  // Official Deadlock category colors (from /v1/assets/colors)
+  // Official Deadlock category colors
   --color-weapon: #ec9719;
   --color-weapon-light: #ffd18d;
   --color-weapon-dark: #c87903;
   --color-weapon-mid: #b86c08;
-  --color-weapon-deep: #302306;
+  --color-weapon-deep: #2a1f08;
+  --color-weapon-soft: rgba(236, 151, 25, 0.14);
+  --color-weapon-border: rgba(236, 151, 25, 0.36);
 
   --color-vitality: #7bba1d;
   --color-vitality-light: #d3fc96;
   --color-vitality-mid: #4b7810;
-  --color-vitality-deep: #1f3400;
+  --color-vitality-deep: #1b2d04;
   --color-vitality-soft: rgba(123, 186, 29, 0.14);
+  --color-vitality-border: rgba(123, 186, 29, 0.36);
 
   --color-spirit: #ce90ff;
   --color-spirit-light: #e7c8ff;
   --color-spirit-mid: #7f47ad;
-  --color-spirit-deep: #362147;
+  --color-spirit-deep: #2d1b3c;
   --color-spirit-soft: rgba(206, 144, 255, 0.14);
+  --color-spirit-border: rgba(206, 144, 255, 0.36);
 
   // Deadlock Souls & Factions
   --color-soul: #70f8c1;
   --color-soul-soft: rgba(112, 248, 193, 0.12);
+  --color-soul-border: rgba(112, 248, 193, 0.34);
 
   --color-team-amber: #d4860b;
   --color-team-amber-bright: #fbdca0;
@@ -47,26 +53,30 @@
   --color-team-sapphire-bright: #bdcbff;
 
   // Semantic feedback
-  --color-status-good-soft: rgba(123, 186, 29, 0.15);
-  --color-status-warn-soft: rgba(236, 151, 25, 0.15);
+  --color-status-good-soft: rgba(123, 186, 29, 0.14);
+  --color-status-good-border: rgba(123, 186, 29, 0.36);
+  --color-status-warn-soft: rgba(236, 151, 25, 0.14);
+  --color-status-warn-border: rgba(236, 151, 25, 0.36);
   --color-status-danger: #e05252;
   --color-status-danger-light: #ffb8b8;
-  --color-status-danger-soft: rgba(224, 82, 82, 0.16);
+  --color-status-danger-soft: rgba(224, 82, 82, 0.15);
+  --color-status-danger-border: rgba(224, 82, 82, 0.38);
 
-  // Official Deadlock Typography (Valve Pulp / Valve Oracle / Reaver / Radiance)
+  // Official Deadlock Typography
   --font-poster: 'Valve Pulp', 'Valve Oracle', 'Reaver', Georgia, serif;
   --font-display: 'Valve Oracle', 'Reaver', Georgia, serif;
   --font-sans: 'Radiance', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'Radiance', ui-monospace, SFMono-Regular, monospace;
 
-  // Type scale
+  // Strict type scale
+  --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
-  --text-2xl: clamp(1.6rem, 2.6vw, 2.25rem);
-  --text-hero: clamp(2.1rem, 4.2vw, 3.25rem);
+  --text-2xl: clamp(1.5rem, 2.4vw, 2rem);
+  --text-hero: clamp(2rem, 4vw, 3rem);
 
   // Spacing scale
   --space-2xs: 0.25rem;
@@ -77,17 +87,24 @@
   --space-xl: 2rem;
   --space-2xl: 3rem;
 
+  // Unified control heights
+  --control-sm: 32px;
+  --control-md: 38px;
+  --control-lg: 44px;
+
   // Radius & Elevation
-  --radius-xs: 3px;
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 10px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
 
-  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.56);
   --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-weapon);
 
-  // Layout
-  --container-max: 1200px;
-  --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
-  --transition-base: 220ms cubic-bezier(0.2, 0, 0, 1);
+  // Layout & Motion
+  --container-max: 1180px;
+  --transition-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-base: 200ms cubic-bezier(0.2, 0, 0, 1);
 }

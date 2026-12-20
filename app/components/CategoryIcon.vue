@@ -52,6 +52,7 @@ function handleError() {
   <img
     v-if="src"
     class="category-icon"
+    :class="`category-icon--${name}`"
     :src="src"
     :width="size"
     :height="size"
@@ -68,5 +69,11 @@ function handleError() {
   display: inline-block;
   flex-shrink: 0;
   object-fit: contain;
+
+  &--weapon,
+  &--vitality,
+  &--spirit {
+    filter: brightness(1.55) saturate(1.25);
+  }
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, Check, Copy, Printer } from 'lucide-vue-next'
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { formatDuration, formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
@@ -75,12 +76,15 @@ useHead(() => ({
   <div class="report-page">
     <!-- Screen-only Action Toolbar -->
     <nav class="report-toolbar" aria-label="Действия с разбором">
-      <NuxtLink class="toolbar-btn toolbar-btn--ghost" :to="backUrl">
-        ← К матчу
-      </NuxtLink>
+      <UiButton variant="ghost" size="sm" :to="backUrl">
+        <ArrowLeft :size="14" :stroke-width="2" aria-hidden="true" />
+        К матчу
+      </UiButton>
 
       <div class="report-toolbar__right">
-        <button type="button" class="toolbar-btn" @click="copyShareLink">
+        <UiButton variant="secondary" size="sm" @click="copyShareLink">
+          <Check v-if="copyState === 'copied'" :size="14" :stroke-width="2" aria-hidden="true" />
+          <Copy v-else :size="14" :stroke-width="2" aria-hidden="true" />
           {{
             copyState === 'copied'
               ? 'Ссылка скопирована'
@@ -88,15 +92,16 @@ useHead(() => ({
                 ? 'Не удалось скопировать'
                 : 'Скопировать ссылку'
           }}
-        </button>
-        <button
-          type="button"
-          class="toolbar-btn toolbar-btn--primary"
+        </UiButton>
+        <UiButton
+          variant="primary"
+          size="sm"
           :disabled="!analysis"
           @click="printReport"
         >
-          Сохранить весь разбор в PDF
-        </button>
+          <Printer :size="14" :stroke-width="2" aria-hidden="true" />
+          Сохранить в PDF
+        </UiButton>
       </div>
     </nav>
 
@@ -260,20 +265,8 @@ useHead(() => ({
             </div>
 
             <ul class="enemy-row__items" :aria-label="`Предметы ${enemy.hero.name}`">
-              <li
-                v-for="item in enemy.keyItems"
-                :key="item.id"
-                class="enemy-item"
-                :class="`enemy-item--${item.slotType}`"
-              >
-                <img
-                  v-if="item.shopImage || item.image"
-                  :src="item.shopImage || item.image"
-                  :alt="item.name"
-                  width="22"
-                  height="22"
-                >
-                <span>{{ item.name }}</span>
+              <li v-for="item in enemy.keyItems" :key="item.id">
+                <ItemChip :item="item" />
               </li>
             </ul>
           </li>

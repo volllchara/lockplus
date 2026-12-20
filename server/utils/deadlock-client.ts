@@ -281,7 +281,7 @@ function stripMarkup(raw: string | null | undefined): string {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 180)
+    .slice(0, 260)
 }
 
 function rgbToHex(rgb?: number[] | null): string | null {
@@ -443,11 +443,26 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
   }
 
   const clients = createApiClients()
-  const [rawHeroes, rawItems, rawRanks] = await Promise.all([
+  const [rawHeroes, rawItems, rawItemsRu, rawRanks] = await Promise.all([
     runApiCall(() => clients.heroes.listHeroes()),
     runApiCall(() => clients.items.getItemsByType({ type: 'upgrade' })),
+    runApiCall(() => clients.items.getItemsByType({ type: 'upgrade', language: 'russian' })).catch(
+      () => [] as Item[],
+    ),
     runApiCall(() => clients.ranks.listRanks()).catch(() => [] as Rank[]),
   ])
+
+  const ruItemSummaryById = new Map<number, string>()
+  for (const it of rawItemsRu) {
+    if (!isUpgradeItem(it)) continue
+    const ruSummary =
+      stripMarkup(it.description?.desc) ||
+      stripMarkup(it.description?.active) ||
+      stripMarkup(it.description?.passive)
+    if (ruSummary) {
+      ruItemSummaryById.set(it.id, ruSummary)
+    }
+  }
 
   const heroes: Record<number, CatalogHero> = {}
   for (const h of rawHeroes) {
@@ -474,6 +489,7 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
     if (!isUpgradeItem(it)) continue
 
     const summary =
+      ruItemSummaryById.get(it.id) ||
       stripMarkup(it.description?.desc) ||
       stripMarkup(it.description?.active) ||
       stripMarkup(it.description?.passive)

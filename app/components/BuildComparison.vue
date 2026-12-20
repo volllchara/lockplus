@@ -38,10 +38,25 @@ watch(
   },
 )
 
-function setGroupMode(mode: GroupMode) {
-  groupMode.value = mode
-  emit('update:groupMode', mode)
-}
+const groupModeModel = computed({
+  get: () => groupMode.value,
+  set: (val: string) => {
+    const mode = (val === 'stage' || val === 'order' ? val : 'category') as GroupMode
+    groupMode.value = mode
+    emit('update:groupMode', mode)
+  },
+})
+
+const groupModeOptions = computed(() => {
+  const opts = [
+    { value: 'category', label: 'По веткам' },
+    { value: 'stage', label: 'По стадиям' },
+  ]
+  if (props.purchaseOrder.length > 0) {
+    opts.push({ value: 'order', label: 'Закупка от 800' })
+  }
+  return opts
+})
 
 const purchaseStages: Array<{ key: PurchaseStepStage; label: string }> = [
   { key: 'lane', label: 'Старт линии (800)' },
@@ -59,10 +74,10 @@ const purchaseStageGroups = computed(() =>
     .filter((g) => g.steps.length > 0),
 )
 
-function formatStepAction(action: PurchaseStep['action']): string {
-  if (action === 'upgrade') return 'Апгрейд'
-  if (action === 'temporary') return 'Временный'
-  return 'Покупка'
+function formatStepAction(action: PurchaseStep['action']): { label: string; tone: 'neutral' | 'accent' | 'spirit' } {
+  if (action === 'upgrade') return { label: 'Апгрейд', tone: 'accent' }
+  if (action === 'temporary') return { label: 'Временный', tone: 'spirit' }
+  return { label: 'Покупка', tone: 'neutral' }
 }
 
 const stages: BuildStage[] = ['early', 'mid', 'late']
@@ -127,51 +142,28 @@ const actualGroups = computed(() => {
 <template>
   <section class="comparison" aria-labelledby="build-comparison-heading">
     <header class="comparison__header">
-      <h2 id="build-comparison-heading" class="comparison__title">Билд</h2>
+      <h2 id="build-comparison-heading" class="comparison__title">Сравнение билда</h2>
 
-      <fieldset class="view-switch">
-        <legend class="sr-only">Группировка предметов</legend>
-        <button
-          type="button"
-          class="view-switch__btn"
-          :class="{ 'view-switch__btn--active': groupMode === 'category' }"
-          :aria-pressed="groupMode === 'category'"
-          @click="setGroupMode('category')"
-        >
-          По веткам (W/V/S)
-        </button>
-        <button
-          type="button"
-          class="view-switch__btn"
-          :class="{ 'view-switch__btn--active': groupMode === 'stage' }"
-          :aria-pressed="groupMode === 'stage'"
-          @click="setGroupMode('stage')"
-        >
-          По стадиям
-        </button>
-        <button
-          v-if="purchaseOrder.length > 0"
-          type="button"
-          class="view-switch__btn"
-          :class="{ 'view-switch__btn--active': groupMode === 'order' }"
-          :aria-pressed="groupMode === 'order'"
-          @click="setGroupMode('order')"
-        >
-          Закупка от 800
-        </button>
-      </fieldset>
+      <UiSegmented
+        v-model="groupModeModel"
+        class="view-switch"
+        :options="groupModeOptions"
+        legend="Группировка предметов"
+        size="sm"
+      />
     </header>
 
     <!-- Missed high-impact strip -->
-    <aside
+    <UiPanel
       v-if="missedHighImpactItems.length > 0"
-      class="missed-strip"
-      aria-labelledby="missed-heading"
+      as="aside"
+      title="Топ пропущенных предметов"
+      heading-id="missed-heading"
+      heading-tag="h3"
+      tone="accent"
+      padding="md"
     >
-      <h3 id="missed-heading" class="missed-strip__title">
-        Топ пропущенных предметов для этого матча
-      </h3>
-      <ul class="missed-strip__list">
+      <ul class="missed-list">
         <li v-for="entry in missedHighImpactItems.slice(0, 4)" :key="entry.item.id">
           <ItemCard
             :item="entry.item"
@@ -187,20 +179,21 @@ const actualGroups = computed(() => {
           />
         </li>
       </ul>
-    </aside>
+    </UiPanel>
 
-    <!-- Step-by-step purchase progression (from 800-soul items) -->
+    <!-- Step-by-step purchase progression -->
     <section
       v-if="groupMode === 'order' && purchaseStageGroups.length > 0"
       class="order-timeline"
       aria-label="Пошаговая закупка от 800 душ"
     >
-      <div
+      <UiPanel
         v-for="stageGroup in purchaseStageGroups"
         :key="stageGroup.key"
-        class="order-stage"
+        :title="stageGroup.label"
+        heading-tag="h3"
+        padding="md"
       >
-        <h3 class="order-stage__title">{{ stageGroup.label }}</h3>
         <ol class="order-stage__list">
           <li
             v-for="step in stageGroup.steps"
@@ -219,8 +212,8 @@ const actualGroups = computed(() => {
                 class="order-step__art"
                 :src="step.item.shopImage || step.item.image"
                 :alt="step.item.name"
-                width="38"
-                height="38"
+                width="36"
+                height="36"
                 loading="lazy"
                 decoding="async"
               >
@@ -230,12 +223,12 @@ const actualGroups = computed(() => {
             <div class="order-step__body">
               <div class="order-step__head">
                 <strong class="order-step__name">{{ step.item.name }}</strong>
-                <span class="order-step__tag" :class="`order-step__tag--${step.action}`">
-                  {{ formatStepAction(step.action) }}
-                </span>
-                <span v-if="step.wasBought" class="order-step__status order-step__status--bought">
+                <UiBadge :tone="formatStepAction(step.action).tone">
+                  {{ formatStepAction(step.action).label }}
+                </UiBadge>
+                <UiBadge v-if="step.wasBought" tone="good">
                   Куплен{{ step.boughtAtS !== null ? ` · ${formatDuration(step.boughtAtS)}` : '' }}
-                </span>
+                </UiBadge>
               </div>
 
               <div class="order-step__meta">
@@ -243,9 +236,7 @@ const actualGroups = computed(() => {
                   <SoulIcon :size="11" />
                   +{{ formatSoulsExact(step.incrementalCost) }}
                 </span>
-                <span class="order-step__cum">
-                  Всего: {{ formatSoulsExact(step.cumulativeSouls) }}
-                </span>
+                <span>Всего: {{ formatSoulsExact(step.cumulativeSouls) }}</span>
                 <span v-if="step.upgradesFrom" class="order-step__chain">
                   Из: {{ step.upgradesFrom.name }}
                 </span>
@@ -261,24 +252,25 @@ const actualGroups = computed(() => {
             </div>
           </li>
         </ol>
-      </div>
+      </UiPanel>
     </section>
 
     <!-- Side-by-side comparison -->
     <div v-else class="comparison__columns">
-      <!-- Optimal Build -->
-      <section class="build-column build-column--optimal" aria-labelledby="optimal-col-heading">
-        <header class="build-column__header">
-          <h3 id="optimal-col-heading" class="build-column__title">
-            Рекомендуемый билд ({{ recommendedBuild.length }} слотов)
-          </h3>
-          <span class="build-column__budget">
-            <SoulIcon :size="13" />
+      <UiPanel
+        :title="`Рекомендуемый (${recommendedBuild.length})`"
+        heading-id="optimal-col-heading"
+        heading-tag="h3"
+        tone="soul"
+      >
+        <template #actions>
+          <span class="build-budget">
+            <SoulIcon :size="12" />
             {{ formatSoulsExact(recommendedTotalCost) }}
           </span>
-        </header>
+        </template>
 
-        <div class="build-column__groups">
+        <div class="build-groups">
           <section
             v-for="group in recommendedGroups"
             :key="group.key"
@@ -286,7 +278,7 @@ const actualGroups = computed(() => {
             :aria-label="group.label"
           >
             <h4 class="build-group__label">
-              <CategoryIcon v-if="group.slotIcon" :name="group.slotIcon" :size="14" />
+              <CategoryIcon v-if="group.slotIcon" :name="group.slotIcon" :size="13" />
               {{ group.label }} ({{ group.items.length }})
             </h4>
             <ul class="build-group__list">
@@ -310,25 +302,25 @@ const actualGroups = computed(() => {
             </ul>
           </section>
         </div>
-      </section>
+      </UiPanel>
 
-      <!-- Actual Build -->
-      <section class="build-column build-column--actual" aria-labelledby="actual-col-heading">
-        <header class="build-column__header">
-          <h3 id="actual-col-heading" class="build-column__title">
-            Твой билд в матче ({{ actualBuild.length }} слотов)
-          </h3>
-          <span class="build-column__budget">
-            <SoulIcon :size="13" />
+      <UiPanel
+        :title="`Твой билд (${actualBuild.length})`"
+        heading-id="actual-col-heading"
+        heading-tag="h3"
+      >
+        <template #actions>
+          <span class="build-budget">
+            <SoulIcon :size="12" />
             {{ formatSoulsExact(actualTotalCost) }}
           </span>
-        </header>
+        </template>
 
-        <p v-if="actualBuild.length === 0" class="build-column__empty">
+        <p v-if="actualBuild.length === 0" class="build-empty">
           В метаданных матча не найдено финальных купленных предметов.
         </p>
 
-        <div v-else class="build-column__groups">
+        <div v-else class="build-groups">
           <section
             v-for="group in actualGroups"
             :key="group.key"
@@ -336,7 +328,7 @@ const actualGroups = computed(() => {
             :aria-label="group.label"
           >
             <h4 class="build-group__label">
-              <CategoryIcon v-if="group.slotIcon" :name="group.slotIcon" :size="14" />
+              <CategoryIcon v-if="group.slotIcon" :name="group.slotIcon" :size="13" />
               {{ group.label }} ({{ group.items.length }})
             </h4>
             <ul class="build-group__list">
@@ -355,7 +347,7 @@ const actualGroups = computed(() => {
             </ul>
           </section>
         </div>
-      </section>
+      </UiPanel>
     </div>
   </section>
 </template>
@@ -364,30 +356,26 @@ const actualGroups = computed(() => {
 .comparison {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
+  gap: var(--space-md);
 
   &__header {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--space-sm);
-
-    @include bp-md {
-      flex-direction: row;
-      align-items: flex-end;
-      justify-content: space-between;
-    }
   }
 
   &__title {
     font-family: var(--font-display);
-    font-size: var(--text-xl);
-    letter-spacing: 0.04em;
+    font-size: var(--text-lg);
+    letter-spacing: 0.03em;
   }
 
   &__columns {
     display: grid;
     grid-template-columns: 1fr;
-    gap: var(--space-lg);
+    gap: var(--space-md);
 
     @include bp-lg {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -395,181 +383,75 @@ const actualGroups = computed(() => {
   }
 }
 
-.view-switch {
+.missed-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-xs);
+
+  @include bp-md {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.build-budget {
   display: inline-flex;
-  padding: 3px;
-  margin: 0;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  align-self: flex-start;
-
-  &__btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 30px;
-    padding: 0 12px;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    line-height: 1;
-    text-align: center;
-    color: var(--color-text-secondary);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-xs);
-    transition: background-color var(--transition-fast), color var(--transition-fast);
-    @include focus-ring;
-
-    &:hover {
-      color: var(--color-text-primary);
-    }
-
-    &--active {
-      color: var(--color-text-primary);
-      background: var(--color-bg-elevated);
-      box-shadow: inset 0 0 0 1px var(--color-border-strong);
-    }
-  }
+  align-items: center;
+  gap: 4px;
+  @include tabular-nums;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-soul);
 }
 
-.missed-strip {
-  @include deadlock-panel;
-  padding: var(--space-md) var(--space-lg);
-  border-color: rgba(236, 151, 25, 0.34);
-  background: linear-gradient(180deg, rgba(236, 151, 25, 0.07), var(--color-bg-surface));
-
-  &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-base);
-    letter-spacing: 0.05em;
-    color: var(--color-weapon-light);
-    margin-bottom: var(--space-sm);
-  }
-
-  &__list {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--space-sm);
-
-    @include bp-md {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
+.build-empty {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }
 
-.build-column {
-  @include deadlock-panel;
-  padding: var(--space-lg);
+.build-groups {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-
-  &--optimal {
-    border-top: 2px solid var(--color-soul);
-  }
-
-  &--actual {
-    border-top: 2px solid var(--color-border-strong);
-  }
-
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    padding-bottom: var(--space-sm);
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-
-  &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-base);
-    letter-spacing: 0.05em;
-  }
-
-  &__budget {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    @include tabular-nums;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--color-soul);
-  }
-
-  &__groups {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-md);
-  }
-
-  &__empty {
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-  }
 }
 
 .build-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: 6px;
 
   &__label {
+    @include eyebrow-label;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
+    gap: 5px;
   }
 
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: 6px;
   }
 }
 
 .order-timeline {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
+  gap: var(--space-md);
 }
 
-.order-stage {
-  @include deadlock-panel;
-  padding: var(--space-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+.order-stage__list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-xs);
 
-  &__title {
-    font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-weapon-light);
-    padding-bottom: var(--space-xs);
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-
-  &__list {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--space-xs);
-
-    @include bp-lg {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  @include bp-lg {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 .order-step {
   display: grid;
-  grid-template-columns: 32px 42px minmax(0, 1fr);
+  grid-template-columns: 28px 38px minmax(0, 1fr);
   gap: var(--space-xs);
   align-items: center;
   padding: var(--space-xs) var(--space-sm);
@@ -591,7 +473,7 @@ const actualGroups = computed(() => {
   }
 
   &--bought {
-    background: rgba(123, 186, 29, 0.07);
+    background: var(--color-vitality-soft);
   }
 
   &__num {
@@ -605,8 +487,8 @@ const actualGroups = computed(() => {
   &__art-wrap {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: var(--radius-xs);
     background: var(--color-bg-inset);
     border: 1px solid var(--color-border-subtle);
@@ -614,8 +496,8 @@ const actualGroups = computed(() => {
   }
 
   &__art {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     object-fit: cover;
   }
 
@@ -638,37 +520,6 @@ const actualGroups = computed(() => {
     color: var(--color-text-primary);
   }
 
-  &__tag {
-    padding: 1px 6px;
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    border-radius: var(--radius-xs);
-    background: var(--color-bg-inset);
-    color: var(--color-text-secondary);
-    border: 1px solid var(--color-border-subtle);
-
-    &--upgrade {
-      color: var(--color-weapon-light);
-      border-color: rgba(236, 151, 25, 0.35);
-    }
-
-    &--temporary {
-      color: var(--color-spirit-light);
-      border-color: rgba(206, 144, 255, 0.35);
-    }
-  }
-
-  &__status {
-    font-size: 0.68rem;
-    font-weight: 600;
-
-    &--bought {
-      color: var(--color-vitality-light);
-    }
-  }
-
   &__meta {
     display: flex;
     flex-wrap: wrap;
@@ -683,7 +534,7 @@ const actualGroups = computed(() => {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--color-soul);
   }
 
@@ -692,13 +543,13 @@ const actualGroups = computed(() => {
   }
 
   &__replace {
-    color: var(--color-status-danger);
+    color: var(--color-status-danger-light);
   }
 
   &__reason {
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
-    line-height: 1.3;
+    line-height: 1.35;
   }
 }
 </style>

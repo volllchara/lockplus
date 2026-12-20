@@ -22,11 +22,10 @@ function barPct(souls: number): number {
 </script>
 
 <template>
-  <section class="invest-panel" aria-labelledby="invest-heading">
-    <header class="invest-panel__header">
-      <h2 id="invest-heading" class="invest-panel__title">Инвесты</h2>
-      <span class="invest-panel__legend">Пороги: 4.8k · 16k · 28.8k</span>
-    </header>
+  <UiPanel title="Инвесты по веткам" heading-id="invest-heading">
+    <template #actions>
+      <span class="invest-legend">Пороги: 4.8k · 16k · 28.8k</span>
+    </template>
 
     <ul class="invest-panel__grid">
       <li
@@ -37,11 +36,11 @@ function barPct(souls: number): number {
       >
         <header class="invest-track__head">
           <h3 class="invest-track__name">
-            <CategoryIcon :name="track.key" :size="17" />
+            <CategoryIcon :name="track.key" :size="16" />
             {{ formatSlotLabel(track.key) }}
           </h3>
           <span class="invest-track__meta-share">
-            Мета героя: {{ Math.round(investments.empiricalShare[track.key] * 100) }}%
+            Мета: {{ Math.round(investments.empiricalShare[track.key] * 100) }}%
           </span>
         </header>
 
@@ -57,7 +56,7 @@ function barPct(souls: number): number {
               <span class="invest-row__souls">
                 <SoulIcon :size="11" />
                 {{ formatSoulsExact(investments.recommended[track.key].souls) }}
-                ({{ investments.recommended[track.key].slotCount }} сл.)
+                ({{ investments.recommended[track.key].slotCount }})
               </span>
             </span>
           </div>
@@ -96,7 +95,7 @@ function barPct(souls: number): number {
               <span class="invest-row__souls">
                 <SoulIcon :size="11" />
                 {{ formatSoulsExact(investments.actual[track.key].souls) }}
-                ({{ investments.actual[track.key].slotCount }} сл.)
+                ({{ investments.actual[track.key].slotCount }})
               </span>
             </span>
           </div>
@@ -119,60 +118,39 @@ function barPct(souls: number): number {
         </div>
 
         <footer class="invest-track__foot">
-          <span
+          <UiBadge
             v-if="investments.actual[track.key].inDeadZoneBefore4800"
-            class="spike-pill spike-pill--warn"
+            tone="danger"
           >
-            Не хватило {{ formatSoulsExact(4800 - investments.actual[track.key].souls) }} до 4.8k
-          </span>
-          <span
+            -{{ formatSoulsExact(4800 - investments.actual[track.key].souls) }} до 4.8k
+          </UiBadge>
+          <UiBadge
             v-else-if="investments.recommended[track.key].hitSpike4800"
-            class="spike-pill spike-pill--ok"
+            tone="soul"
           >
-            4.8k Spike закрыт
-          </span>
+            4.8k закрыт
+          </UiBadge>
           <span class="invest-track__unit">{{ track.bonusLabel }}</span>
         </footer>
       </li>
     </ul>
-  </section>
+  </UiPanel>
 </template>
 
 <style lang="scss" scoped>
-.invest-panel {
-  @include deadlock-panel;
-  padding: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
+.invest-legend {
+  @include tabular-nums;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
 
-  &__header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-sm);
-  }
+.invest-panel__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-sm);
 
-  &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-xl);
-    letter-spacing: 0.04em;
-  }
-
-  &__legend {
-    @include tabular-nums;
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
-  }
-
-  &__grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--space-sm);
-
-    @include bp-md {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
+  @include bp-md {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -180,7 +158,7 @@ function barPct(souls: number): number {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  padding: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-top-width: 2px;
@@ -190,7 +168,7 @@ function barPct(souls: number): number {
     border-top-color: var(--color-weapon);
 
     .invest-bar__fill--recommended {
-      background: linear-gradient(90deg, var(--color-weapon-mid), var(--color-weapon));
+      background: var(--color-weapon);
     }
 
     .invest-row__bonus {
@@ -202,7 +180,7 @@ function barPct(souls: number): number {
     border-top-color: var(--color-vitality);
 
     .invest-bar__fill--recommended {
-      background: linear-gradient(90deg, var(--color-vitality-mid), var(--color-vitality));
+      background: var(--color-vitality);
     }
 
     .invest-row__bonus {
@@ -214,7 +192,7 @@ function barPct(souls: number): number {
     border-top-color: var(--color-spirit);
 
     .invest-bar__fill--recommended {
-      background: linear-gradient(90deg, var(--color-spirit-mid), var(--color-spirit));
+      background: var(--color-spirit);
     }
 
     .invest-row__bonus {
@@ -235,13 +213,13 @@ function barPct(souls: number): number {
     gap: 6px;
     font-family: var(--font-display);
     font-size: var(--text-sm);
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
   }
 
   &__meta-share {
     @include tabular-nums;
-    font-size: 0.7rem;
+    font-size: var(--text-2xs);
     color: var(--color-text-muted);
   }
 
@@ -252,7 +230,7 @@ function barPct(souls: number): number {
     gap: var(--space-xs);
     padding-top: var(--space-xs);
     border-top: 1px solid var(--color-border-subtle);
-    font-size: 0.7rem;
+    font-size: var(--text-2xs);
   }
 
   &__unit {
@@ -263,7 +241,7 @@ function barPct(souls: number): number {
 .invest-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 
   &__top {
     display: flex;
@@ -303,14 +281,14 @@ function barPct(souls: number): number {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 0.72rem;
+    font-size: var(--text-2xs);
     color: var(--color-text-muted);
   }
 }
 
 .invest-bar {
   position: relative;
-  height: 8px;
+  height: 7px;
   border-radius: var(--radius-pill);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
@@ -322,7 +300,7 @@ function barPct(souls: number): number {
     transition: width var(--transition-base);
 
     &--actual {
-      background: rgba(245, 236, 220, 0.36);
+      background: rgba(244, 236, 224, 0.34);
     }
   }
 
@@ -331,29 +309,12 @@ function barPct(souls: number): number {
     top: 0;
     bottom: 0;
     width: 1px;
-    background: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.25);
 
     &--spike {
       width: 2px;
       background: var(--color-soul);
     }
-  }
-}
-
-.spike-pill {
-  padding: 2px 7px;
-  font-size: 0.66rem;
-  font-weight: 700;
-  border-radius: var(--radius-xs);
-
-  &--ok {
-    color: var(--color-soul);
-    background: var(--color-soul-soft);
-  }
-
-  &--warn {
-    color: var(--color-status-danger-light);
-    background: var(--color-status-danger-soft);
   }
 }
 </style>

@@ -1,0 +1,154 @@
+<script setup lang="ts">
+const props = withDefaults(
+  defineProps<{
+    id?: string
+    label?: string
+    hideLabel?: boolean
+    placeholder?: string
+    type?: string
+    inputmode?: 'text' | 'numeric' | 'decimal' | 'search' | 'email' | 'url'
+    autocomplete?: string
+    error?: string
+    size?: 'md' | 'lg'
+    tabular?: boolean
+  }>(),
+  {
+    id: undefined,
+    label: undefined,
+    hideLabel: false,
+    placeholder: '',
+    type: 'text',
+    inputmode: 'text',
+    autocomplete: 'off',
+    error: '',
+    size: 'md',
+    tabular: false,
+  },
+)
+
+const model = defineModel<string>({ default: '' })
+
+const autoId = useId()
+const inputId = computed(() => props.id ?? autoId)
+const errorId = computed(() => `${inputId.value}-error`)
+</script>
+
+<template>
+  <div class="ui-input" :class="`ui-input--${size}`">
+    <label
+      v-if="label"
+      class="ui-input__label"
+      :class="{ 'sr-only': hideLabel }"
+      :for="inputId"
+    >
+      {{ label }}
+    </label>
+
+    <div
+      class="ui-input__wrap"
+      :class="{
+        'ui-input__wrap--error': Boolean(error),
+        'ui-input__wrap--leading': Boolean($slots.leading),
+      }"
+    >
+      <span v-if="$slots.leading" class="ui-input__leading" aria-hidden="true">
+        <slot name="leading" />
+      </span>
+
+      <input
+        :id="inputId"
+        v-model="model"
+        class="ui-input__control"
+        :class="{ 'ui-input__control--tabular': tabular }"
+        :type="type"
+        :inputmode="inputmode"
+        :autocomplete="autocomplete"
+        :placeholder="placeholder"
+        :aria-invalid="Boolean(error)"
+        :aria-describedby="error ? errorId : undefined"
+      >
+    </div>
+
+    <p v-if="error" :id="errorId" class="ui-input__error" role="alert">
+      {{ error }}
+    </p>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.ui-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+
+  &__label {
+    @include eyebrow-label;
+  }
+
+  &__wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-sm);
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+
+    &:hover {
+      border-color: var(--color-border-strong);
+    }
+
+    &:focus-within {
+      border-color: var(--color-weapon);
+      box-shadow: var(--shadow-focus);
+    }
+
+    &--error {
+      border-color: var(--color-status-danger);
+    }
+  }
+
+  &__leading {
+    display: inline-flex;
+    align-items: center;
+    padding-left: var(--space-sm);
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  &__control {
+    width: 100%;
+    height: var(--control-md);
+    padding: 0 var(--space-sm);
+    background: transparent;
+    border: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+
+    &:focus {
+      outline: none;
+    }
+
+    &::placeholder {
+      color: var(--color-text-muted);
+      font-family: var(--font-sans);
+    }
+
+    &--tabular {
+      @include tabular-nums;
+    }
+  }
+
+  &--lg .ui-input__control {
+    height: var(--control-lg);
+    padding: 0 var(--space-md);
+    font-size: var(--text-base);
+  }
+
+  &__error {
+    font-size: var(--text-xs);
+    color: var(--color-status-danger-light);
+  }
+}
+</style>

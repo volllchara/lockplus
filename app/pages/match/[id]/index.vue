@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy, Users } from 'lucide-vue-next'
 import type { MatchRosterResponse } from '~~/server/api/match/[id].get'
 import { DEFAULT_FALLBACK_RANK_LABEL, RANK_FILTER_PRESETS } from '~~/shared/analyzer/ranks'
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
@@ -34,10 +35,25 @@ const selectedMinBadge = computed<number | null>(() => {
   return null
 })
 
+const rankFilterModel = computed({
+  get: () => (selectedMinBadge.value ? String(selectedMinBadge.value) : ''),
+  set: (value: string) => {
+    const current = selectedMinBadge.value ? String(selectedMinBadge.value) : ''
+    if (value === current) return
+    const nextQuery = { ...route.query }
+    if (value) {
+      nextQuery.minBadge = value
+    } else {
+      delete nextQuery.minBadge
+    }
+    router.replace({ query: nextQuery })
+  },
+})
+
 const rankFilterOptions = computed(() => {
   const avgLabel = roster.value?.matchRank
-    ? `Аверага матча (${roster.value.matchRank.label}+)`
-    : `Аверага матча (${DEFAULT_FALLBACK_RANK_LABEL}+)`
+    ? `Аверага (${roster.value.matchRank.label}+)`
+    : `Аверага (${DEFAULT_FALLBACK_RANK_LABEL}+)`
 
   return [
     { value: '', label: avgLabel },
@@ -58,22 +74,17 @@ function selectPlayer(accountId: number) {
   })
 }
 
-function onRankFilterChange(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
-  const current = selectedMinBadge.value ? String(selectedMinBadge.value) : ''
-  if (value === current) return
-  const nextQuery = { ...route.query }
-  if (value) {
-    nextQuery.minBadge = value
-  } else {
-    delete nextQuery.minBadge
-  }
-  router.replace({ query: nextQuery })
-}
-
+const activeTab = ref<'build' | 'threats'>('build')
 const groupMode = ref<'category' | 'stage' | 'order'>('category')
-const analysisSectionRef = ref<HTMLElement | null>(null)
-const rankSelectId = useId()
+
+const analysisTabs = computed(() => [
+  { value: 'build', label: 'Билд и закупка' },
+  {
+    value: 'threats',
+    label: 'Угрозы и враги',
+    badge: analysis.value?.insights.length || undefined,
+  },
+])
 
 const shareCardUrl = computed(() => {
   if (!selectedAccountId.value) return null
@@ -154,7 +165,6 @@ async function fetchAnalysisNow(matchId: string, accountId: number, minBadge: nu
   }
 }
 
-// Initial SSR/hydration load when player query param is already in URL
 if (matchIdParam.value && selectedAccountId.value) {
   const initialKey = `analysis-ssr-${matchIdParam.value}-${selectedAccountId.value}-${selectedMinBadge.value ?? 'auto'}`
   const { data: initialData, error: initialErr } = await useAsyncData<MatchBuildAnalysis | null>(
@@ -200,20 +210,12 @@ watch(
     debounceTimer = setTimeout(() => {
       debounceTimer = null
       void fetchAnalysisNow(matchId, accountId, minBadge)
-    }, 220)
+    }, 180)
   },
 )
 
 onBeforeUnmount(() => {
   cancelPendingAnalysis()
-})
-
-watch(selectedAccountId, (playerId, prevPlayerId) => {
-  if (playerId && playerId !== prevPlayerId && import.meta.client) {
-    nextTick(() => {
-      analysisSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
-  }
 })
 
 useHead(() => ({
@@ -223,48 +225,55 @@ useHead(() => ({
 
 <template>
   <div class="container match-page">
-    <!-- Top Bar: Match summary & quick switch -->
+    <!-- Compact Match Header -->
     <header class="match-bar">
       <div class="match-bar__info">
-        <div class="match-bar__eyebrow">
-          <NuxtLink class="match-bar__back" to="/">← Все матчи</NuxtLink>
-          <span v-if="roster?.matchRank" class="rank-pill">
+        <div class="match-bar__top">
+          <UiButton to="/" variant="ghost" size="sm" class="match-bar__back">
+            <ArrowLeft :size="14" :stroke-width="2" aria-hidden="true" />
+            Назад
+          </UiButton>
+          <h1 class="match-bar__title">
+            Матч #{{ roster?.matchId ?? matchIdParam }}
+          </h1>
+          <UiBadge v-if="roster?.matchRank" tone="neutral" size="md" pill>
             <img
               v-if="roster.matchRank.imageUrl"
               :src="roster.matchRank.imageUrl"
               :alt="roster.matchRank.label"
-              width="18"
-              height="18"
+              width="15"
+              height="15"
             >
-            Аверага: {{ roster.matchRank.label }}
-          </span>
+            {{ roster.matchRank.label }}
+          </UiBadge>
         </div>
-
-        <h1 class="match-bar__title">
-          Матч #{{ roster?.matchId ?? matchIdParam }}
-        </h1>
 
         <dl v-if="roster" class="match-bar__meta">
           <div class="match-bar__meta-item">
-            <dt>Длительность</dt>
+            <dt class="sr-only">Длительность</dt>
             <dd>
+              <Clock :size="13" :stroke-width="2" aria-hidden="true" />
               <time :datetime="`PT${roster.durationS}S`">
                 {{ formatDuration(roster.durationS) }}
               </time>
             </dd>
           </div>
           <div class="match-bar__meta-item">
-            <dt>Победитель</dt>
+            <dt class="sr-only">Победитель</dt>
             <dd
               class="match-bar__winner"
               :class="roster.winningTeam === 0 ? 'match-bar__winner--amber' : 'match-bar__winner--sapphire'"
             >
+              <Trophy :size="13" :stroke-width="2" aria-hidden="true" />
               {{ formatTeamName(roster.winningTeam) }}
             </dd>
           </div>
           <div class="match-bar__meta-item">
-            <dt>Участников</dt>
-            <dd>{{ roster.players.length }}</dd>
+            <dt class="sr-only">Участников</dt>
+            <dd>
+              <Users :size="13" :stroke-width="2" aria-hidden="true" />
+              {{ roster.players.length }} игроков
+            </dd>
           </div>
         </dl>
       </div>
@@ -275,27 +284,27 @@ useHead(() => ({
     </header>
 
     <!-- Loading Roster State -->
-    <section
+    <UiState
       v-if="rosterStatus === 'pending'"
-      class="state-box"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <p class="state-box__title">Загружаем матч...</p>
-    </section>
+      kind="loading"
+      title="Загружаем состав матча..."
+      :skeleton-lines="4"
+    />
 
     <!-- Roster Error State -->
-    <section v-else-if="rosterError" class="state-box state-box--error" role="alert">
-      <h2 class="state-box__title">Не удалось загрузить матч</h2>
-      <p class="state-box__desc">
-        {{ rosterError.statusMessage || 'Проверьте корректность Match ID и повторите попытку.' }}
-      </p>
-      <div class="state-box__actions">
-        <button type="button" class="action-btn" @click="refreshRoster()">
+    <UiState
+      v-else-if="rosterError"
+      kind="error"
+      title="Не удалось загрузить матч"
+      :description="rosterError.statusMessage || 'Проверьте корректность Match ID и повторите попытку.'"
+    >
+      <template #actions>
+        <UiButton variant="secondary" size="sm" @click="refreshRoster()">
+          <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
           Повторить
-        </button>
-      </div>
-    </section>
+        </UiButton>
+      </template>
+    </UiState>
 
     <!-- Loaded Roster + Analysis Workspace -->
     <template v-else-if="roster">
@@ -309,82 +318,90 @@ useHead(() => ({
 
       <!-- Analysis Section -->
       <section
-        ref="analysisSectionRef"
         class="analysis-workspace"
         aria-live="polite"
         :aria-busy="analysisLoading"
       >
-        <div v-if="!selectedAccountId" class="prompt-banner">
-          <CategoryIcon name="spirit" :size="18" />
-          <p>Выберите героя выше для разбора билда.</p>
-        </div>
+        <UiState
+          v-if="!selectedAccountId"
+          kind="info"
+          title="Выберите героя выше"
+          description="Откроется разбор оптимального билда, инвестов и профиля угроз."
+        >
+          <template #icon>
+            <Sparkles :size="18" :stroke-width="2" />
+          </template>
+        </UiState>
 
-        <div v-else-if="analysisLoading" class="state-box">
-          <p class="state-box__title">Считаем оптимальный билд...</p>
-        </div>
+        <UiState
+          v-else-if="analysisLoading"
+          kind="loading"
+          title="Считаем оптимальный билд под пик врагов..."
+          :skeleton-lines="5"
+        />
 
-        <div v-else-if="analysisError" class="state-box state-box--error" role="alert">
-          <h2 class="state-box__title">Ошибка анализа</h2>
-          <p class="state-box__desc">{{ analysisError }}</p>
-        </div>
+        <UiState
+          v-else-if="analysisError"
+          kind="error"
+          title="Ошибка анализа"
+          :description="analysisError"
+        />
 
         <div v-else-if="analysis" class="analysis-stack">
-          <!-- Selected Hero Summary Banner -->
-          <article class="hero-banner">
+          <!-- Clean Hero Context Header -->
+          <article class="hero-summary">
             <img
               v-if="analysis.player.hero.backgroundImage"
-              class="hero-banner__bg"
+              class="hero-summary__bg"
               :src="analysis.player.hero.backgroundImage"
               alt=""
               aria-hidden="true"
             >
-            <div class="hero-banner__inner">
-              <div class="hero-banner__identity">
-                <figure class="hero-banner__portrait">
+            <div class="hero-summary__inner">
+              <div class="hero-summary__identity">
+                <figure class="hero-summary__portrait">
                   <img
                     v-if="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
                     :src="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
                     :alt="analysis.player.hero.name"
-                    width="74"
-                    height="92"
+                    width="60"
+                    height="74"
                   >
                 </figure>
 
-                <div class="hero-banner__titles">
-                  <span
-                    class="hero-banner__verdict"
-                    :class="analysis.player.won ? 'hero-banner__verdict--win' : 'hero-banner__verdict--loss'"
-                  >
-                    {{ analysis.player.won ? 'Победа' : 'Поражение' }} ·
-                    {{ formatTeamName(analysis.player.team) }}
-                  </span>
-                  <h2 class="hero-banner__hero">{{ analysis.player.hero.name }}</h2>
-                  <p class="hero-banner__persona">{{ analysis.player.personaName }}</p>
+                <div class="hero-summary__titles">
+                  <div class="hero-summary__headline">
+                    <h2 class="hero-summary__hero">{{ analysis.player.hero.name }}</h2>
+                    <UiBadge :tone="analysis.player.won ? 'good' : 'danger'">
+                      {{ analysis.player.won ? 'Победа' : 'Поражение' }}
+                    </UiBadge>
+                    <span class="hero-summary__persona">{{ analysis.player.personaName }}</span>
+                  </div>
 
-                  <dl class="hero-banner__kpis">
-                    <div>
-                      <dt>K / D / A</dt>
+                  <dl class="hero-summary__kpis">
+                    <div class="hero-summary__kpi">
+                      <dt>K/D/A</dt>
                       <dd>
                         {{ analysis.player.kills }} / {{ analysis.player.deaths }} /
                         {{ analysis.player.assists }}
                       </dd>
                     </div>
-                    <div>
+                    <div class="hero-summary__kpi">
                       <dt>Души</dt>
-                      <dd class="hero-banner__souls">
-                        <SoulIcon :size="14" />
+                      <dd class="hero-summary__souls">
+                        <SoulIcon :size="13" />
                         {{ formatSoulsExact(analysis.player.netWorth) }}
                       </dd>
                     </div>
-                    <div>
-                      <dt>Статистика</dt>
-                      <dd class="hero-banner__rank-stat">
+                    <div class="hero-summary__kpi">
+                      <dt>Выборка</dt>
+                      <dd class="hero-summary__rank">
                         <img
                           v-if="analysis.statsFilterRank.imageUrl"
                           :src="analysis.statsFilterRank.imageUrl"
                           :alt="analysis.statsFilterRank.label"
-                          width="16"
-                          height="16"
+                          width="15"
+                          height="15"
                         >
                         {{ analysis.statsFilterRank.label }}+
                         <span v-if="analysis.statsMeta.baselineSampleMatches > 0">
@@ -396,105 +413,94 @@ useHead(() => ({
                 </div>
               </div>
 
-              <div class="hero-banner__side">
-                <div class="alignment-meter" aria-label="Совпадение билда">
-                  <span class="alignment-meter__value">{{ analysis.buildAlignmentScore }}%</span>
-                  <span class="alignment-meter__label">Точность билда</span>
+              <div class="hero-summary__controls">
+                <div class="alignment-score" aria-label="Точность билда">
+                  <span class="alignment-score__value">{{ analysis.buildAlignmentScore }}%</span>
+                  <span class="alignment-score__label">Точность</span>
                 </div>
 
-                <NuxtLink v-if="shareCardUrl" class="share-card-btn" :to="shareCardUrl">
-                  Весь разбор в PDF
-                </NuxtLink>
-
-                <div class="rank-filter">
-                  <label class="rank-filter__label" :for="rankSelectId">
-                    Ранг статистики
-                  </label>
-                  <select
-                    :id="rankSelectId"
-                    class="rank-filter__select"
-                    :value="selectedMinBadge ? String(selectedMinBadge) : ''"
-                    @change="onRankFilterChange"
+                <div class="hero-summary__actions">
+                  <UiSelect
+                    v-model="rankFilterModel"
+                    label="Ранг статистики"
+                    hide-label
+                    size="sm"
+                    :options="rankFilterOptions"
+                  />
+                  <UiButton
+                    v-if="shareCardUrl"
+                    :to="shareCardUrl"
+                    variant="secondary"
+                    size="sm"
                   >
-                    <option
-                      v-for="opt in rankFilterOptions"
-                      :key="opt.value"
-                      :value="opt.value"
-                    >
-                      {{ opt.label }}
-                    </option>
-                  </select>
+                    <FileText :size="14" :stroke-width="2" aria-hidden="true" />
+                    PDF
+                  </UiButton>
                 </div>
               </div>
             </div>
           </article>
 
-          <!-- Investment Thresholds Tracker -->
-          <InvestmentComparison :investments="analysis.investments" />
+          <!-- Primary Analysis Tabs -->
+          <div class="analysis-tabs">
+            <UiSegmented
+              v-model="activeTab"
+              :options="analysisTabs"
+              legend="Разделы разбора матча"
+              variant="tabs"
+              size="md"
+            />
+          </div>
 
-          <!-- Threat Profile -->
-          <ThreatProfileCard :threat="analysis.threatProfile" />
+          <!-- Tab 1: Build & Investments -->
+          <div v-if="activeTab === 'build'" class="tab-panel" role="tabpanel">
+            <BuildComparison
+              :actual-build="analysis.actualBuild"
+              :recommended-build="analysis.recommendedBuild"
+              :purchase-order="analysis.purchaseOrder"
+              :missed-high-impact-items="analysis.missedHighImpactItems"
+              :initial-group-mode="groupMode"
+              @update:group-mode="groupMode = $event"
+            />
 
-          <!-- Key Data-Backed Insights -->
-          <BuildInsights :insights="analysis.insights" />
+            <InvestmentComparison :investments="analysis.investments" />
+          </div>
 
-          <!-- Side-by-Side Optimal vs Actual Build -->
-          <BuildComparison
-            :actual-build="analysis.actualBuild"
-            :recommended-build="analysis.recommendedBuild"
-            :purchase-order="analysis.purchaseOrder"
-            :missed-high-impact-items="analysis.missedHighImpactItems"
-            :initial-group-mode="groupMode"
-            @update:group-mode="groupMode = $event"
-          />
+          <!-- Tab 2: Threats, Insights & Enemy Items -->
+          <div v-else class="tab-panel" role="tabpanel">
+            <ThreatProfileCard :threat="analysis.threatProfile" />
 
-          <!-- Enemy Team Key Items Reference -->
-          <section class="enemy-panel" aria-labelledby="enemy-items-heading">
-            <header class="enemy-panel__header">
-              <h2 id="enemy-items-heading" class="enemy-panel__title">Предметы врагов</h2>
-            </header>
+            <BuildInsights :insights="analysis.insights" />
 
-            <ul class="enemy-panel__grid">
-              <li v-for="enemy in analysis.enemies" :key="enemy.accountId" class="enemy-row">
-                <div class="enemy-row__hero">
-                  <img
-                    v-if="enemy.hero.smallImage || enemy.hero.cardImage"
-                    :src="enemy.hero.smallImage || enemy.hero.cardImage"
-                    :alt="enemy.hero.name"
-                    width="36"
-                    height="36"
-                    loading="lazy"
-                  >
-                  <div>
-                    <p class="enemy-row__name">{{ enemy.hero.name }}</p>
-                    <p class="enemy-row__kda">
-                      {{ enemy.kills }}/{{ enemy.deaths }}/{{ enemy.assists }}
-                    </p>
-                  </div>
-                </div>
-
-                <ul class="enemy-row__items" :aria-label="`Предметы ${enemy.hero.name}`">
-                  <li
-                    v-for="item in enemy.keyItems"
-                    :key="item.id"
-                    class="enemy-item"
-                    :class="`enemy-item--${item.slotType}`"
-                    :title="`${item.name} (${formatSoulsExact(item.cost)})`"
-                  >
+            <UiPanel title="Предметы врагов" heading-id="enemy-items-heading">
+              <ul class="enemy-grid">
+                <li v-for="enemy in analysis.enemies" :key="enemy.accountId" class="enemy-row">
+                  <div class="enemy-row__hero">
                     <img
-                      v-if="item.shopImage || item.image"
-                      :src="item.shopImage || item.image"
-                      :alt="item.name"
-                      width="26"
-                      height="26"
+                      v-if="enemy.hero.smallImage || enemy.hero.cardImage"
+                      :src="enemy.hero.smallImage || enemy.hero.cardImage"
+                      :alt="enemy.hero.name"
+                      width="34"
+                      height="34"
                       loading="lazy"
                     >
-                    <span>{{ item.name }}</span>
-                  </li>
-                </ul>
-              </li>
-            </ul>
-          </section>
+                    <div>
+                      <p class="enemy-row__name">{{ enemy.hero.name }}</p>
+                      <p class="enemy-row__kda">
+                        {{ enemy.kills }}/{{ enemy.deaths }}/{{ enemy.assists }}
+                      </p>
+                    </div>
+                  </div>
+
+                  <ul class="enemy-row__items" :aria-label="`Предметы ${enemy.hero.name}`">
+                    <li v-for="item in enemy.keyItems" :key="item.id">
+                      <ItemChip :item="item" />
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </UiPanel>
+          </div>
         </div>
       </section>
     </template>
@@ -505,73 +511,65 @@ useHead(() => ({
 .match-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xl);
+  gap: var(--space-lg);
 }
 
 .match-bar {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  padding-bottom: var(--space-lg);
+  padding-bottom: var(--space-md);
   border-bottom: 1px solid var(--color-border-subtle);
 
   @include bp-md {
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
   }
 
-  &__eyebrow {
+  &__info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__top {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-sm);
-    margin-bottom: var(--space-2xs);
+    gap: var(--space-xs);
   }
 
   &__back {
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
-    transition: color var(--transition-fast);
-    @include focus-ring;
-
-    &:hover {
-      color: var(--color-weapon-light);
-    }
+    margin-left: calc(var(--space-sm) * -1);
   }
 
   &__title {
     font-family: var(--font-display);
-    font-size: var(--text-2xl);
-    letter-spacing: 0.04em;
+    font-size: var(--text-xl);
+    letter-spacing: 0.03em;
   }
 
   &__meta {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-sm) var(--space-lg);
-    margin-top: var(--space-xs);
+    align-items: center;
+    gap: var(--space-xs) var(--space-md);
     font-size: var(--text-xs);
+    color: var(--color-text-secondary);
   }
 
-  &__meta-item {
+  &__meta-item dd {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-
-    dt {
-      color: var(--color-text-muted);
-    }
-
-    dd {
-      @include tabular-nums;
-      font-weight: 600;
-      color: var(--color-text-primary);
-    }
+    gap: 5px;
+    @include tabular-nums;
   }
 
   &__winner {
     font-family: var(--font-sans);
+    font-weight: 600;
 
     &--amber {
       color: var(--color-team-amber-bright);
@@ -586,104 +584,22 @@ useHead(() => ({
     width: 100%;
 
     @include bp-md {
-      max-width: 360px;
+      max-width: 320px;
     }
   }
-}
-
-.rank-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 9px 2px 5px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--color-text-primary);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-}
-
-.state-box {
-  @include deadlock-panel;
-  padding: var(--space-xl);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-xs);
-
-  &--error {
-    border-color: rgba(224, 82, 82, 0.45);
-  }
-
-  &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-  }
-
-  &__desc {
-    max-width: 52ch;
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
-  }
-
-  &__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-    margin-top: var(--space-sm);
-  }
-}
-
-.action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  padding: 0 1rem;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  line-height: 1;
-  text-align: center;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  @include focus-ring;
-
-  &:hover {
-    background: var(--color-bg-hover);
-  }
-}
-
-.prompt-banner {
-  @include deadlock-panel;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-md) var(--space-lg);
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-  border-color: var(--color-border-accent);
-}
-
-.analysis-workspace {
-  scroll-margin-top: 84px;
 }
 
 .analysis-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xl);
+  gap: var(--space-md);
 }
 
-.hero-banner {
+.hero-summary {
   position: relative;
   overflow: hidden;
   @include deadlock-panel;
-  border-color: var(--color-border-strong);
+  border-color: var(--color-border-default);
 
   &__bg {
     position: absolute;
@@ -691,8 +607,8 @@ useHead(() => ({
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0.14;
-    filter: saturate(0.75) blur(1px);
+    opacity: 0.1;
+    filter: saturate(0.7);
     pointer-events: none;
   }
 
@@ -700,28 +616,29 @@ useHead(() => ({
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--space-lg);
-    padding: var(--space-lg);
-    background: linear-gradient(90deg, rgba(13, 15, 19, 0.92), rgba(13, 15, 19, 0.74));
+    gap: var(--space-md);
+    padding: var(--space-md);
+    background: linear-gradient(90deg, rgba(17, 20, 26, 0.94), rgba(17, 20, 26, 0.78));
 
     @include bp-md {
       flex-direction: row;
       align-items: center;
       justify-content: space-between;
+      padding: var(--space-md) var(--space-lg);
     }
   }
 
   &__identity {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-md);
+    min-width: 0;
   }
 
   &__portrait {
     flex-shrink: 0;
-    width: 74px;
-    height: 92px;
+    width: 58px;
+    height: 72px;
     overflow: hidden;
     border-radius: var(--radius-sm);
     border: 1px solid var(--color-border-accent);
@@ -734,46 +651,47 @@ useHead(() => ({
     }
   }
 
-  &__verdict {
-    display: inline-block;
-    font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+  &__titles {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
 
-    &--win {
-      color: var(--color-vitality-light);
-    }
-
-    &--loss {
-      color: var(--color-status-danger-light);
-    }
+  &__headline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
   }
 
   &__hero {
     font-family: var(--font-poster);
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     line-height: 1.1;
-    margin-top: 2px;
   }
 
   &__persona {
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
   }
 
   &__kpis {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-sm) var(--space-lg);
-    margin-top: var(--space-sm);
+    gap: var(--space-xs) var(--space-lg);
     font-size: var(--text-xs);
+  }
+
+  &__kpi {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 
     dt {
       color: var(--color-text-muted);
-      margin-bottom: 2px;
     }
 
     dd {
@@ -790,116 +708,74 @@ useHead(() => ({
     color: var(--color-soul);
   }
 
-  &__rank-stat {
+  &__rank {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+
+    span {
+      color: var(--color-text-muted);
+      font-weight: 500;
+    }
   }
 
-  &__side {
+  &__controls {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-sm);
-    min-width: 190px;
+
+    @include bp-md {
+      justify-content: flex-end;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
   }
 }
 
-.alignment-meter {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-sm) var(--space-md);
-  background: rgba(12, 14, 18, 0.78);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+.alignment-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
 
   &__value {
     @include tabular-nums;
-    font-size: 1.85rem;
-    font-weight: 700;
+    font-family: var(--font-poster);
+    font-size: var(--text-xl);
     line-height: 1;
     color: var(--color-soul);
   }
 
   &__label {
-    margin-top: 4px;
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
-    text-align: center;
+    @include eyebrow-label;
   }
 }
 
-.share-card-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 38px;
-  padding: 0 var(--space-md);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  line-height: 1;
-  text-align: center;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-text-inverse);
-  background: linear-gradient(180deg, var(--color-weapon) 0%, var(--color-weapon-dark) 100%);
-  border: 1px solid var(--color-weapon-light);
-  border-radius: var(--radius-sm);
-  transition: filter var(--transition-fast);
-  @include focus-ring;
-
-  &:hover {
-    filter: brightness(1.08);
-  }
+.analysis-tabs {
+  display: flex;
 }
 
-.rank-filter {
+.tab-panel {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-
-  &__label {
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-  }
-
-  &__select {
-    min-height: 36px;
-    padding: 0 var(--space-sm);
-    font-size: var(--text-xs);
-    background: var(--color-bg-inset);
-    color: var(--color-text-primary);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-sm);
-    @include focus-ring;
-  }
+  gap: var(--space-lg);
 }
 
-.enemy-panel {
-  @include deadlock-panel;
-  padding: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
+.enemy-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-sm);
 
-  &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    letter-spacing: 0.04em;
-  }
-
-  &__grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--space-sm);
-
-    @include bp-md {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  @include bp-md {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -938,57 +814,7 @@ useHead(() => ({
   &__items {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-  }
-}
-
-.enemy-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px 2px 3px;
-  font-size: 0.72rem;
-  color: var(--color-text-secondary);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
-  border-left-width: 2px;
-  border-radius: var(--radius-xs);
-
-  &--weapon {
-    border-left-color: var(--color-weapon);
-  }
-
-  &--vitality {
-    border-left-color: var(--color-vitality);
-  }
-
-  &--spirit {
-    border-left-color: var(--color-spirit);
-  }
-
-  img {
-    border-radius: 2px;
-    object-fit: cover;
-  }
-}
-
-@media print {
-  .match-bar__search,
-  .match-bar__back,
-  .share-card-btn,
-  .rank-filter,
-  :deep(.roster),
-  :deep(.view-switch) {
-    display: none;
-  }
-
-  .hero-banner,
-  .enemy-row,
-  :deep(.item-card),
-  :deep(.insight-item),
-  :deep(.invest-track),
-  :deep(.threat-metric) {
-    break-inside: avoid;
+    gap: 5px;
   }
 }
 </style>

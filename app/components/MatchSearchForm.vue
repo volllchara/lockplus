@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ArrowRight, Search } from 'lucide-vue-next'
+
 const props = withDefaults(
   defineProps<{
     initialMatchId?: string
@@ -12,8 +14,6 @@ const props = withDefaults(
 
 const matchIdInput = ref(props.initialMatchId)
 const validationError = ref('')
-const inputId = useId()
-const errorId = useId()
 
 watch(
   () => props.initialMatchId,
@@ -21,6 +21,10 @@ watch(
     matchIdInput.value = val
   },
 )
+
+watch(matchIdInput, () => {
+  if (validationError.value) validationError.value = ''
+})
 
 async function handleSubmit() {
   const cleaned = matchIdInput.value.trim()
@@ -46,32 +50,31 @@ async function handleSubmit() {
     novalidate
     @submit.prevent="handleSubmit"
   >
-    <div class="match-search__field">
-      <label class="match-search__label" :class="{ 'sr-only': compact }" :for="inputId">
-        ID матча Deadlock
-      </label>
+    <div class="match-search__row">
+      <UiInput
+        v-model="matchIdInput"
+        label="ID матча Deadlock"
+        :hide-label="compact"
+        placeholder="Например, 157785345"
+        inputmode="numeric"
+        :size="compact ? 'md' : 'lg'"
+        :error="validationError"
+        tabular
+      >
+        <template #leading>
+          <Search :size="15" :stroke-width="2" />
+        </template>
+      </UiInput>
 
-      <div class="match-search__controls">
-        <input
-          :id="inputId"
-          v-model="matchIdInput"
-          class="match-search__input"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          placeholder="Например, 157785345"
-          :aria-invalid="Boolean(validationError)"
-          :aria-describedby="validationError ? errorId : undefined"
-          @input="validationError = ''"
-        >
-        <button class="match-search__submit" type="submit">
-          Анализировать
-        </button>
-      </div>
-
-      <p v-if="validationError" :id="errorId" class="match-search__error" role="alert">
-        {{ validationError }}
-      </p>
+      <UiButton
+        class="match-search__submit"
+        type="submit"
+        variant="primary"
+        :size="compact ? 'md' : 'lg'"
+      >
+        <span>{{ compact ? 'Открыть' : 'Анализировать' }}</span>
+        <ArrowRight :size="15" :stroke-width="2" aria-hidden="true" />
+      </UiButton>
     </div>
   </form>
 </template>
@@ -80,96 +83,25 @@ async function handleSubmit() {
 .match-search {
   width: 100%;
 
-  &__field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-  }
-
-  &__label {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary);
-  }
-
-  &__controls {
+  &__row {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
 
     @include bp-sm {
       flex-direction: row;
-    }
-  }
-
-  &__input {
-    flex: 1;
-    min-height: 48px;
-    padding: 0 var(--space-md);
-    background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-sm);
-    color: var(--color-text-primary);
-    @include tabular-nums;
-    font-size: var(--text-base);
-    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-    @include focus-ring;
-
-    &::placeholder {
-      color: var(--color-text-muted);
-      font-family: var(--font-sans);
-    }
-
-    &:hover {
-      border-color: var(--color-border-accent);
-    }
-
-    &[aria-invalid='true'] {
-      border-color: var(--color-status-danger);
+      align-items: flex-end;
     }
   }
 
   &__submit {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 48px;
-    padding: 0 var(--space-lg);
-    background: linear-gradient(180deg, var(--color-weapon) 0%, var(--color-weapon-dark) 100%);
-    color: var(--color-text-inverse);
-    border: 1px solid var(--color-weapon-light);
-    border-radius: var(--radius-sm);
-    font-weight: 700;
-    font-size: var(--text-sm);
-    line-height: 1;
-    text-align: center;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    transition: filter var(--transition-fast), transform var(--transition-fast);
-    @include focus-ring;
-
-    &:hover {
-      filter: brightness(1.08);
-    }
-
-    &:active {
-      transform: translateY(1px);
-    }
-  }
-
-  &__error {
-    font-size: var(--text-xs);
-    color: var(--color-status-danger);
+    flex-shrink: 0;
   }
 
   &--compact {
-    .match-search__input,
-    .match-search__submit {
-      min-height: 38px;
-      font-size: var(--text-sm);
+    .match-search__row {
+      flex-direction: row;
+      align-items: flex-start;
     }
   }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { ArrowUpRight, Info } from 'lucide-vue-next'
 import type { CatalogItem, RecommendationStatus, SlotRole } from '~~/shared/types/deadlock'
-import { formatDuration, formatSlotLabel, formatSoulsExact } from '~/utils/formatters'
+import { formatDuration, formatSoulsExact } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -41,16 +42,15 @@ const tierRoman = computed(() => {
 
 const statusMeta = computed(() => {
   if (!props.status) return null
-  if (props.status === 'keep') return { label: 'В билде', modifier: 'keep' }
-  if (props.status === 'replace') return { label: 'Заменить', modifier: 'replace' }
-  return { label: 'Добрать', modifier: 'missing' }
+  if (props.status === 'keep') return { label: 'В билде', tone: 'good' as const }
+  if (props.status === 'replace') return { label: 'Заменить', tone: 'danger' as const }
+  return { label: 'Добрать', tone: 'warn' as const }
 })
 
 const roleMeta = computed(() => {
-  if (!props.role) return null
-  if (props.role === 'counter') return { label: 'Контр', modifier: 'counter' }
-  if (props.role === 'investment') return { label: 'Инвест 4.8k', modifier: 'investment' }
-  return { label: 'Кор', modifier: 'core' }
+  if (!props.role || props.role === 'core') return null
+  if (props.role === 'counter') return { label: 'Контр', tone: 'spirit' as const }
+  return { label: '4.8k', tone: 'soul' as const }
 })
 </script>
 
@@ -61,7 +61,6 @@ const roleMeta = computed(() => {
       `item-card--${item.slotType}`,
       status ? `item-card--status-${status}` : null,
     ]"
-    :title="item.summary || item.name"
   >
     <div class="item-card__art-wrap">
       <img
@@ -69,62 +68,54 @@ const roleMeta = computed(() => {
         class="item-card__art"
         :src="item.shopImage || item.image"
         :alt="item.name"
-        width="48"
-        height="48"
+        width="44"
+        height="44"
         loading="lazy"
         decoding="async"
       >
       <span v-else class="item-card__art-fallback" aria-hidden="true">
-        <CategoryIcon :name="item.slotType" :size="22" />
+        <CategoryIcon :name="item.slotType" :size="20" />
       </span>
 
       <span class="item-card__tier" :aria-label="`Тир ${item.tier}`">
         {{ tierRoman }}
       </span>
-      <span v-if="item.isActive" class="item-card__active">ACT</span>
+      <span v-if="item.isActive" class="item-card__active" title="Активный предмет">ACT</span>
     </div>
 
     <div class="item-card__body">
       <div class="item-card__top">
         <component :is="headingTag" class="item-card__name">{{ item.name }}</component>
-        <div class="item-card__badges">
-          <span
-            v-if="roleMeta"
-            class="item-card__role"
-            :class="`item-card__role--${roleMeta.modifier}`"
-          >
+
+        <div class="item-card__right">
+          <UiBadge v-if="roleMeta" :tone="roleMeta.tone">
             {{ roleMeta.label }}
-          </span>
-          <span
-            v-if="statusMeta"
-            class="item-card__badge"
-            :class="`item-card__badge--${statusMeta.modifier}`"
-          >
+          </UiBadge>
+          <UiBadge v-if="statusMeta" :tone="statusMeta.tone">
             {{ statusMeta.label }}
+          </UiBadge>
+          <span
+            v-if="item.summary"
+            class="item-card__info"
+            tabindex="0"
+            :aria-label="`Описание: ${item.summary}`"
+          >
+            <Info :size="13" :stroke-width="2" aria-hidden="true" />
+            <span class="item-card__tooltip" role="tooltip">
+              <strong>{{ item.name }}</strong>
+              <span>{{ item.summary }}</span>
+            </span>
           </span>
         </div>
       </div>
 
       <dl class="item-card__meta">
         <div class="item-card__meta-pair">
-          <dt class="sr-only">Категория</dt>
-          <dd class="item-card__slot">
-            <CategoryIcon :name="item.slotType" :size="12" />
-            {{ formatSlotLabel(item.slotType) }}
-          </dd>
-        </div>
-
-        <div class="item-card__meta-pair">
           <dt class="sr-only">Стоимость</dt>
           <dd class="item-card__cost">
-            <SoulIcon :size="12" />
+            <SoulIcon :size="11" />
             {{ formatSoulsExact(item.cost) }}
           </dd>
-        </div>
-
-        <div v-if="pickRatePct !== null && pickRatePct !== undefined" class="item-card__meta-pair">
-          <dt class="sr-only">Пикрейт на ранге</dt>
-          <dd class="item-card__pick">{{ Math.round(pickRatePct) }}% pick</dd>
         </div>
 
         <div
@@ -134,7 +125,7 @@ const roleMeta = computed(() => {
           <dt class="sr-only">Чистый вклад в вероятность победы (WPA)</dt>
           <dd
             class="item-card__wr"
-            :class="wpaLow > 0 ? 'item-card__wr--matchup' : 'item-card__wr--neg'"
+            :class="wpaLow > 0 ? 'item-card__wr--pos' : 'item-card__wr--neg'"
           >
             {{ wpaLow > 0 ? '+' : '' }}{{ wpaLow.toFixed(1) }} pp WPA
           </dd>
@@ -146,14 +137,14 @@ const roleMeta = computed(() => {
           <dt class="sr-only">Влияние на винрейт</dt>
           <dd
             class="item-card__wr"
-            :class="flowWinRateDelta > 0 ? 'item-card__wr--matchup' : 'item-card__wr--neg'"
+            :class="flowWinRateDelta > 0 ? 'item-card__wr--pos' : 'item-card__wr--neg'"
           >
             {{ flowWinRateDelta > 0 ? '+' : '' }}{{ flowWinRateDelta.toFixed(1) }}% WR
           </dd>
         </div>
         <div v-else-if="matchupWinRate !== null && matchupWinRate !== undefined" class="item-card__meta-pair">
           <dt class="sr-only">Винрейт против пика</dt>
-          <dd class="item-card__wr item-card__wr--matchup">
+          <dd class="item-card__wr item-card__wr--pos">
             {{ matchupWinRate.toFixed(1) }}% vs пик
           </dd>
         </div>
@@ -162,9 +153,14 @@ const roleMeta = computed(() => {
           <dd class="item-card__wr">{{ winRate.toFixed(1) }}% WR</dd>
         </div>
 
+        <div v-if="pickRatePct !== null && pickRatePct !== undefined" class="item-card__meta-pair">
+          <dt class="sr-only">Пикрейт на ранге</dt>
+          <dd class="item-card__muted">{{ Math.round(pickRatePct) }}% pick</dd>
+        </div>
+
         <div v-if="timeS !== null && timeS !== undefined" class="item-card__meta-pair">
           <dt class="sr-only">{{ timeLabel || 'Время покупки' }}</dt>
-          <dd class="item-card__time">
+          <dd class="item-card__muted">
             <time :datetime="`PT${Math.round(timeS)}S`">
               {{ timeLabel ? `${timeLabel} ` : '' }}{{ formatDuration(timeS) }}
             </time>
@@ -173,7 +169,8 @@ const roleMeta = computed(() => {
       </dl>
 
       <p v-if="upgradesFrom && upgradesFrom.length > 0" class="item-card__upgrade">
-        Апгрейд из: {{ upgradesFrom.join(' + ') }}
+        <ArrowUpRight :size="12" :stroke-width="2" aria-hidden="true" />
+        Из: {{ upgradesFrom.join(' + ') }}
       </p>
 
       <p v-if="note" class="item-card__note">{{ note }}</p>
@@ -183,11 +180,12 @@ const roleMeta = computed(() => {
 
 <style lang="scss" scoped>
 .item-card {
+  position: relative;
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr);
   gap: var(--space-sm);
   align-items: start;
-  padding: var(--space-sm);
+  padding: 10px var(--space-sm);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-left-width: 3px;
@@ -196,18 +194,15 @@ const roleMeta = computed(() => {
 
   &:hover {
     background: var(--color-bg-hover);
+    border-color: var(--color-border-default);
   }
 
   &--weapon {
     border-left-color: var(--color-weapon);
 
     .item-card__art-wrap {
-      background: linear-gradient(155deg, var(--color-weapon-deep), rgba(20, 16, 10, 0.95));
-      border-color: rgba(236, 151, 25, 0.45);
-    }
-
-    .item-card__slot {
-      color: var(--color-weapon-light);
+      background: var(--color-weapon-deep);
+      border-color: var(--color-weapon-border);
     }
   }
 
@@ -215,12 +210,8 @@ const roleMeta = computed(() => {
     border-left-color: var(--color-vitality);
 
     .item-card__art-wrap {
-      background: linear-gradient(155deg, var(--color-vitality-deep), rgba(12, 20, 10, 0.95));
-      border-color: rgba(123, 186, 29, 0.45);
-    }
-
-    .item-card__slot {
-      color: var(--color-vitality-light);
+      background: var(--color-vitality-deep);
+      border-color: var(--color-vitality-border);
     }
   }
 
@@ -228,26 +219,22 @@ const roleMeta = computed(() => {
     border-left-color: var(--color-spirit);
 
     .item-card__art-wrap {
-      background: linear-gradient(155deg, var(--color-spirit-deep), rgba(20, 12, 26, 0.95));
-      border-color: rgba(206, 144, 255, 0.45);
-    }
-
-    .item-card__slot {
-      color: var(--color-spirit-light);
+      background: var(--color-spirit-deep);
+      border-color: var(--color-spirit-border);
     }
   }
 
   &--status-replace {
-    border-color: rgba(224, 82, 82, 0.28);
+    border-color: var(--color-status-danger-border);
   }
 
   &__art-wrap {
     position: relative;
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
-    border-radius: var(--radius-sm);
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-xs);
     border: 1px solid var(--color-border-subtle);
     overflow: hidden;
   }
@@ -256,7 +243,7 @@ const roleMeta = computed(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    padding: 4px;
+    padding: 3px;
   }
 
   &__art-fallback {
@@ -266,26 +253,25 @@ const roleMeta = computed(() => {
 
   &__tier {
     position: absolute;
-    bottom: 2px;
-    right: 3px;
-    padding: 0 4px;
+    bottom: 1px;
+    right: 2px;
+    padding: 0 3px;
     font-family: var(--font-display);
-    font-size: 0.62rem;
+    font-size: 0.625rem;
     font-weight: 700;
     line-height: 1.3;
     color: var(--color-text-primary);
-    background: rgba(10, 12, 16, 0.85);
+    background: rgba(8, 10, 14, 0.88);
     border-radius: 2px;
   }
 
   &__active {
     position: absolute;
-    top: 2px;
-    left: 2px;
+    top: 1px;
+    left: 1px;
     padding: 0 3px;
-    font-size: 0.56rem;
+    font-size: 0.5625rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
     color: var(--color-text-inverse);
     background: var(--color-text-primary);
     border-radius: 2px;
@@ -315,61 +301,66 @@ const roleMeta = computed(() => {
     min-width: 0;
   }
 
-  &__badges {
+  &__right {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
   }
 
-  &__role {
-    padding: 1px 6px;
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+  &__info {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: var(--color-text-muted);
     border-radius: var(--radius-xs);
-    border: 1px solid var(--color-border-subtle);
+    cursor: help;
+    @include focus-ring;
 
-    &--core {
-      color: var(--color-text-secondary);
-      background: rgba(255, 255, 255, 0.04);
-    }
+    &:hover,
+    &:focus-visible {
+      color: var(--color-text-primary);
 
-    &--investment {
-      color: var(--color-soul);
-      background: var(--color-soul-soft);
-      border-color: rgba(112, 248, 193, 0.3);
-    }
-
-    &--counter {
-      color: var(--color-spirit-light);
-      background: var(--color-spirit-soft);
-      border-color: rgba(206, 144, 255, 0.35);
+      .item-card__tooltip {
+        opacity: 1;
+        visibility: visible;
+        transform: translateY(0);
+      }
     }
   }
 
-  &__badge {
-    padding: 1px 6px;
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    border-radius: var(--radius-xs);
+  &__tooltip {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 40;
+    width: 240px;
+    padding: var(--space-xs) var(--space-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: var(--color-text-secondary);
+    background: var(--color-bg-canvas);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-popover);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px);
+    pointer-events: none;
+    transition:
+      opacity var(--transition-fast),
+      transform var(--transition-fast),
+      visibility var(--transition-fast);
 
-    &--keep {
-      color: var(--color-vitality-light);
-      background: var(--color-status-good-soft);
-    }
-
-    &--replace {
-      color: var(--color-status-danger-light);
-      background: var(--color-status-danger-soft);
-    }
-
-    &--missing {
-      color: var(--color-weapon-light);
-      background: var(--color-status-warn-soft);
+    strong {
+      color: var(--color-text-primary);
+      font-weight: 600;
     }
   }
 
@@ -377,20 +368,13 @@ const roleMeta = computed(() => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px var(--space-sm);
+    gap: 2px var(--space-sm);
     font-size: var(--text-xs);
   }
 
   &__meta-pair {
     display: inline-flex;
     align-items: center;
-  }
-
-  &__slot {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-weight: 500;
   }
 
   &__cost {
@@ -402,16 +386,11 @@ const roleMeta = computed(() => {
     color: var(--color-soul);
   }
 
-  &__pick {
-    @include tabular-nums;
-    color: var(--color-text-muted);
-  }
-
   &__wr {
     @include tabular-nums;
     color: var(--color-text-secondary);
 
-    &--matchup {
+    &--pos {
       color: var(--color-soul);
       font-weight: 600;
     }
@@ -421,36 +400,38 @@ const roleMeta = computed(() => {
     }
   }
 
-  &__time {
+  &__muted {
     @include tabular-nums;
     color: var(--color-text-muted);
   }
 
   &__upgrade {
-    font-size: 0.7rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: var(--text-2xs);
     color: var(--color-weapon-light);
   }
 
   &__note {
     font-size: var(--text-xs);
     line-height: 1.4;
-    color: var(--color-text-secondary);
+    color: var(--color-text-muted);
   }
 }
 
 @media print {
   .item-card {
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: 38px minmax(0, 1fr);
     padding: 6px 8px;
 
     &__art-wrap {
-      width: 40px;
-      height: 40px;
+      width: 38px;
+      height: 38px;
     }
 
-    &__name {
-      white-space: normal;
-      overflow: visible;
+    &__info {
+      display: none;
     }
   }
 }

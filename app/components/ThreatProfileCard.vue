@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ThreatProfile } from '~~/shared/types/deadlock'
+import type { ThreatProfile, ThreatSeverity } from '~~/shared/types/deadlock'
 import { formatSeverityLabel } from '~/utils/formatters'
 
 const props = defineProps<{
@@ -17,14 +17,16 @@ const economyLabel = computed(() => {
 const laneOpponentsLabel = computed(() =>
   props.threat.context.laneOpponents.map((o) => o.heroName).join(', '),
 )
+
+function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
+  if (severity === 'high') return 'danger'
+  if (severity === 'medium') return 'warn'
+  return 'good'
+}
 </script>
 
 <template>
-  <section class="threat-card" aria-labelledby="threat-profile-heading">
-    <header class="threat-card__header">
-      <h2 id="threat-profile-heading" class="threat-card__title">Угрозы матча</h2>
-    </header>
-
+  <UiPanel title="Профиль угроз" heading-id="threat-profile-heading">
     <!-- Incoming damage bar -->
     <div class="damage-split">
       <div class="damage-split__head">
@@ -57,7 +59,7 @@ const laneOpponentsLabel = computed(() =>
       <dl class="damage-split__legend">
         <div class="damage-split__legend-item">
           <dt>
-            <CategoryIcon name="bulletDamage" :size="15" />
+            <CategoryIcon name="bulletDamage" :size="14" />
             Bullet
           </dt>
           <dd>
@@ -68,7 +70,7 @@ const laneOpponentsLabel = computed(() =>
 
         <div class="damage-split__legend-item">
           <dt>
-            <CategoryIcon name="spiritDamage" :size="15" />
+            <CategoryIcon name="spiritDamage" :size="14" />
             Spirit
           </dt>
           <dd>
@@ -79,7 +81,7 @@ const laneOpponentsLabel = computed(() =>
 
         <div class="damage-split__legend-item">
           <dt>
-            <CategoryIcon name="meleeDamage" :size="15" />
+            <CategoryIcon name="meleeDamage" :size="14" />
             Melee
           </dt>
           <dd>
@@ -94,88 +96,79 @@ const laneOpponentsLabel = computed(() =>
     <dl class="threat-grid">
       <div class="threat-metric" :class="`threat-metric--${threat.severities.spiritThreat}`">
         <dt class="threat-metric__label">
-          <CategoryIcon name="spiritResist" :size="18" />
+          <CategoryIcon name="spiritResist" :size="16" />
           Spirit-угроза
         </dt>
         <dd class="threat-metric__value">{{ threat.incomingDamage.spiritPct }}%</dd>
         <dd class="threat-metric__meta">
-          <span class="severity-pill" :class="`severity-pill--${threat.severities.spiritThreat}`">
+          <UiBadge :tone="severityTone(threat.severities.spiritThreat)">
             {{ formatSeverityLabel(threat.severities.spiritThreat) }}
-          </span>
+          </UiBadge>
         </dd>
       </div>
 
       <div class="threat-metric" :class="`threat-metric--${threat.severities.bulletThreat}`">
         <dt class="threat-metric__label">
-          <CategoryIcon name="bulletResist" :size="18" />
+          <CategoryIcon name="bulletResist" :size="16" />
           Bullet-угроза
         </dt>
         <dd class="threat-metric__value">{{ threat.incomingDamage.bulletPct }}%</dd>
         <dd class="threat-metric__meta">
-          <span class="severity-pill" :class="`severity-pill--${threat.severities.bulletThreat}`">
+          <UiBadge :tone="severityTone(threat.severities.bulletThreat)">
             {{ formatSeverityLabel(threat.severities.bulletThreat) }}
-          </span>
+          </UiBadge>
         </dd>
       </div>
 
       <div class="threat-metric" :class="`threat-metric--${threat.severities.healThreat}`">
         <dt class="threat-metric__label">
-          <CategoryIcon name="heal" :size="18" />
+          <CategoryIcon name="heal" :size="16" />
           Хил врагов
         </dt>
         <dd class="threat-metric__value">
           {{ threat.enemyHealingPerMin.toLocaleString('ru-RU') }}<span>/мин</span>
         </dd>
         <dd class="threat-metric__meta">
-          <span class="severity-pill" :class="`severity-pill--${threat.severities.healThreat}`">
+          <UiBadge :tone="severityTone(threat.severities.healThreat)">
             {{ formatSeverityLabel(threat.severities.healThreat) }}
-          </span>
+          </UiBadge>
           <span class="threat-metric__hint">
-            {{ threat.enemySustainItemCount }} слота сустейна
+            {{ threat.enemySustainItemCount }} сустейна
           </span>
         </dd>
       </div>
 
       <div class="threat-metric" :class="`threat-metric--${threat.severities.ccThreat}`">
         <dt class="threat-metric__label">
-          <CategoryIcon name="stun" :size="18" />
+          <CategoryIcon name="stun" :size="16" />
           Контроль (CC)
         </dt>
         <dd class="threat-metric__value">
           {{ threat.enemyCcSeconds.hardCc }}<span>с</span>
         </dd>
         <dd class="threat-metric__meta">
-          <span class="severity-pill" :class="`severity-pill--${threat.severities.ccThreat}`">
+          <UiBadge :tone="severityTone(threat.severities.ccThreat)">
             {{ formatSeverityLabel(threat.severities.ccThreat) }}
-          </span>
+          </UiBadge>
           <span class="threat-metric__hint">
-            + {{ threat.enemyCcSeconds.slow }}с замедлений
+            +{{ threat.enemyCcSeconds.slow }}с замедл.
           </span>
         </dd>
       </div>
     </dl>
 
-    <!-- Enemy Defense & Mobility strip -->
+    <!-- Context strip -->
     <dl class="threat-foot">
       <div class="threat-foot__item">
-        <dt>
-          <CategoryIcon name="bulletResist" :size="14" />
-          Bullet-броня у врагов:
-        </dt>
-        <dd>{{ threat.enemyDefenses.bulletResistItems }} слота</dd>
+        <dt>Bullet-броня врагов:</dt>
+        <dd>{{ threat.enemyDefenses.bulletResistItems }} сл.</dd>
       </div>
       <div class="threat-foot__item">
-        <dt>
-          <CategoryIcon name="spiritResist" :size="14" />
-          Spirit-броня у врагов:
-        </dt>
-        <dd>{{ threat.enemyDefenses.spiritResistItems }} слота</dd>
+        <dt>Spirit-броня врагов:</dt>
+        <dd>{{ threat.enemyDefenses.spiritResistItems }} сл.</dd>
       </div>
       <div class="threat-foot__item">
-        <dt>
-          <CategoryIcon name="knockdown" :size="14" />
-          Мобильных / ченелинг целей:
-        </dt>
+        <dt>Мобильные цели:</dt>
         <dd>{{ threat.enemyMobilityThreats }}</dd>
       </div>
       <div class="threat-foot__item">
@@ -184,10 +177,10 @@ const laneOpponentsLabel = computed(() =>
       </div>
       <div class="threat-foot__item">
         <dt>Фокус по тебе:</dt>
-        <dd>{{ threat.context.focusPressure }}x от ср. команды</dd>
+        <dd>{{ threat.context.focusPressure }}x</dd>
       </div>
       <div v-if="laneOpponentsLabel" class="threat-foot__item">
-        <dt>Противники на линии:</dt>
+        <dt>Линия:</dt>
         <dd>{{ laneOpponentsLabel }}</dd>
       </div>
       <div class="threat-foot__item">
@@ -198,24 +191,10 @@ const laneOpponentsLabel = computed(() =>
         </dd>
       </div>
     </dl>
-  </section>
+  </UiPanel>
 </template>
 
 <style lang="scss" scoped>
-.threat-card {
-  @include deadlock-panel;
-  padding: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-
-  &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-xl);
-    letter-spacing: 0.04em;
-  }
-}
-
 .damage-split {
   display: flex;
   flex-direction: column;
@@ -229,7 +208,7 @@ const laneOpponentsLabel = computed(() =>
   }
 
   &__label {
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-text-secondary);
   }
@@ -242,7 +221,7 @@ const laneOpponentsLabel = computed(() =>
 
   &__bar {
     display: flex;
-    height: 12px;
+    height: 10px;
     overflow: hidden;
     border-radius: var(--radius-pill);
     background: var(--color-bg-inset);
@@ -254,23 +233,22 @@ const laneOpponentsLabel = computed(() =>
     transition: width var(--transition-base);
 
     &--bullet {
-      background: linear-gradient(90deg, var(--color-weapon-mid), var(--color-weapon));
+      background: var(--color-weapon);
     }
 
     &--spirit {
-      background: linear-gradient(90deg, var(--color-spirit-mid), var(--color-spirit));
+      background: var(--color-spirit);
     }
 
     &--melee {
-      background: linear-gradient(90deg, var(--color-vitality-mid), var(--color-vitality));
+      background: var(--color-vitality);
     }
   }
 
   &__legend {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-sm) var(--space-lg);
-    margin-top: var(--space-2xs);
+    gap: var(--space-xs) var(--space-lg);
   }
 
   &__legend-item {
@@ -283,7 +261,7 @@ const laneOpponentsLabel = computed(() =>
     dt {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       font-weight: 600;
     }
 
@@ -312,25 +290,24 @@ const laneOpponentsLabel = computed(() =>
 .threat-metric {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: 6px;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
 
   &--high {
-    border-color: rgba(224, 82, 82, 0.42);
-    background: linear-gradient(180deg, rgba(224, 82, 82, 0.08), var(--color-bg-elevated));
+    border-color: var(--color-status-danger-border);
   }
 
   &--medium {
-    border-color: rgba(236, 151, 25, 0.34);
+    border-color: var(--color-status-warn-border);
   }
 
   &__label {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: 6px;
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-text-secondary);
@@ -358,41 +335,15 @@ const laneOpponentsLabel = computed(() =>
   }
 
   &__hint {
-    font-size: 0.7rem;
+    font-size: var(--text-2xs);
     color: var(--color-text-muted);
-  }
-}
-
-.severity-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  border-radius: var(--radius-xs);
-
-  &--high {
-    color: var(--color-status-danger-light);
-    background: var(--color-status-danger-soft);
-  }
-
-  &--medium {
-    color: var(--color-weapon-light);
-    background: var(--color-status-warn-soft);
-  }
-
-  &--low {
-    color: var(--color-vitality-light);
-    background: var(--color-status-good-soft);
   }
 }
 
 .threat-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-sm) var(--space-lg);
+  gap: var(--space-xs) var(--space-lg);
   padding-top: var(--space-sm);
   border-top: 1px solid var(--color-border-subtle);
   font-size: var(--text-xs);
@@ -400,12 +351,9 @@ const laneOpponentsLabel = computed(() =>
   &__item {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
 
     dt {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
       color: var(--color-text-muted);
     }
 

@@ -28,6 +28,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+@mixin truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@mixin eyebrow-label {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+@mixin optical-text {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
 @mixin deadlock-panel {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
