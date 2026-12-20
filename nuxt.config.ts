@@ -44,5 +44,8 @@ export default defineNuxtConfig({
   typescript: {
     strict: true,
     typeCheck: false,
+    tsConfig: {
+      include: ['../tests/**/*'],
+    },
   },
 })
