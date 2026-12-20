@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DeadlockSemanticIcons } from '~~/shared/types/deadlock'
+import { getLocalSemanticIcon } from '~~/shared/utils/local-assets'
 
 const props = withDefaults(
   defineProps<{
@@ -11,11 +12,40 @@ const props = withDefaults(
   },
 )
 
-const { data: icons } = useAsyncData('deadlock-icons', () =>
-  $fetch<DeadlockSemanticIcons>('/api/assets/icons'),
+const { fallbackIcons, loadFallbackIcons } = useSemanticIconsFallback()
+const localFailed = ref(false)
+
+const localSrc = computed(() => getLocalSemanticIcon(props.name))
+const useFallback = computed(() => !localSrc.value || localFailed.value)
+
+watch(
+  () => props.name,
+  () => {
+    localFailed.value = false
+  },
 )
 
-const src = computed(() => icons.value?.[props.name] ?? '')
+watchEffect(() => {
+  if (import.meta.client && useFallback.value && !fallbackIcons.value) {
+    void loadFallbackIcons()
+  }
+})
+
+const src = computed(() => {
+  if (!useFallback.value) {
+    return localSrc.value
+  }
+  return fallbackIcons.value?.[props.name] ?? ''
+})
+
+function handleError() {
+  if (!localFailed.value) {
+    localFailed.value = true
+    if (import.meta.client) {
+      void loadFallbackIcons()
+    }
+  }
+}
 </script>
 
 <template>
@@ -29,6 +59,7 @@ const src = computed(() => icons.value?.[props.name] ?? '')
     aria-hidden="true"
     loading="lazy"
     decoding="async"
+    @error="handleError"
   >
 </template>
 

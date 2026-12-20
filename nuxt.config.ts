@@ -21,7 +21,7 @@ export default defineNuxtConfig({
           content:
             'Анализ матчей Deadlock по Match ID: профиль угроз, статистика предметов против вражеского пика и рекомендации оптимального билда.',
         },
-        { name: 'theme-color', content: '#0e1013' },
+        { name: 'theme-color', content: '#0c0e12' },
       ],
       link: [
         { rel: 'preconnect', href: 'https://assets-bucket.deadlock-api.com', crossorigin: '' },

@@ -345,11 +345,11 @@ useHead(() => ({
 
   &--primary {
     color: var(--color-text-inverse);
-    background: linear-gradient(180deg, var(--color-weapon) 0%, #c87903 100%);
+    background: linear-gradient(180deg, var(--color-weapon) 0%, var(--color-weapon-dark) 100%);
     border-color: var(--color-weapon-light);
 
     &:hover:not(:disabled) {
-      background: linear-gradient(180deg, var(--color-weapon) 0%, #c87903 100%);
+      background: linear-gradient(180deg, var(--color-weapon) 0%, var(--color-weapon-dark) 100%);
       filter: brightness(1.08);
     }
   }
@@ -493,7 +493,7 @@ useHead(() => ({
   }
 
   &--loss {
-    color: #ffb8b8;
+    color: var(--color-status-danger-light);
   }
 }
 

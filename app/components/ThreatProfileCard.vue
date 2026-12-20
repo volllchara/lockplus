@@ -254,15 +254,15 @@ const laneOpponentsLabel = computed(() =>
     transition: width var(--transition-base);
 
     &--bullet {
-      background: linear-gradient(90deg, #b86c08, var(--color-weapon));
+      background: linear-gradient(90deg, var(--color-weapon-mid), var(--color-weapon));
     }
 
     &--spirit {
-      background: linear-gradient(90deg, #7f47ad, var(--color-spirit));
+      background: linear-gradient(90deg, var(--color-spirit-mid), var(--color-spirit));
     }
 
     &--melee {
-      background: linear-gradient(90deg, #4b7810, var(--color-vitality));
+      background: linear-gradient(90deg, var(--color-vitality-mid), var(--color-vitality));
     }
   }
 
@@ -374,7 +374,7 @@ const laneOpponentsLabel = computed(() =>
   border-radius: var(--radius-xs);
 
   &--high {
-    color: #ffb8b8;
+    color: var(--color-status-danger-light);
     background: var(--color-status-danger-soft);
   }
 

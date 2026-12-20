@@ -20,7 +20,18 @@ import {
 } from 'deadlock_api_client'
 import { createError } from 'h3'
 import { DEFAULT_HERO_COST_BONUSES } from '~~/shared/analyzer/investments'
-import { computeMedianBadge, DEFAULT_FALLBACK_MIN_BADGE } from '~~/shared/analyzer/ranks'
+import {
+  computeMedianBadge,
+  DEFAULT_FALLBACK_MIN_BADGE,
+  DEFAULT_RANK_COLOR,
+} from '~~/shared/analyzer/ranks'
+import iconAssetSuffixes from '~~/shared/constants/icon-suffixes.json'
+import {
+  mergeLocalRankImages,
+  resolveHeroCardImage,
+  resolveHeroSmallImage,
+  resolveItemImage,
+} from '~~/shared/utils/local-assets'
 import type {
   CatalogHero,
   CatalogItem,
@@ -381,23 +392,7 @@ function setBoundedCache<V>(
   map.set(key, { data, expiresAt: Date.now() + ttlMs })
 }
 
-const ICON_ASSET_SUFFIXES: Record<keyof DeadlockSemanticIcons, string> = {
-  weapon: 'catalog_shop_tab_icon_weapon.webp',
-  vitality: 'catalog_shop_tab_icon_vitality.webp',
-  spirit: 'catalog_shop_tab_icon_spirit.webp',
-  bulletDamage: 'properties/gun.svg',
-  spiritDamage: 'properties/damage_magic_color.svg',
-  meleeDamage: 'properties/armor_melee.svg',
-  bulletResist: 'properties/resist_bullet_color.svg',
-  spiritResist: 'properties/resist_spirit_color.svg',
-  heal: 'properties/heal.svg',
-  antiHeal: 'properties/debuff_healing_reduction.svg',
-  stun: 'properties/condition_stun.svg',
-  silence: 'properties/condition_silence.svg',
-  knockdown: 'properties/condition_knockdown.svg',
-  lifestealBullet: 'properties/health_stealing_bullets_color.svg',
-  lifestealSpirit: 'properties/health_stealing_spirit_color.svg',
-}
+const ICON_ASSET_SUFFIXES = iconAssetSuffixes as Record<keyof DeadlockSemanticIcons, string>
 
 function collectLeafUrls(node: unknown, out: string[]): void {
   if (typeof node === 'string') {
@@ -456,13 +451,15 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
 
   const heroes: Record<number, CatalogHero> = {}
   for (const h of rawHeroes) {
+    const remoteCardImage = h.images.icon_hero_card_webp || h.images.icon_hero_card || ''
+    const remoteSmallImage = h.images.icon_image_small_webp || h.images.icon_image_small || ''
     heroes[h.id] = {
       id: h.id,
       className: h.class_name,
       name: h.name,
       heroType: h.hero_type ?? null,
-      cardImage: h.images.icon_hero_card_webp || h.images.icon_hero_card || '',
-      smallImage: h.images.icon_image_small_webp || h.images.icon_image_small || '',
+      cardImage: resolveHeroCardImage(h.class_name, remoteCardImage),
+      smallImage: resolveHeroSmallImage(h.class_name, remoteSmallImage),
       verticalImage: h.images.top_bar_vertical_image_webp || h.images.top_bar_vertical_image || '',
       backgroundImage: h.images.background_image_webp || h.images.background_image || '',
       nameSvg: h.images.name_image ?? null,
@@ -481,6 +478,9 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
       stripMarkup(it.description?.active) ||
       stripMarkup(it.description?.passive)
 
+    const remoteImage = it.image_webp || it.image || ''
+    const remoteShopImage = it.shop_image_webp || it.shop_image || remoteImage
+
     items[it.id] = {
       id: it.id,
       className: it.class_name,
@@ -490,8 +490,8 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
       cost: it.cost ?? 0,
       isActive: Boolean(it.is_active_item),
       shopable: Boolean(it.shopable),
-      image: it.image_webp || it.image || '',
-      shopImage: it.shop_image_webp || it.shop_image || it.image_webp || it.image || '',
+      image: resolveItemImage(it.class_name, remoteImage),
+      shopImage: resolveItemImage(it.class_name, remoteShopImage),
       summary,
       componentClasses: Array.isArray(it.component_items) ? it.component_items : [],
       shopFilters: Array.isArray(it.shop_filters) ? it.shop_filters : undefined,
@@ -503,8 +503,8 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
     ranks[r.tier] = {
       tier: r.tier,
       name: r.name,
-      color: r.color || '#948f84',
-      images: normalizeRankImages(r.images),
+      color: r.color || DEFAULT_RANK_COLOR,
+      images: mergeLocalRankImages(r.tier, normalizeRankImages(r.images)),
     }
   }
 

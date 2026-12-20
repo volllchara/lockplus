@@ -190,7 +190,7 @@ function barPct(souls: number): number {
     border-top-color: var(--color-weapon);
 
     .invest-bar__fill--recommended {
-      background: linear-gradient(90deg, #b86c08, var(--color-weapon));
+      background: linear-gradient(90deg, var(--color-weapon-mid), var(--color-weapon));
     }
 
     .invest-row__bonus {
@@ -202,7 +202,7 @@ function barPct(souls: number): number {
     border-top-color: var(--color-vitality);
 
     .invest-bar__fill--recommended {
-      background: linear-gradient(90deg, #4b7810, var(--color-vitality));
+      background: linear-gradient(90deg, var(--color-vitality-mid), var(--color-vitality));
     }
 
     .invest-row__bonus {
@@ -214,7 +214,7 @@ function barPct(souls: number): number {
     border-top-color: var(--color-spirit);
 
     .invest-bar__fill--recommended {
-      background: linear-gradient(90deg, #7f47ad, var(--color-spirit));
+      background: linear-gradient(90deg, var(--color-spirit-mid), var(--color-spirit));
     }
 
     .invest-row__bonus {
@@ -352,7 +352,7 @@ function barPct(souls: number): number {
   }
 
   &--warn {
-    color: #ffb8b8;
+    color: var(--color-status-danger-light);
     background: var(--color-status-danger-soft);
   }
 }

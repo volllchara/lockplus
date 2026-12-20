@@ -68,7 +68,7 @@ svg {
 @media print {
   html,
   body {
-    background: #0c0e12;
+    background: var(--color-bg-canvas);
     background-image: none;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;

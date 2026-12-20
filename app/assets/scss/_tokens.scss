@@ -20,15 +20,19 @@
   // Official Deadlock category colors (from /v1/assets/colors)
   --color-weapon: #ec9719;
   --color-weapon-light: #ffd18d;
+  --color-weapon-dark: #c87903;
+  --color-weapon-mid: #b86c08;
   --color-weapon-deep: #302306;
 
   --color-vitality: #7bba1d;
   --color-vitality-light: #d3fc96;
+  --color-vitality-mid: #4b7810;
   --color-vitality-deep: #1f3400;
   --color-vitality-soft: rgba(123, 186, 29, 0.14);
 
   --color-spirit: #ce90ff;
   --color-spirit-light: #e7c8ff;
+  --color-spirit-mid: #7f47ad;
   --color-spirit-deep: #362147;
   --color-spirit-soft: rgba(206, 144, 255, 0.14);
 
@@ -46,6 +50,7 @@
   --color-status-good-soft: rgba(123, 186, 29, 0.15);
   --color-status-warn-soft: rgba(236, 151, 25, 0.15);
   --color-status-danger: #e05252;
+  --color-status-danger-light: #ffb8b8;
   --color-status-danger-soft: rgba(224, 82, 82, 0.16);
 
   // Official Deadlock Typography (Valve Pulp / Valve Oracle / Reaver / Radiance)

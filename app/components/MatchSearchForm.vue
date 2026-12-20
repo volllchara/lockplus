@@ -137,7 +137,7 @@ async function handleSubmit() {
     justify-content: center;
     min-height: 48px;
     padding: 0 var(--space-lg);
-    background: linear-gradient(180deg, var(--color-weapon) 0%, #c87903 100%);
+    background: linear-gradient(180deg, var(--color-weapon) 0%, var(--color-weapon-dark) 100%);
     color: var(--color-text-inverse);
     border: 1px solid var(--color-weapon-light);
     border-radius: var(--radius-sm);

@@ -11,7 +11,8 @@
     "typecheck": "nuxt typecheck",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "assets:sync": "node scripts/sync-assets.mjs"
   },
   "dependencies": {
     "deadlock_api_client": "github:deadlock-api/openapi-clients#path:/typescript",

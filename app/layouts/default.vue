@@ -23,7 +23,7 @@ const route = useRoute()
                 stroke="currentColor"
                 stroke-width="1.4"
               />
-              <path d="M14 10.5V17.5M10.5 14H17.5" stroke="#70f8c1" stroke-width="1.6" />
+              <path d="M14 10.5V17.5M10.5 14H17.5" stroke="var(--color-soul)" stroke-width="1.6" />
             </svg>
           </span>
           <span class="brand__title">LOCK<span class="brand__plus">+</span></span>

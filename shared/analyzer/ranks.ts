@@ -1,6 +1,16 @@
 import type { RankTierInfo, ResolvedBadgeInfo } from '../types/deadlock'
 
-export const DEFAULT_FALLBACK_MIN_BADGE = 71 // Emissary I
+export const DEFAULT_FALLBACK_MIN_BADGE = 71 // Archon I
+export const DEFAULT_FALLBACK_RANK_LABEL = 'Archon I'
+export const DEFAULT_RANK_COLOR = '#948f84'
+
+export const RANK_FILTER_PRESETS = [
+  { badge: 71, label: 'Archon I+ (71+)' },
+  { badge: 81, label: 'Oracle I+ (81+)' },
+  { badge: 91, label: 'Phantom I+ (91+)' },
+  { badge: 101, label: 'Ascendant I+ (101+)' },
+  { badge: 111, label: 'Eternus I+ (111+)' },
+] as const
 
 const ROMAN_SUBRANKS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 
@@ -15,7 +25,7 @@ export function resolveBadgeInfo(
 
   const rankEntry = ranks?.[tier]
   const tierName = rankEntry?.name ?? `Tier ${tier}`
-  const color = rankEntry?.color ?? '#948f84'
+  const color = rankEntry?.color ?? DEFAULT_RANK_COLOR
   const roman = ROMAN_SUBRANKS[subrank] ?? ''
   const label = roman ? `${tierName} ${roman}` : tierName
 

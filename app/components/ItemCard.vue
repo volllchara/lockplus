@@ -363,7 +363,7 @@ const roleMeta = computed(() => {
     }
 
     &--replace {
-      color: #ffb8b8;
+      color: var(--color-status-danger-light);
       background: var(--color-status-danger-soft);
     }
 
@@ -417,7 +417,7 @@ const roleMeta = computed(() => {
     }
 
     &--neg {
-      color: #ffb8b8;
+      color: var(--color-status-danger-light);
     }
   }
 

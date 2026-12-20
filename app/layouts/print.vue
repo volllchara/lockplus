@@ -26,7 +26,7 @@
   .print-shell {
     min-height: auto;
     padding: 0;
-    background: #0c0e12;
+    background: var(--color-bg-canvas);
   }
 
   .print-main {

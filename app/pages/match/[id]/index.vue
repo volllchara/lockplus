@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MatchRosterResponse } from '~~/server/api/match/[id].get'
+import { DEFAULT_FALLBACK_RANK_LABEL, RANK_FILTER_PRESETS } from '~~/shared/analyzer/ranks'
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { formatDuration, formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
@@ -36,15 +37,14 @@ const selectedMinBadge = computed<number | null>(() => {
 const rankFilterOptions = computed(() => {
   const avgLabel = roster.value?.matchRank
     ? `Аверага матча (${roster.value.matchRank.label}+)`
-    : 'Аверага матча (Emissary+)'
+    : `Аверага матча (${DEFAULT_FALLBACK_RANK_LABEL}+)`
 
   return [
     { value: '', label: avgLabel },
-    { value: '71', label: 'Archon I+ (71+)' },
-    { value: '81', label: 'Oracle I+ (81+)' },
-    { value: '91', label: 'Phantom I+ (91+)' },
-    { value: '101', label: 'Ascendant I+ (101+)' },
-    { value: '111', label: 'Eternus I+ (111+)' },
+    ...RANK_FILTER_PRESETS.map((preset) => ({
+      value: String(preset.badge),
+      label: preset.label,
+    })),
   ]
 })
 
@@ -746,7 +746,7 @@ useHead(() => ({
     }
 
     &--loss {
-      color: #ffb8b8;
+      color: var(--color-status-danger-light);
     }
   }
 
@@ -843,7 +843,7 @@ useHead(() => ({
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-text-inverse);
-  background: linear-gradient(180deg, var(--color-weapon) 0%, #c87903 100%);
+  background: linear-gradient(180deg, var(--color-weapon) 0%, var(--color-weapon-dark) 100%);
   border: 1px solid var(--color-weapon-light);
   border-radius: var(--radius-sm);
   transition: filter var(--transition-fast);
