@@ -1,4 +1,4 @@
-import type { Ability, ClickhouseMatchInfo, GenericData, HashMapItemSlotTypeVecMapModCostBonusValueInner, Hero, Item, ItemFlowStats, ItemPermutationStats, ItemStats, ItemWpaStats, MiscEntity, Rank, Upgrade } from 'deadlock_api_client'
+import type { Ability, AnalyticsAbilityMaxFirstStats, ClickhouseMatchInfo, GenericData, HashMapItemSlotTypeVecMapModCostBonusValueInner, Hero, Item, ItemFlowStats, ItemPermutationStats, ItemStats, ItemWpaStats, MapData, MiscEntity, PlayerPerformanceCurvePoint, Rank, Upgrade } from 'deadlock_api_client'
 import type {
   RawDamageMatrixPayload,
   RawDeathDetailPayload,
@@ -9,11 +9,13 @@ import type {
   RawPowerUpBuffPayload,
 } from '~~/shared/analyzer/match-normalizer'
 import type {
+  AbilityMaxFirstEntry,
   CatalogAbility,
   CatalogBuffInfo,
   CatalogHero,
   CatalogItem,
   CatalogLaneInfo,
+  CatalogMapInfo,
   CostBonusStep,
   DeadlockCatalog,
   DeadlockSemanticIcons,
@@ -27,6 +29,7 @@ import type {
   ItemWpaStateEntry,
   MatchPlayer,
   NormalizedMatch,
+  PerformanceCurvePoint,
   RankTierInfo,
 } from '~~/shared/types/deadlock'
 import {
@@ -36,6 +39,7 @@ import {
   GenericDataApi,
   HeroesApi,
   ItemsApi,
+  MapApi,
   MatchesApi,
   MiscEntitiesApi,
   PatchesApi,
@@ -151,6 +155,7 @@ function createApiClients() {
     genericData: new GenericDataApi(configuration),
     miscEntities: new MiscEntitiesApi(configuration),
     patches: new PatchesApi(configuration),
+    map: new MapApi(configuration),
   }
 }
 
@@ -399,6 +404,8 @@ interface HeroCoreAnalyticsBundle {
   pairStats: ItemPairStat[]
   wpaStats: ItemWpaEntry[]
   stateWpaStats: ItemWpaStateEntry[]
+  performanceCurve: PerformanceCurvePoint[]
+  abilityMaxFirstStats: AbilityMaxFirstEntry[]
 }
 
 let catalogCache: { data: DeadlockCatalog, expiresAt: number } | null = null
@@ -608,13 +615,23 @@ function buildCatalogItems(
   return items
 }
 
+function buildCatalogMap(rawMap: MapData | null): CatalogMapInfo | null {
+  if (!rawMap || !rawMap.radius)
+    return null
+  return {
+    radius: rawMap.radius,
+    midImage: rawMap.images.mid || rawMap.images.minimap || rawMap.images.plain || '',
+    frameImage: rawMap.images.frame || '',
+  }
+}
+
 export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
   if (catalogCache && catalogCache.expiresAt > Date.now()) {
     return catalogCache.data
   }
 
   const clients = createApiClients()
-  const [rawHeroes, rawItems, rawItemsRu, rawRanks, rawAbilities, rawGeneric, rawMisc, rawPatchDays]
+  const [rawHeroes, rawItems, rawItemsRu, rawRanks, rawAbilities, rawGeneric, rawMisc, rawPatchDays, rawMap]
     = await Promise.all([
       runApiCall(() => clients.heroes.listHeroes()),
       runApiCall(() => clients.items.getItemsByType({ type: 'upgrade' })),
@@ -630,6 +647,7 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
         () => [] as MiscEntity[],
       ),
       runApiCall(() => clients.patches.bigPatchDays()).catch(() => [] as string[]),
+      runApiCall(() => clients.map.getMap()).catch(() => null as MapData | null),
     ])
 
   const ruItemSummaryById = new Map<number, string>()
@@ -670,6 +688,7 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
     abilitiesByClass,
     permanentBuffs,
     lanes,
+    map: buildCatalogMap(rawMap),
     latestBigPatchTs,
   }
   catalogCache = { data, expiresAt: Date.now() + CATALOG_TTL_MS }
@@ -932,6 +951,36 @@ function mapStateWpaStats(rows: ItemWpaStats[]): ItemWpaStateEntry[] {
   }))
 }
 
+function mapPerformanceCurve(rows: PlayerPerformanceCurvePoint[]): PerformanceCurvePoint[] {
+  return rows.map(pt => ({
+    gameTimePct: pt.game_time,
+    netWorthAvg: pt.net_worth_avg,
+    netWorthStd: pt.net_worth_std,
+    creepKillsAvg: pt.creep_kills_avg,
+    neutralKillsAvg: pt.neutral_kills_avg,
+    deniesAvg: pt.denies_avg,
+    playerDamageAvg: pt.player_damage_avg,
+    bossDamageAvg: pt.boss_damage_avg,
+    deathsAvg: pt.deaths_avg,
+    goldLaneCreepAvg: pt.gold_lane_creep_avg,
+    goldNeutralCreepAvg: pt.gold_neutral_creep_avg,
+    goldBreakableAvg: pt.gold_breakable_avg,
+    goldBossAvg: pt.gold_boss_avg,
+    permanentBuffsAvg: pt.permanent_buffs_avg ?? null,
+    samples: pt.samples,
+  }))
+}
+
+function mapAbilityMaxFirst(rows: AnalyticsAbilityMaxFirstStats[]): AbilityMaxFirstEntry[] {
+  return rows.map(row => ({
+    abilityId: row.ability_id ?? null,
+    wins: row.wins,
+    losses: row.losses,
+    matches: row.matches,
+    players: row.players,
+  }))
+}
+
 function toApiGameMode(gameMode: number): 'normal' | 'street_brawl' {
   return gameMode === 4
     ? 'street_brawl'
@@ -959,79 +1008,102 @@ async function fetchHeroCoreAnalytics(
   const promise = (async (): Promise<HeroCoreAnalyticsBundle> => {
     const clients = createApiClients()
 
-    const [rawStats, rawEnemyBuckets, rawFlow, rawPairs, rawWpa, rawStateWpa] = await Promise.all([
-      withClickhouseSlot(() =>
-        runApiCall(() =>
-          clients.analytics.itemStats({
-            heroId,
-            gameMode: apiGameMode,
-            minAverageBadge: tierBadge,
-            minMatches: 35,
-            minUnixTimestamp,
-          }),
-        ),
-      ).catch(() => [] as ItemStats[]),
-      withClickhouseSlot(() =>
-        runApiCall(() =>
-          clients.analytics.itemStats({
-            heroId,
-            bucket: 'enemy_hero',
-            gameMode: apiGameMode,
-            minAverageBadge: tierBadge,
-            minMatches: 25,
-            minUnixTimestamp,
-          }),
-        ),
-      ).catch(() => [] as ItemStats[]),
-      withClickhouseSlot(() =>
-        runApiCall(() =>
-          clients.analytics.itemFlowStats({
-            heroIds: String(heroId),
-            gameMode: apiGameMode,
-            minAverageBadge: tierBadge,
-            minMatches: 35,
-            minUnixTimestamp,
-          }),
-        ),
-      ).catch(() => null as ItemFlowStats | null),
-      withClickhouseSlot(() =>
-        runApiCall(() =>
-          clients.analytics.itemPermutationStats({
-            heroId,
-            combSize: 2,
-            gameMode: apiGameMode,
-            minAverageBadge: tierBadge,
-            minMatches: 60,
-            minUnixTimestamp,
-          }),
-        ),
-      ).catch(() => [] as ItemPermutationStats[]),
-      apiGameMode === 'normal'
-        ? withClickhouseSlot(() =>
-            runApiCall(() =>
-              clients.analytics.itemWpaStats({
-                heroIds: String(heroId),
-                minAverageBadge: tierBadge,
-                minUnixTimestamp,
-                minPurchases: 20,
-              }),
-            ),
-          ).catch(() => [] as ItemWpaStats[])
-        : Promise.resolve([] as ItemWpaStats[]),
-      apiGameMode === 'normal'
-        ? withClickhouseSlot(() =>
-            runApiCall(() =>
-              clients.analytics.itemWpaStats({
-                heroIds: String(heroId),
-                bucket: 'win_probability',
-                minAverageBadge: tierBadge,
-                minUnixTimestamp,
-                minPurchases: 20,
-              }),
-            ),
-          ).catch(() => [] as ItemWpaStats[])
-        : Promise.resolve([] as ItemWpaStats[]),
-    ])
+    const [rawStats, rawEnemyBuckets, rawFlow, rawPairs, rawWpa, rawStateWpa, rawPerfCurve, rawAbilityMax]
+      = await Promise.all([
+        withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.itemStats({
+              heroId,
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              minMatches: 35,
+              minUnixTimestamp,
+            }),
+          ),
+        ).catch(() => [] as ItemStats[]),
+        withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.itemStats({
+              heroId,
+              bucket: 'enemy_hero',
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              minMatches: 25,
+              minUnixTimestamp,
+            }),
+          ),
+        ).catch(() => [] as ItemStats[]),
+        withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.itemFlowStats({
+              heroIds: String(heroId),
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              minMatches: 35,
+              minUnixTimestamp,
+            }),
+          ),
+        ).catch(() => null as ItemFlowStats | null),
+        withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.itemPermutationStats({
+              heroId,
+              combSize: 2,
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              minMatches: 60,
+              minUnixTimestamp,
+            }),
+          ),
+        ).catch(() => [] as ItemPermutationStats[]),
+        apiGameMode === 'normal'
+          ? withClickhouseSlot(() =>
+              runApiCall(() =>
+                clients.analytics.itemWpaStats({
+                  heroIds: String(heroId),
+                  minAverageBadge: tierBadge,
+                  minUnixTimestamp,
+                  minPurchases: 20,
+                }),
+              ),
+            ).catch(() => [] as ItemWpaStats[])
+          : Promise.resolve([] as ItemWpaStats[]),
+        apiGameMode === 'normal'
+          ? withClickhouseSlot(() =>
+              runApiCall(() =>
+                clients.analytics.itemWpaStats({
+                  heroIds: String(heroId),
+                  bucket: 'win_probability',
+                  minAverageBadge: tierBadge,
+                  minUnixTimestamp,
+                  minPurchases: 20,
+                }),
+              ),
+            ).catch(() => [] as ItemWpaStats[])
+          : Promise.resolve([] as ItemWpaStats[]),
+        withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.playerPerformanceCurve({
+              heroIds: String(heroId),
+              resolution: 10,
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              minUnixTimestamp,
+            }),
+          ),
+        ).catch(() => [] as PlayerPerformanceCurvePoint[]),
+        withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.abilityMaxFirstStats({
+              heroId,
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              minUnixTimestamp,
+              minMatches: 30,
+            }),
+          ),
+        ).catch(() => [] as AnalyticsAbilityMaxFirstStats[]),
+      ])
 
     const baselineStats = mapItemStats(rawStats)
     const enemyBucketStats = mapEnemyBucketItemStats(rawEnemyBuckets)
@@ -1077,6 +1149,8 @@ async function fetchHeroCoreAnalytics(
 
     const wpaStats = mapWpaStats(rawWpa)
     const stateWpaStats = mapStateWpaStats(rawStateWpa)
+    const performanceCurve = mapPerformanceCurve(rawPerfCurve)
+    const abilityMaxFirstStats = mapAbilityMaxFirst(rawAbilityMax)
 
     const bundle: HeroCoreAnalyticsBundle = {
       baselineStats,
@@ -1085,6 +1159,8 @@ async function fetchHeroCoreAnalytics(
       pairStats,
       wpaStats,
       stateWpaStats,
+      performanceCurve,
+      abilityMaxFirstStats,
     }
 
     // Prevent cache poisoning: never cache completely empty bundles caused by transient 503/429 failures
@@ -1206,6 +1282,8 @@ export async function fetchRankFilteredHeroAnalytics(params: {
   pairStats: ItemPairStat[]
   wpaStats: ItemWpaEntry[]
   stateWpaStats: ItemWpaStateEntry[]
+  performanceCurve: PerformanceCurvePoint[]
+  abilityMaxFirstStats: AbilityMaxFirstEntry[]
 }> {
   const {
     heroId,
@@ -1289,6 +1367,8 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     pairStats: core.pairStats,
     wpaStats: core.wpaStats,
     stateWpaStats: core.stateWpaStats,
+    performanceCurve: core.performanceCurve,
+    abilityMaxFirstStats: core.abilityMaxFirstStats,
   }
 }
 

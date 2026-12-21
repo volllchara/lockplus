@@ -223,10 +223,35 @@ useHead(() => ({
 
           <div class="report-score">
             <span class="report-score__val">{{ analysis.buildAlignmentScore }}%</span>
-            <span class="report-score__lbl">Точность билда</span>
+            <span class="report-score__lbl">Эффективность</span>
           </div>
         </div>
       </header>
+
+      <!-- Top-3 Coaching Actions (Print-Friendly) -->
+      <section
+        v-if="analysis.coaching && analysis.coaching.topActions.length > 0"
+        class="coaching-print report-block"
+        aria-labelledby="report-coaching-heading"
+      >
+        <h2 id="report-coaching-heading" class="coaching-print__title">
+          План улучшений ({{ analysis.coaching.scores.overall }}/100)
+        </h2>
+        <ol class="coaching-print__grid">
+          <li v-for="(act, idx) in analysis.coaching.topActions" :key="act.id" class="coaching-print__card">
+            <p class="coaching-print__head">
+              <strong>{{ idx + 1 }}. {{ act.title }}</strong>
+              <span>{{ act.impactLabel }}</span>
+            </p>
+            <p class="coaching-print__ev">
+              {{ act.evidence }}
+            </p>
+            <p class="coaching-print__rec">
+              {{ act.recommendation }}
+            </p>
+          </li>
+        </ol>
+      </section>
 
       <!-- Full Investment Comparison -->
       <div class="report-block">
@@ -565,6 +590,68 @@ useHead(() => ({
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--color-text-secondary);
+  }
+}
+
+.coaching-print {
+  @include deadlock-panel;
+
+  padding: var(--space-md) var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+
+  &__title {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    letter-spacing: 0.04em;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-sm);
+
+    @include bp-md {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--space-sm);
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    break-inside: avoid;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--color-text-primary);
+
+    span {
+      color: var(--color-soul);
+      font-weight: 600;
+    }
+  }
+
+  &__ev {
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
+    line-height: 1.4;
+  }
+
+  &__rec {
+    font-size: var(--text-2xs);
+    color: var(--color-text-secondary);
+    line-height: 1.4;
   }
 }
 

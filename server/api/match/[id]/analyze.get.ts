@@ -153,6 +153,8 @@ export default defineEventHandler(async (event) => {
       pairStats: analytics.pairStats,
       wpaStats: analytics.wpaStats,
       stateWpaStats: analytics.stateWpaStats,
+      performanceCurve: analytics.performanceCurve,
+      abilityMaxFirstStats: analytics.abilityMaxFirstStats,
       minBadgeUsed: analytics.effectiveMinBadge,
     })
 

@@ -1,4 +1,5 @@
 import type {
+  AbilityMaxFirstEntry,
   ActualBuildItem,
   BuildEfficiencyBreakdown,
   BuildInsight,
@@ -16,6 +17,7 @@ import type {
   ItemWpaStateEntry,
   MatchBuildAnalysis,
   NormalizedMatch,
+  PerformanceCurvePoint,
   RecommendedItem,
   SlotRole,
   TacticalTag,
@@ -24,6 +26,7 @@ import type {
 import type { EffectiveWpaResult } from './matchup-bayes'
 import type { CandidateItem, OptimizerCombatContext } from './optimizer'
 import type { UpgradeGraph } from './upgrade-chains'
+import { buildMatchCoachingReport } from './coaching'
 import {
   DEFAULT_HERO_COST_BONUSES,
   getCostBonusCurve,
@@ -219,6 +222,8 @@ interface AnalyzeBuildInput {
   pairStats?: ItemPairStat[]
   wpaStats?: ItemWpaEntry[]
   stateWpaStats?: ItemWpaStateEntry[]
+  performanceCurve?: PerformanceCurvePoint[]
+  abilityMaxFirstStats?: AbilityMaxFirstEntry[]
   minBadgeUsed?: number
 }
 
@@ -705,6 +710,8 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     pairStats = [],
     wpaStats = [],
     stateWpaStats = [],
+    performanceCurve = [],
+    abilityMaxFirstStats = [],
     minBadgeUsed = match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE,
   } = input
 
@@ -1028,6 +1035,18 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     soldMidGameTags,
   )
 
+  const coaching = buildMatchCoachingReport({
+    match,
+    targetPlayer,
+    catalog,
+    threatProfile,
+    insights,
+    buildAlignmentScore,
+    efficiencyBreakdown,
+    performanceCurve,
+    abilityMaxFirstStats,
+  })
+
   const matchRank = match.averageBadge
     ? resolveBadgeInfo(match.averageBadge, catalog.ranks)
     : null
@@ -1087,6 +1106,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     investments,
     buildAlignmentScore,
     efficiencyBreakdown,
+    coaching,
     actualBuild,
     recommendedBuild,
     purchaseOrder,

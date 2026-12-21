@@ -184,6 +184,12 @@ export interface CatalogLaneInfo {
   cssClass: string | null
 }
 
+export interface CatalogMapInfo {
+  radius: number
+  midImage: string
+  frameImage: string
+}
+
 export interface DeadlockCatalog {
   heroes: Record<number, CatalogHero>
   items: Record<number, CatalogItem>
@@ -192,6 +198,7 @@ export interface DeadlockCatalog {
   abilitiesByClass?: Record<string, CatalogAbility>
   permanentBuffs?: Record<string, CatalogBuffInfo>
   lanes?: Record<number, CatalogLaneInfo>
+  map?: CatalogMapInfo | null
   latestBigPatchTs?: number | null
 }
 
@@ -451,6 +458,32 @@ export interface ItemWpaStateEntry extends ItemWpaEntry {
   standardError: number
 }
 
+export interface PerformanceCurvePoint {
+  gameTimePct: number
+  netWorthAvg: number
+  netWorthStd: number
+  creepKillsAvg: number
+  neutralKillsAvg: number
+  deniesAvg: number
+  playerDamageAvg: number
+  bossDamageAvg: number
+  deathsAvg: number
+  goldLaneCreepAvg: number
+  goldNeutralCreepAvg: number
+  goldBreakableAvg: number
+  goldBossAvg: number
+  permanentBuffsAvg: number | null
+  samples: number
+}
+
+export interface AbilityMaxFirstEntry {
+  abilityId: number | null
+  wins: number
+  losses: number
+  matches: number
+  players: number
+}
+
 export interface ItemPairStat {
   itemA: number
   itemB: number
@@ -660,6 +693,130 @@ export interface BuildInsight {
   suggestedItems: CatalogItem[]
 }
 
+export type CoachingDimensionKey = 'laning' | 'economy' | 'abilities' | 'positioning' | 'build'
+
+export interface CoachingActionItem {
+  id: string
+  dimension: CoachingDimensionKey
+  priority: ThreatSeverity
+  title: string
+  evidence: string
+  recommendation: string
+  impactLabel: string
+}
+
+export interface LaningCoachingSection {
+  laneName: string
+  laneOpponents: string[]
+  netWorthAt9m: number | null
+  laneDiffAt9m: number | null
+  benchNetWorthAt9m: number | null
+  creepKillsAt9m: number | null
+  possibleCreepsAt9m: number | null
+  csEfficiencyPct: number | null
+  deniesAt9m: number | null
+  earlyDeaths: number
+  verdict: 'won' | 'even' | 'lost'
+  summary: string
+}
+
+export interface EconomyCurvePoint {
+  minute: number
+  playerNw: number
+  benchNw: number | null
+  diff: number | null
+}
+
+export interface EconomyCoachingSection {
+  soulsPerMin: number
+  benchSoulsPerMin: number | null
+  netWorthZScore: number | null
+  goldSources: {
+    laneCreeps: number
+    neutrals: number
+    killsAndAssists: number
+    objectives: number
+    breakablesAndUrn: number
+    deathLoss: number
+  }
+  avgUnspentSouls: number | null
+  lobbyAvgUnspentSouls: number | null
+  permanentBuffsCount: number
+  benchPermanentBuffs: number | null
+  topBuffs: Array<{ label: string, count: number, totalValue: number }>
+  curveComparison: EconomyCurvePoint[]
+  summary: string
+}
+
+export interface AbilityMaxFirstRanking {
+  abilityId: number
+  name: string
+  image: string
+  winRatePct: number
+  pickPct: number
+  matches: number
+  isPlayerChoice: boolean
+}
+
+export interface AbilitiesCoachingSection {
+  maxedFirstAbilityId: number | null
+  maxedFirstName: string | null
+  maxedFirstTimeS: number | null
+  unlockOrder: Array<{ abilityId: number, name: string, image: string, gameTimeS: number }>
+  metaBestMaxFirst: AbilityMaxFirstRanking | null
+  maxFirstRankings: AbilityMaxFirstRanking[]
+  avgUnspentAp: number | null
+  lobbyAvgUnspentAp: number | null
+  summary: string
+}
+
+export interface DeathMapPoint {
+  index: number
+  gameTimeS: number
+  timeToKillS: number
+  phase: 'lane' | 'mid' | 'late'
+  killerName: string
+  xNorm: number
+  yNorm: number
+  isBurst: boolean
+}
+
+export interface PositioningCoachingSection {
+  totalDeaths: number
+  benchDeaths: number | null
+  avgTimeToKillS: number | null
+  burstDeaths: number
+  totalDeadTimeS: number
+  deadTimeSharePct: number
+  deathsByPhase: { lane: number, mid: number, late: number }
+  parrySuccess: number
+  parryMiss: number
+  heroHitRatePct: number | null
+  headshotRatePct: number | null
+  mapRadius: number | null
+  mapImage: string | null
+  deathPoints: DeathMapPoint[]
+  summary: string
+}
+
+export interface MatchCoachingReport {
+  topActions: CoachingActionItem[]
+  scores: {
+    laning: number
+    economy: number
+    abilities: number
+    positioning: number
+    build: number
+    overall: number
+  }
+  laning: LaningCoachingSection
+  economy: EconomyCoachingSection
+  abilities: AbilitiesCoachingSection
+  positioning: PositioningCoachingSection
+  usedPerformanceCurve: boolean
+  usedAbilityStats: boolean
+}
+
 export interface BuildEfficiencyBreakdown {
   overallScore: number
   utilityRatioPct: number
@@ -703,6 +860,7 @@ export interface MatchBuildAnalysis {
   investments: InvestmentComparisonSummary
   buildAlignmentScore: number
   efficiencyBreakdown?: BuildEfficiencyBreakdown
+  coaching?: MatchCoachingReport
   actualBuild: ActualBuildItem[]
   recommendedBuild: RecommendedItem[]
   purchaseOrder: PurchaseStep[]

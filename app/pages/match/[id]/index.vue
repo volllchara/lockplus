@@ -81,7 +81,7 @@ function selectPlayer(accountId: number) {
   })
 }
 
-const activeTab = ref<'build' | 'threats'>('build')
+const activeTab = ref<'build' | 'coaching' | 'threats'>('build')
 const groupMode = ref<'category' | 'stage' | 'order'>('category')
 const analysis = ref<MatchBuildAnalysis | null>(null)
 const analysisLoading = ref(false)
@@ -89,6 +89,11 @@ const analysisError = ref<string | null>(null)
 
 const analysisTabs = computed(() => [
   { value: 'build', label: 'Билд и закупка' },
+  {
+    value: 'coaching',
+    label: 'Коучинг',
+    badge: analysis.value?.coaching?.topActions.length || undefined,
+  },
   {
     value: 'threats',
     label: 'Угрозы и враги',
@@ -445,9 +450,9 @@ useHead(() => ({
               </div>
 
               <div class="hero-summary__controls">
-                <div class="alignment-score" aria-label="Точность билда">
+                <div class="alignment-score" aria-label="Эффективность билда">
                   <span class="alignment-score__value">{{ analysis.buildAlignmentScore }}%</span>
-                  <span class="alignment-score__label">Точность</span>
+                  <span class="alignment-score__label">Эффективность</span>
                 </div>
 
                 <div class="hero-summary__actions">
@@ -485,6 +490,32 @@ useHead(() => ({
 
           <!-- Tab 1: Build & Investments -->
           <div v-if="activeTab === 'build'" class="tab-panel" role="tabpanel">
+            <dl
+              v-if="analysis.efficiencyBreakdown"
+              class="efficiency-strip"
+              aria-label="Разбор оценки эффективности билда"
+            >
+              <div class="efficiency-pill">
+                <dt>Полезность билда</dt>
+                <dd>{{ analysis.efficiencyBreakdown.utilityRatioPct }}%</dd>
+              </div>
+              <div class="efficiency-pill">
+                <dt>Инвесты и 4.8k</dt>
+                <dd>{{ analysis.efficiencyBreakdown.investmentEfficiencyPct }}%</dd>
+              </div>
+              <div class="efficiency-pill">
+                <dt>Покрытие угроз</dt>
+                <dd>{{ analysis.efficiencyBreakdown.threatCoveragePct }}%</dd>
+              </div>
+              <div v-if="analysis.efficiencyBreakdown.recommendedEhp > 0" class="efficiency-pill">
+                <dt>Боевой EHP</dt>
+                <dd>
+                  {{ analysis.efficiencyBreakdown.actualEhp.toLocaleString('ru-RU') }}
+                  <span>/ {{ analysis.efficiencyBreakdown.recommendedEhp.toLocaleString('ru-RU') }}</span>
+                </dd>
+              </div>
+            </dl>
+
             <BuildComparison
               :actual-build="analysis.actualBuild"
               :recommended-build="analysis.recommendedBuild"
@@ -497,7 +528,15 @@ useHead(() => ({
             <InvestmentComparison :investments="analysis.investments" />
           </div>
 
-          <!-- Tab 2: Threats, Insights & Enemy Items -->
+          <!-- Tab 2: 5-Dimensional Coaching & Top-3 Actions -->
+          <div v-else-if="activeTab === 'coaching' && analysis.coaching" class="tab-panel" role="tabpanel">
+            <CoachingOverview
+              :coaching="analysis.coaching"
+              :hero-name="analysis.player.hero.name"
+            />
+          </div>
+
+          <!-- Tab 3: Threats, Insights & Enemy Items -->
           <div v-else class="tab-panel" role="tabpanel">
             <ThreatProfileCard :threat="analysis.threatProfile" />
 
@@ -799,6 +838,44 @@ useHead(() => ({
 
 .analysis-tabs {
   display: flex;
+}
+
+.efficiency-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+
+  @include bp-md {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.efficiency-pill {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+
+  dt {
+    color: var(--color-text-muted);
+  }
+
+  dd {
+    @include tabular-nums;
+
+    font-weight: 700;
+    color: var(--color-text-primary);
+
+    span {
+      font-weight: 400;
+      color: var(--color-text-muted);
+    }
+  }
 }
 
 .tab-panel {
