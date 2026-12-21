@@ -310,4 +310,178 @@ describe('buildThreatProfile', () => {
     expect(profile.context.focusPressure).toBeGreaterThanOrEqual(0.5)
     expect(profile.context.laneOpponents.length).toBeGreaterThan(0)
   })
+
+  it('reconstructs pre-mitigation + lethal damage to defeat the armor-mitigation paradox', () => {
+    const match = createMatch()
+    const catalog = createCatalog()
+    // Player took 14k post-mitigation Spirit and 12k post-mitigation Bullet,
+    // BUT mitigated 22k Bullet damage (so raw Bullet incoming was 34k vs 14k Spirit!)
+    // plus lethal damage was overwhelmingly Bullet weapon shots.
+    match.damageMatrix = [
+      {
+        dealerSlot: 7,
+        sources: [
+          {
+            statType: 0,
+            sourceName: 'Ability',
+            targets: [
+              {
+                targetSlot: 1,
+                finalValue: 14000,
+                laneValue: 1000,
+                midValue: 4000,
+                lateValue: 9000,
+              },
+            ],
+          },
+          {
+            statType: 0,
+            sourceName: 'Bullet',
+            targets: [
+              {
+                targetSlot: 1,
+                finalValue: 12000,
+                laneValue: 6000,
+                midValue: 4000,
+                lateValue: 2000,
+              },
+            ],
+          },
+          {
+            statType: 3,
+            sourceName: 'Bullet',
+            targets: [
+              {
+                targetSlot: 1,
+                finalValue: 22000,
+                laneValue: 1000,
+                midValue: 8000,
+                lateValue: 13000,
+              },
+            ],
+          },
+          {
+            statType: 4,
+            sourceName: 'citadel_weapon_hornet_set',
+            targets: [
+              { targetSlot: 1, finalValue: 4500 },
+            ],
+          },
+          {
+            statType: 4,
+            sourceName: 'citadel_ability_hornet_snipe',
+            targets: [
+              { targetSlot: 1, finalValue: 1000 },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const profile = buildThreatProfile(match, match.players[0]!, catalog)
+
+    expect(profile.incomingDamage.preMitigation?.bullet).toBe(34000)
+    expect(profile.incomingDamage.preMitigation?.spirit).toBe(14000)
+    expect(profile.incomingDamage.mitigated?.bullet).toBe(22000)
+    expect(profile.incomingDamage.bulletPct).toBeGreaterThan(70)
+    expect(profile.severities.bulletThreat).toBe('high')
+    // Phase-sliced 0-9m lane threat reflects 7k Bullet vs 1k Spirit on lane (NOT late-game Spirit!)
+    expect(profile.context.laneThreat.bulletPct).toBeGreaterThanOrEqual(85)
+    expect(profile.incomingDamage.byPhase?.lane.bulletPct).toBeGreaterThanOrEqual(85)
+  })
+
+  it('accounts for heal_prevented + combat regen + ally anti-heal coverage and normalizes CC by duration', () => {
+    const match = createMatch()
+    match.durationS = 900 // Short 15-minute match
+    // Add an ally holding Healbane (40% anti-heal)
+    const catalog = createCatalog()
+    catalog.items[102] = {
+      id: 102,
+      className: 'upgrade_healbane',
+      name: 'Healbane',
+      slotType: 'vitality',
+      tier: 2,
+      cost: 1600,
+      isActive: false,
+      shopable: true,
+      image: '',
+      shopImage: '',
+      summary: '',
+      componentClasses: [],
+    }
+    match.players.push({
+      ...match.players[0]!,
+      accountId: 11,
+      personaName: 'AllySupport',
+      playerSlot: 2,
+      items: [
+        { itemId: 102, gameTimeS: 400, soldTimeS: 0 },
+      ],
+    })
+
+    match.damageMatrix = [
+      {
+        dealerSlot: 7,
+        sources: [
+          {
+            statType: 1,
+            sourceName: 'upgrade_damage_recycler',
+            targets: [
+              { targetSlot: 7, finalValue: 15000 },
+            ],
+          },
+          {
+            statType: 5,
+            sourceName: 'upgrade_endurance',
+            targets: [
+              { targetSlot: 7, finalValue: 5000 },
+            ],
+          },
+          {
+            statType: 5,
+            sourceName: 'base_stat_regen',
+            targets: [
+              { targetSlot: 7, finalValue: 9999 },
+            ],
+          },
+          {
+            statType: 6,
+            sourceName: 'Citadel_Graph_CrowdControl_Stun',
+            targets: [
+              { targetSlot: 1, finalValue: 18000 },
+            ],
+          },
+        ],
+      },
+      {
+        dealerSlot: 2,
+        sources: [
+          {
+            statType: 2,
+            sourceName: 'upgrade_healbane',
+            targets: [
+              { targetSlot: 7, finalValue: 12000 },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const profile = buildThreatProfile(match, match.players[0]!, catalog)
+
+    // Total effective sustain = 15k direct + 5k combat regen + 12k prevented = 32k (excludes base_stat_regen!)
+    expect(profile.enemyHealingDetails?.directHealing).toBe(15000)
+    expect(profile.enemyHealingDetails?.combatRegen).toBe(5000)
+    expect(profile.enemyHealingDetails?.healPrevented).toBe(12000)
+    expect(profile.enemyHealingTotal).toBe(32000)
+    expect(profile.enemyHealingDetails?.allyAntiHealItemCount).toBe(1)
+    expect(profile.enemyHealingDetails?.allyAntiHealCoveragePct).toBe(40)
+
+    // 18s of hard CC in a 15-minute game = 1.2 s/min -> high CC threat!
+    expect(profile.enemyCcSeconds.hardCcPerMin).toBe(1.2)
+    expect(profile.severities.ccThreat).toBe('high')
+    // Player Combat EHP & multiplicative enemy resists are populated
+    expect(profile.playerCombatEhp?.weightedEhp).toBeGreaterThan(0)
+    expect(profile.enemyDefenses.avgBulletResistPct).toBeGreaterThan(0)
+  })
 })

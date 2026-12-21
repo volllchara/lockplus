@@ -81,6 +81,18 @@ export interface HeroPopularItemEntry {
   winratePct: number
 }
 
+export interface HeroKitProfile {
+  baseMaxHealth: number
+  baseBulletResist: number
+  baseSpiritResist: number
+  baseMoveSpeed: number
+  baseStamina: number
+  signatureAbilityIds: number[]
+  hasHighSustainKit: boolean
+  hasHighMobilityOrChannelKit: boolean
+  hasHardCcKit: boolean
+}
+
 export interface CatalogHero {
   id: number
   className: string
@@ -93,11 +105,41 @@ export interface CatalogHero {
   nameSvg: string | null
   accentColor: string | null
   costBonuses: HeroCostBonuses
+  tags?: string[]
+  kit?: HeroKitProfile
   popularItems?: {
     early: HeroPopularItemEntry[]
     mid: HeroPopularItemEntry[]
     late: HeroPopularItemEntry[]
   }
+}
+
+export interface ItemCombatStats {
+  bulletResist: number
+  spiritResist: number
+  meleeResist: number
+  bonusHealth: number
+  bonusBaseHealthPct: number
+  combatBarrier: number
+  statusResist: number
+  slowResist: number
+  antiHealPct: number
+  bulletShredPct: number
+  spiritShredPct: number
+  fireRateSlowPct: number
+  bulletLifestealPct: number
+  spiritLifestealPct: number
+  healthRegen: number
+  oocRegen: number
+  weaponDamagePct: number
+  fireRatePct: number
+  spiritPower: number
+  cooldownReductionPct: number
+  outgoingDamageReductionPct: number
+  isAntiCcActive: boolean
+  isAntiMobilityActive: boolean
+  isBulletImmunity: boolean
+  hasSelfHealEffect: boolean
 }
 
 export interface CatalogItem {
@@ -114,28 +156,150 @@ export interface CatalogItem {
   summary: string
   componentClasses: string[]
   shopFilters?: string[]
+  disabledShopFilters?: string[]
+  corruptible?: boolean
+  imbue?: string | null
+  stats?: ItemCombatStats
+}
+
+export interface CatalogAbility {
+  id: number
+  className: string
+  name: string
+  heroId: number | null
+  abilityType: string | null
+  image: string
+}
+
+export interface CatalogBuffInfo {
+  className: string
+  name: string
+  buffTypeName: string
+  unit: string | null
+}
+
+export interface CatalogLaneInfo {
+  index: number
+  name: string
+  cssClass: string | null
 }
 
 export interface DeadlockCatalog {
   heroes: Record<number, CatalogHero>
   items: Record<number, CatalogItem>
   ranks: Record<number, RankTierInfo>
+  abilities?: Record<number, CatalogAbility>
+  abilitiesByClass?: Record<string, CatalogAbility>
+  permanentBuffs?: Record<string, CatalogBuffInfo>
+  lanes?: Record<number, CatalogLaneInfo>
+  latestBigPatchTs?: number | null
 }
 
-interface MatchPlayerItem {
+export interface MatchPlayerItem {
   itemId: number
   gameTimeS: number
   soldTimeS: number
+  flags?: number
+  imbuedAbilityId?: number
+  upgradeInfo?: number
+  isUpgraded?: boolean
 }
 
-interface MatchPlayerTotals {
+export interface MatchPlayerAbilityStep {
+  abilityId: number
+  gameTimeS: number
+  level: number
+}
+
+export interface MatchPlayerStatSnapshot {
+  timeStampS: number
+  netWorth: number
+  level: number
+  kills: number
+  deaths: number
+  assists: number
+  creepKills: number
+  neutralKills: number
+  possibleCreeps: number
+  denies: number
+  playerDamage: number
+  playerDamageTaken: number
+  creepDamage: number
+  neutralDamage: number
+  bossDamage: number
+  playerHealing: number
+  selfHealing: number
+  teammateHealing: number
+  healPrevented: number
+  healLost: number
+  damageMitigated: number
+  damageAbsorbed: number
+  playerBarriering: number
+  maxHealth: number
+  shotsHit: number
+  shotsMissed: number
+  heroBulletsHit: number
+  heroBulletsHitCrit: number
+  goldLaneCreep: number
+  goldLaneCreepOrbs: number
+  goldNeutralCreep: number
+  goldPlayer: number
+  goldAssists: number
+  goldBoss: number
+  goldTreasure: number
+  goldBreakable: number
+  goldDenied: number
+  goldDeathLoss: number
+  goldTeamBonus: number
+}
+
+export interface MatchPlayerDeathDetail {
+  gameTimeS: number
+  timeToKillS: number
+  killerSlot: number
+  deathDurationS: number
+  deathPos: { x: number, y: number, z: number } | null
+  killerPos: { x: number, y: number, z: number } | null
+}
+
+export interface MatchPlayerBuffSummary {
+  type: string
+  count: number
+  isPermanent: boolean
+  totalStatValue: number
+  firstPickupTimeS: number | null
+}
+
+export interface MatchPlayerCustomStats {
+  unspentGoldMinutes: number
+  unspentApMinutes: number
+  parrySuccess: number
+  parryMiss: number
+  heroHitRatePct: number | null
+  headshotRatePct: number | null
+}
+
+export interface MatchPlayerTotals {
   playerDamage: number
   playerDamageTaken: number
   playerHealing: number
   selfHealing: number
   teammateHealing: number
   healPrevented: number
+  healLost?: number
   damageMitigated: number
+  damageAbsorbed?: number
+  playerBarriering?: number
+  maxHealth?: number
+  creepDamage?: number
+  neutralDamage?: number
+  bossDamage?: number
+  creepKills?: number
+  neutralKills?: number
+  shotsHit?: number
+  shotsMissed?: number
+  heroBulletsHit?: number
+  heroBulletsHitCrit?: number
   weaponPower: number
   techPower: number
   bulletKills: number
@@ -160,12 +324,20 @@ export interface MatchPlayer {
   level: number
   rankBadge: number | null
   items: MatchPlayerItem[]
+  abilityOrder?: MatchPlayerAbilityStep[]
+  statSnapshots?: MatchPlayerStatSnapshot[]
+  deathDetails?: MatchPlayerDeathDetail[]
+  buffs?: MatchPlayerBuffSummary[]
+  customStats?: MatchPlayerCustomStats
   totals: MatchPlayerTotals
 }
 
-interface DamageMatrixSourceEntry {
+export interface DamageMatrixSourceEntry {
   targetSlot: number
   finalValue: number
+  laneValue?: number
+  midValue?: number
+  lateValue?: number
 }
 
 export interface DamageMatrixDealer {
@@ -177,6 +349,25 @@ export interface DamageMatrixDealer {
   }>
 }
 
+export type MatchObjectiveKind = 'core' | 'guardian' | 'walker' | 'titan' | 'shrine' | 'base_guardian'
+
+export interface MatchObjectiveEvent {
+  team: 0 | 1
+  objectiveId: number
+  kind: MatchObjectiveKind
+  lane: number | null
+  destroyedTimeS: number
+  firstDamageTimeS: number
+  playerDamage: number
+  creepDamage: number
+}
+
+export interface MatchMidBossEvent {
+  teamKilled: 0 | 1
+  teamClaimed: 0 | 1
+  destroyedTimeS: number
+}
+
 export interface NormalizedMatch {
   matchId: number
   durationS: number
@@ -186,6 +377,12 @@ export interface NormalizedMatch {
   matchMode: number
   averageBadge: number | null
   unlockedSlotsByTeam?: [number, number]
+  walkerUnlockTimesByTeam?: [number[], number[]]
+  objectives?: MatchObjectiveEvent[]
+  midBoss?: MatchMidBossEvent[]
+  sampleTimesS?: number[]
+  bannedHeroIds?: number[]
+  heroBuildIds?: Record<number, number>
   players: MatchPlayer[]
   damageMatrix: DamageMatrixDealer[]
 }
@@ -253,6 +450,27 @@ export interface ItemPairStat {
   matches: number
 }
 
+export interface DamageSplitBreakdown {
+  bullet: number
+  spirit: number
+  melee: number
+  total: number
+  bulletPct: number
+  spiritPct: number
+  meleePct: number
+}
+
+export interface ThreatDamageSource {
+  sourceName: string
+  label: string
+  dealerSlot: number
+  heroId: number | null
+  heroName: string
+  damageType: 'bullet' | 'spirit' | 'melee'
+  damage: number
+  lethalDamage: number
+}
+
 export interface ThreatProfile {
   incomingDamage: {
     bullet: number
@@ -262,6 +480,15 @@ export interface ThreatProfile {
     bulletPct: number
     spiritPct: number
     meleePct: number
+    preMitigation?: DamageSplitBreakdown
+    mitigated?: { bullet: number, spirit: number, melee: number, total: number }
+    lethal?: DamageSplitBreakdown
+    byPhase?: {
+      lane: DamageSplitBreakdown
+      mid: DamageSplitBreakdown
+      late: DamageSplitBreakdown
+    }
+    topSources?: ThreatDamageSource[]
   }
   outgoingDamage: {
     bullet: number
@@ -272,8 +499,18 @@ export interface ThreatProfile {
   enemyHealingTotal: number
   enemyHealingPerMin: number
   enemySustainItemCount: number
+  enemyHealingDetails?: {
+    directHealing: number
+    combatRegen: number
+    healPrevented: number
+    totalEffectiveSustain: number
+    sustainToDamageRatioPct: number
+    allyAntiHealItemCount: number
+    allyAntiHealCoveragePct: number
+  }
   enemyCcSeconds: {
     hardCc: number
+    hardCcPerMin?: number
     slow: number
     total: number
     topTypes: Array<{ label: string, seconds: number }>
@@ -281,6 +518,20 @@ export interface ThreatProfile {
   enemyDefenses: {
     bulletResistItems: number
     spiritResistItems: number
+    avgBulletResistPct?: number
+    avgSpiritResistPct?: number
+    weightedBulletResistPct?: number
+    weightedSpiritResistPct?: number
+  }
+  playerCombatEhp?: {
+    maxHealth: number
+    bulletResistPct: number
+    spiritResistPct: number
+    meleeResistPct: number
+    barrier: number
+    bulletEhp: number
+    spiritEhp: number
+    weightedEhp: number
   }
   enemyMobilityThreats: number
   severities: {

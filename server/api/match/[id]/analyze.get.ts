@@ -132,6 +132,7 @@ export default defineEventHandler(async (event) => {
       enemyHeroIds,
       laneEnemyHeroIds,
       gameMode: match.gameMode,
+      latestBigPatchTs: catalog.latestBigPatchTs,
       signal: controller.signal,
     })
 

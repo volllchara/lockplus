@@ -86,8 +86,8 @@ function scoreLaneBridgeItem(
   earlyNodeMatches: number,
   col0Reached: number,
 ): { score: number, reason: string } {
-  const tags = getItemTags(item.className, item.shopFilters)
-  const weighted = getWeightedCounterTags(item.className, item.shopFilters)
+  const tags = getItemTags(item)
+  const weighted = getWeightedCounterTags(item)
   const lt = threat.context.laneThreat
 
   let contextBonus = 0

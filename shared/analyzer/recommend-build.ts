@@ -87,15 +87,49 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val))
 }
 
+function computeCcIntensity(
+  threat: ThreatProfile,
+  defenseBoost: number,
+  offenseBoost: number,
+): number {
+  const hardCcPerMin = threat.enemyCcSeconds.hardCcPerMin
+  const ccRaw = hardCcPerMin !== undefined
+    ? (hardCcPerMin - 0.33) / 0.72
+    : (threat.enemyCcSeconds.hardCc + threat.enemyCcSeconds.slow * 0.2 - 10) / 22
+  const needsCcBoost = hardCcPerMin !== undefined
+    ? hardCcPerMin >= 0.45
+    : threat.enemyCcSeconds.hardCc >= 12
+  const boost = needsCcBoost
+    ? Math.max(defenseBoost, offenseBoost)
+    : 0
+  return clamp(ccRaw + boost, 0, 1)
+}
+
+function computeArmorShredIntensity(
+  resistItems: number,
+  weightedResistPct: number,
+  isDominantBlocked: boolean,
+  allySkewed: boolean,
+  offenseBoost: number,
+): number {
+  if (isDominantBlocked)
+    return 0
+  const skewBoost = allySkewed && (resistItems >= 2 || weightedResistPct >= 18)
+    ? 0.15
+    : 0
+  const armorDrive = Math.max((resistItems - 1) / 4, (weightedResistPct - 10) / 28)
+  return clamp(armorDrive + offenseBoost + skewBoost, 0, 1)
+}
+
 function buildThreatIntensityVector(threat: ThreatProfile): Float64Array {
   const vec = new Float64Array(COUNTER_KEYS.length)
   const ctx = threat.context
 
-  // Defense urgency scales up when player is heavily focused or playing from behind
   const defenseBoost
     = (ctx.economyState === 'behind'
       ? 0.12
-      : 0) + (ctx.focusPressure >= 1.25
+      : 0)
+    + (ctx.focusPressure >= 1.25
       ? 0.14
       : 0)
   const offenseBoost = ctx.economyState === 'ahead'
@@ -103,47 +137,45 @@ function buildThreatIntensityVector(threat: ThreatProfile): Float64Array {
     : 0
 
   vec[COUNTER_INDEX.spirit_defense] = clamp(
-    (threat.incomingDamage.spiritPct - 32) / 30 + (threat.incomingDamage.spiritPct >= 40
+    (threat.incomingDamage.spiritPct - 32) / 30
+    + (threat.incomingDamage.spiritPct >= 40
       ? defenseBoost
       : 0),
     0,
     1,
   )
   vec[COUNTER_INDEX.bullet_defense] = clamp(
-    (threat.incomingDamage.bulletPct - 32) / 30 + (threat.incomingDamage.bulletPct >= 40
+    (threat.incomingDamage.bulletPct - 32) / 30
+    + (threat.incomingDamage.bulletPct >= 40
       ? defenseBoost
       : 0),
     0,
     1,
   )
   vec[COUNTER_INDEX.melee_defense] = clamp((threat.incomingDamage.meleePct - 10) / 16, 0, 1)
-  vec[COUNTER_INDEX.anti_heal] = clamp((threat.enemyHealingPerMin - 1600) / 2600, 0, 1)
-  vec[COUNTER_INDEX.anti_cc] = clamp(
-    (threat.enemyCcSeconds.hardCc + threat.enemyCcSeconds.slow * 0.2 - 10) / 22
-    + (threat.enemyCcSeconds.hardCc >= 12
-      ? Math.max(defenseBoost, offenseBoost)
-      : 0),
-    0,
-    1,
+
+  const antiHealRaw = clamp((threat.enemyHealingPerMin - 1600) / 2600, 0, 1)
+  const allyCoverage = threat.enemyHealingDetails?.allyAntiHealCoveragePct ?? 0
+  const allyDampening = allyCoverage >= 55 && threat.severities.healThreat !== 'high'
+    ? 0.82
+    : 1
+  vec[COUNTER_INDEX.anti_heal] = clamp(antiHealRaw * allyDampening, 0, 1)
+  vec[COUNTER_INDEX.anti_cc] = computeCcIntensity(threat, defenseBoost, offenseBoost)
+
+  vec[COUNTER_INDEX.bullet_shred] = computeArmorShredIntensity(
+    threat.enemyDefenses.bulletResistItems,
+    threat.enemyDefenses.weightedBulletResistPct ?? 0,
+    threat.outgoingDamage.dominantType === 'spirit',
+    ctx.allyDamageSplit.skewedType === 'bullet',
+    offenseBoost,
   )
-
-  const enemyBulletArmor = threat.enemyDefenses.bulletResistItems
-  const enemySpiritArmor = threat.enemyDefenses.spiritResistItems
-  const allyBulletSkewBoost = ctx.allyDamageSplit.skewedType === 'bullet' && enemyBulletArmor >= 2
-    ? 0.15
-    : 0
-  const allySpiritSkewBoost = ctx.allyDamageSplit.skewedType === 'spirit' && enemySpiritArmor >= 2
-    ? 0.15
-    : 0
-
-  vec[COUNTER_INDEX.bullet_shred]
-    = threat.outgoingDamage.dominantType === 'spirit'
-      ? 0
-      : clamp((enemyBulletArmor - 1) / 4 + offenseBoost + allyBulletSkewBoost, 0, 1)
-  vec[COUNTER_INDEX.spirit_shred]
-    = threat.outgoingDamage.dominantType === 'bullet'
-      ? 0
-      : clamp((enemySpiritArmor - 1) / 4 + offenseBoost + allySpiritSkewBoost, 0, 1)
+  vec[COUNTER_INDEX.spirit_shred] = computeArmorShredIntensity(
+    threat.enemyDefenses.spiritResistItems,
+    threat.enemyDefenses.weightedSpiritResistPct ?? 0,
+    threat.outgoingDamage.dominantType === 'bullet',
+    ctx.allyDamageSplit.skewedType === 'spirit',
+    offenseBoost,
+  )
   vec[COUNTER_INDEX.anti_mobility] = clamp((threat.enemyMobilityThreats - 1) / 3, 0, 1)
 
   return vec
@@ -380,8 +412,8 @@ function buildCandidatePool(params: {
     const ls = laneMap.get(item.id)
     const fm = flowByItem.get(item.id)
     const wpa = wpaMap.get(item.id)
-    const weightedTags = getWeightedCounterTags(item.className, item.shopFilters)
-    const rawTags = getItemTags(item.className, item.shopFilters)
+    const weightedTags = getWeightedCounterTags(item)
+    const rawTags = getItemTags(item)
 
     const itemMatches = bs?.matches ?? fm?.matches ?? 0
     const overallPick = hasStats
@@ -669,7 +701,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
       }
     }
     else if (entry.soldTimeS - entry.gameTimeS >= 360) {
-      for (const tag of getItemTags(catItem.className, catItem.shopFilters)) {
+      for (const tag of getItemTags(catItem)) {
         soldMidGameTags.add(tag)
       }
     }
@@ -1105,7 +1137,7 @@ function evaluateActualBuild(params: {
       upgradeGraph.ancestorsById.get(recId)?.has(item.id),
     )
     const marginalImpact = actualLooImpacts.get(item.id) ?? null
-    const weighted = getWeightedCounterTags(item.className, item.shopFilters)
+    const weighted = getWeightedCounterTags(item)
     const counterDrive = weighted.reduce(
       (max, w) => Math.max(max, w.weight * threatIntensity[COUNTER_INDEX[w.tag]]!),
       0,
@@ -1200,7 +1232,7 @@ function computeAlignmentScore(
       continue
     activeThreats += 1
     const key = COUNTER_KEYS[t]!
-    if (actualBuild.some(a => getItemTags(a.item.className, a.item.shopFilters).includes(key))) {
+    if (actualBuild.some(a => getItemTags(a.item).includes(key))) {
       coveredThreats += 1
     }
   }
@@ -1221,7 +1253,7 @@ function buildInsights(
 ): BuildInsight[] {
   const insights: BuildInsight[] = []
   const hasTag = (tag: TacticalTag) =>
-    actualBuild.some(i => getItemTags(i.item.className, i.item.shopFilters).includes(tag))
+    actualBuild.some(i => getItemTags(i.item).includes(tag))
   const hadTagInMidGame = (tag: TacticalTag) => soldMidGameTags.has(tag)
   const pickSuggested = (tag: TacticalTag) =>
     recommendedBuild
