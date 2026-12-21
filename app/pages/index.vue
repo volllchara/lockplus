@@ -1,6 +1,6 @@
 <script setup lang="ts">
 useHead({
-  title: 'LOCK+ — Анализ матчей Deadlock',
+  title: 'LOCK+ - Анализ матчей Deadlock',
 })
 </script>
 
@@ -11,7 +11,7 @@ useHead({
         Анализ матчей Deadlock
       </h1>
       <p class="hero__lead">
-        Введите ID матча и выберите игрока — разберём билд, экономику, пороги инвестов и профиль угроз.
+        Введите ID матча и выберите игрока - разберём билд, экономику, пороги инвестов и профиль угроз.
       </p>
 
       <UiPanel class="hero__panel" as="div" padding="md">

@@ -34,7 +34,9 @@ withDefaults(
           <component :is="headingTag" :id="headingId" class="ui-panel__title">
             {{ title }}
           </component>
-          <p v-if="subtitle" class="ui-panel__subtitle">{{ subtitle }}</p>
+          <p v-if="subtitle" class="ui-panel__subtitle">
+            {{ subtitle }}
+          </p>
         </div>
       </slot>
       <div v-if="$slots.actions" class="ui-panel__actions">
@@ -49,6 +51,7 @@ withDefaults(
 <style lang="scss" scoped>
 .ui-panel {
   @include deadlock-panel;
+
   display: flex;
   flex-direction: column;
   gap: var(--space-md);

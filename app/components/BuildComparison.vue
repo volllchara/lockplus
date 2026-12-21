@@ -41,7 +41,9 @@ watch(
 const groupModeModel = computed({
   get: () => groupMode.value,
   set: (val: string) => {
-    const mode = (val === 'stage' || val === 'order' ? val : 'category') as GroupMode
+    const mode = (val === 'stage' || val === 'order'
+      ? val
+      : 'category') as GroupMode
     groupMode.value = mode
     emit('update:groupMode', mode)
   },
@@ -58,7 +60,7 @@ const groupModeOptions = computed(() => {
   return opts
 })
 
-const purchaseStages: Array<{ key: PurchaseStepStage; label: string }> = [
+const purchaseStages: Array<{ key: PurchaseStepStage, label: string }> = [
   { key: 'lane', label: 'Старт линии (800)' },
   { key: 'early_mid', label: 'Ранний мид' },
   { key: 'mid', label: 'Мидгейм' },
@@ -67,16 +69,18 @@ const purchaseStages: Array<{ key: PurchaseStepStage; label: string }> = [
 
 const purchaseStageGroups = computed(() =>
   purchaseStages
-    .map((st) => ({
+    .map(st => ({
       ...st,
-      steps: props.purchaseOrder.filter((s) => s.stage === st.key),
+      steps: props.purchaseOrder.filter(s => s.stage === st.key),
     }))
-    .filter((g) => g.steps.length > 0),
+    .filter(g => g.steps.length > 0),
 )
 
-function formatStepAction(action: PurchaseStep['action']): { label: string; tone: 'neutral' | 'accent' | 'spirit' } {
-  if (action === 'upgrade') return { label: 'Апгрейд', tone: 'accent' }
-  if (action === 'temporary') return { label: 'Временный', tone: 'spirit' }
+function formatStepAction(action: PurchaseStep['action']): { label: string, tone: 'neutral' | 'accent' | 'spirit' } {
+  if (action === 'upgrade')
+    return { label: 'Апгрейд', tone: 'accent' }
+  if (action === 'temporary')
+    return { label: 'Временный', tone: 'spirit' }
   return { label: 'Покупка', tone: 'neutral' }
 }
 
@@ -93,56 +97,58 @@ const actualTotalCost = computed(() =>
 const recommendedGroups = computed(() => {
   if (groupMode.value === 'stage') {
     return stages
-      .map((stage) => ({
+      .map(stage => ({
         key: stage,
         label: formatStageLabel(stage),
         slotIcon: null as ItemSlotType | null,
-        items: props.recommendedBuild.filter((r) => r.stage === stage),
+        items: props.recommendedBuild.filter(r => r.stage === stage),
       }))
-      .filter((g) => g.items.length > 0)
+      .filter(g => g.items.length > 0)
   }
 
   return categories
-    .map((slot) => ({
+    .map(slot => ({
       key: slot,
       label: formatSlotLabel(slot),
       slotIcon: slot as ItemSlotType | null,
       items: props.recommendedBuild
-        .filter((r) => r.item.slotType === slot)
+        .filter(r => r.item.slotType === slot)
         .sort((a, b) => b.item.cost - a.item.cost),
     }))
-    .filter((g) => g.items.length > 0)
+    .filter(g => g.items.length > 0)
 })
 
 const actualGroups = computed(() => {
   if (groupMode.value === 'stage') {
     return stages
-      .map((stage) => ({
+      .map(stage => ({
         key: stage,
         label: formatStageLabel(stage),
         slotIcon: null as ItemSlotType | null,
-        items: props.actualBuild.filter((a) => a.stage === stage),
+        items: props.actualBuild.filter(a => a.stage === stage),
       }))
-      .filter((g) => g.items.length > 0)
+      .filter(g => g.items.length > 0)
   }
 
   return categories
-    .map((slot) => ({
+    .map(slot => ({
       key: slot,
       label: formatSlotLabel(slot),
       slotIcon: slot as ItemSlotType | null,
       items: props.actualBuild
-        .filter((a) => a.item.slotType === slot)
+        .filter(a => a.item.slotType === slot)
         .sort((a, b) => b.item.cost - a.item.cost),
     }))
-    .filter((g) => g.items.length > 0)
+    .filter(g => g.items.length > 0)
 })
 </script>
 
 <template>
   <section class="comparison" aria-labelledby="build-comparison-heading">
     <header class="comparison__header">
-      <h2 id="build-comparison-heading" class="comparison__title">Сравнение билда</h2>
+      <h2 id="build-comparison-heading" class="comparison__title">
+        Сравнение билда
+      </h2>
 
       <UiSegmented
         v-model="groupModeModel"
@@ -248,7 +254,9 @@ const actualGroups = computed(() => {
                 </span>
               </div>
 
-              <p class="order-step__reason">{{ step.reason }}</p>
+              <p class="order-step__reason">
+                {{ step.reason }}
+              </p>
             </div>
           </li>
         </ol>
@@ -397,7 +405,9 @@ const actualGroups = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+
   @include tabular-nums;
+
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--color-soul);
@@ -421,6 +431,7 @@ const actualGroups = computed(() => {
 
   &__label {
     @include eyebrow-label;
+
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -478,6 +489,7 @@ const actualGroups = computed(() => {
 
   &__num {
     @include tabular-nums;
+
     font-size: var(--text-xs);
     font-weight: 700;
     color: var(--color-text-muted);
@@ -527,6 +539,7 @@ const actualGroups = computed(() => {
     gap: 8px;
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+
     @include tabular-nums;
   }
 

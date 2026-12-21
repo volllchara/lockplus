@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy, Users } from 'lucide-vue-next'
 import type { MatchRosterResponse } from '~~/server/api/match/[id].get'
-import { DEFAULT_FALLBACK_RANK_LABEL, RANK_FILTER_PRESETS } from '~~/shared/analyzer/ranks'
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
+import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy, Users } from '@lucide/vue'
+import { DEFAULT_FALLBACK_RANK_LABEL, RANK_FILTER_PRESETS } from '~~/shared/analyzer/ranks'
 import { formatDuration, formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
 const route = useRoute()
@@ -36,14 +36,20 @@ const selectedMinBadge = computed<number | null>(() => {
 })
 
 const rankFilterModel = computed({
-  get: () => (selectedMinBadge.value ? String(selectedMinBadge.value) : ''),
+  get: () => (selectedMinBadge.value
+    ? String(selectedMinBadge.value)
+    : ''),
   set: (value: string) => {
-    const current = selectedMinBadge.value ? String(selectedMinBadge.value) : ''
-    if (value === current) return
+    const current = selectedMinBadge.value
+      ? String(selectedMinBadge.value)
+      : ''
+    if (value === current)
+      return
     const nextQuery = { ...route.query }
     if (value) {
       nextQuery.minBadge = value
-    } else {
+    }
+    else {
       delete nextQuery.minBadge
     }
     router.replace({ query: nextQuery })
@@ -57,7 +63,7 @@ const rankFilterOptions = computed(() => {
 
   return [
     { value: '', label: avgLabel },
-    ...RANK_FILTER_PRESETS.map((preset) => ({
+    ...RANK_FILTER_PRESETS.map(preset => ({
       value: String(preset.badge),
       label: preset.label,
     })),
@@ -65,7 +71,8 @@ const rankFilterOptions = computed(() => {
 })
 
 function selectPlayer(accountId: number) {
-  if (accountId === selectedAccountId.value) return
+  if (accountId === selectedAccountId.value)
+    return
   router.replace({
     query: {
       ...route.query,
@@ -76,6 +83,9 @@ function selectPlayer(accountId: number) {
 
 const activeTab = ref<'build' | 'threats'>('build')
 const groupMode = ref<'category' | 'stage' | 'order'>('category')
+const analysis = ref<MatchBuildAnalysis | null>(null)
+const analysisLoading = ref(false)
+const analysisError = ref<string | null>(null)
 
 const analysisTabs = computed(() => [
   { value: 'build', label: 'Билд и закупка' },
@@ -87,30 +97,33 @@ const analysisTabs = computed(() => [
 ])
 
 const shareCardUrl = computed(() => {
-  if (!selectedAccountId.value) return null
-  const params = new URLSearchParams({ player: String(selectedAccountId.value) })
-  if (selectedMinBadge.value) params.set('minBadge', String(selectedMinBadge.value))
-  if (groupMode.value !== 'category') params.set('group', groupMode.value)
+  if (!selectedAccountId.value)
+    return null
+  const params = new URLSearchParams({
+    player: String(selectedAccountId.value),
+  })
+  if (selectedMinBadge.value)
+    params.set('minBadge', String(selectedMinBadge.value))
+  if (groupMode.value !== 'category')
+    params.set('group', groupMode.value)
   return `/match/${matchIdParam.value}/card?${params.toString()}`
 })
 
 const analysisCache = new Map<string, MatchBuildAnalysis>()
-const analysis = ref<MatchBuildAnalysis | null>(null)
-const analysisLoading = ref(false)
-const analysisError = ref<string | null>(null)
 
 let activeAbortController: AbortController | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let requestSeq = 0
 
 function isClientAbort(err: unknown): boolean {
-  if (typeof err !== 'object' || err === null) return false
-  const e = err as { name?: unknown; cause?: { name?: unknown } }
+  if (typeof err !== 'object' || err === null)
+    return false
+  const e = err as { name?: unknown, cause?: { name?: unknown } }
   return e.name === 'AbortError' || e.cause?.name === 'AbortError'
 }
 
 function extractAnalysisError(err: unknown): string {
-  const e = err as { data?: { statusMessage?: string }; statusMessage?: string } | null
+  const e = err as { data?: { statusMessage?: string }, statusMessage?: string } | null
   return e?.data?.statusMessage || e?.statusMessage || 'Не удалось выполнить анализ билда.'
 }
 
@@ -143,22 +156,27 @@ async function fetchAnalysisNow(matchId: string, accountId: number, minBadge: nu
 
   try {
     const query: Record<string, string | number> = { player: accountId }
-    if (minBadge) query.minBadge = minBadge
+    if (minBadge)
+      query.minBadge = minBadge
 
     const result = await $fetch<MatchBuildAnalysis>(`/api/match/${matchId}/analyze`, {
       query,
       signal: controller.signal,
     })
 
-    if (seq !== requestSeq) return
+    if (seq !== requestSeq)
+      return
     analysisCache.set(cacheKey, result)
     analysis.value = result
     analysisLoading.value = false
-  } catch (err: unknown) {
-    if (seq !== requestSeq || isClientAbort(err)) return
+  }
+  catch (err: unknown) {
+    if (seq !== requestSeq || isClientAbort(err))
+      return
     analysisError.value = extractAnalysisError(err)
     analysisLoading.value = false
-  } finally {
+  }
+  finally {
     if (activeAbortController === controller) {
       activeAbortController = null
     }
@@ -170,9 +188,11 @@ if (matchIdParam.value && selectedAccountId.value) {
   const { data: initialData, error: initialErr } = await useAsyncData<MatchBuildAnalysis | null>(
     initialKey,
     async () => {
-      if (!matchIdParam.value || !selectedAccountId.value) return null
+      if (!matchIdParam.value || !selectedAccountId.value)
+        return null
       const query: Record<string, string | number> = { player: selectedAccountId.value }
-      if (selectedMinBadge.value) query.minBadge = selectedMinBadge.value
+      if (selectedMinBadge.value)
+        query.minBadge = selectedMinBadge.value
       return await $fetch<MatchBuildAnalysis>(`/api/match/${matchIdParam.value}/analyze`, { query })
     },
   )
@@ -180,7 +200,8 @@ if (matchIdParam.value && selectedAccountId.value) {
     const cacheKey = `${matchIdParam.value}:${selectedAccountId.value}:${selectedMinBadge.value ?? 'auto'}`
     analysisCache.set(cacheKey, initialData.value)
     analysis.value = initialData.value
-  } else if (initialErr.value) {
+  }
+  else if (initialErr.value) {
     analysisError.value = extractAnalysisError(initialErr.value)
   }
 }
@@ -219,7 +240,9 @@ onBeforeUnmount(() => {
 })
 
 useHead(() => ({
-  title: roster.value ? `Матч #${roster.value.matchId} — LOCK+` : `Анализ матча — LOCK+`,
+  title: roster.value
+    ? `Матч #${roster.value.matchId} - LOCK+`
+    : `Анализ матча - LOCK+`,
 }))
 </script>
 
@@ -250,7 +273,9 @@ useHead(() => ({
 
         <dl v-if="roster" class="match-bar__meta">
           <div class="match-bar__meta-item">
-            <dt class="sr-only">Длительность</dt>
+            <dt class="sr-only">
+              Длительность
+            </dt>
             <dd>
               <Clock :size="13" :stroke-width="2" aria-hidden="true" />
               <time :datetime="`PT${roster.durationS}S`">
@@ -259,7 +284,9 @@ useHead(() => ({
             </dd>
           </div>
           <div class="match-bar__meta-item">
-            <dt class="sr-only">Победитель</dt>
+            <dt class="sr-only">
+              Победитель
+            </dt>
             <dd
               class="match-bar__winner"
               :class="roster.winningTeam === 0 ? 'match-bar__winner--amber' : 'match-bar__winner--sapphire'"
@@ -269,7 +296,9 @@ useHead(() => ({
             </dd>
           </div>
           <div class="match-bar__meta-item">
-            <dt class="sr-only">Участников</dt>
+            <dt class="sr-only">
+              Участников
+            </dt>
             <dd>
               <Users :size="13" :stroke-width="2" aria-hidden="true" />
               {{ roster.players.length }} игроков
@@ -371,7 +400,9 @@ useHead(() => ({
 
                 <div class="hero-summary__titles">
                   <div class="hero-summary__headline">
-                    <h2 class="hero-summary__hero">{{ analysis.player.hero.name }}</h2>
+                    <h2 class="hero-summary__hero">
+                      {{ analysis.player.hero.name }}
+                    </h2>
                     <UiBadge :tone="analysis.player.won ? 'good' : 'danger'">
                       {{ analysis.player.won ? 'Победа' : 'Поражение' }}
                     </UiBadge>
@@ -485,7 +516,9 @@ useHead(() => ({
                       loading="lazy"
                     >
                     <div>
-                      <p class="enemy-row__name">{{ enemy.hero.name }}</p>
+                      <p class="enemy-row__name">
+                        {{ enemy.hero.name }}
+                      </p>
                       <p class="enemy-row__kda">
                         {{ enemy.kills }}/{{ enemy.deaths }}/{{ enemy.assists }}
                       </p>
@@ -564,6 +597,7 @@ useHead(() => ({
     display: inline-flex;
     align-items: center;
     gap: 5px;
+
     @include tabular-nums;
   }
 
@@ -598,7 +632,9 @@ useHead(() => ({
 .hero-summary {
   position: relative;
   overflow: hidden;
+
   @include deadlock-panel;
+
   border-color: var(--color-border-default);
 
   &__bg {
@@ -618,7 +654,7 @@ useHead(() => ({
     flex-direction: column;
     gap: var(--space-md);
     padding: var(--space-md);
-    background: linear-gradient(90deg, rgba(17, 20, 26, 0.94), rgba(17, 20, 26, 0.78));
+    background: linear-gradient(90deg, rgb(17, 20, 26, 0.94), rgb(17, 20, 26, 0.78));
 
     @include bp-md {
       flex-direction: row;
@@ -696,6 +732,7 @@ useHead(() => ({
 
     dd {
       @include tabular-nums;
+
       font-weight: 600;
       color: var(--color-text-primary);
     }
@@ -748,6 +785,7 @@ useHead(() => ({
 
   &__value {
     @include tabular-nums;
+
     font-family: var(--font-poster);
     font-size: var(--text-xl);
     line-height: 1;
@@ -807,6 +845,7 @@ useHead(() => ({
 
   &__kda {
     @include tabular-nums;
+
     font-size: var(--text-xs);
     color: var(--color-text-muted);
   }

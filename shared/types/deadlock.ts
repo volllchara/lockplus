@@ -8,26 +8,26 @@ export type SlotRole = 'core' | 'investment' | 'counter'
 
 export type ThreatSeverity = 'low' | 'medium' | 'high'
 
-export type TacticalTag =
-  | 'anti_heal'
-  | 'spirit_defense'
-  | 'bullet_defense'
-  | 'melee_defense'
-  | 'anti_cc'
-  | 'bullet_shred'
-  | 'spirit_shred'
-  | 'anti_mobility'
-  | 'sustain_source'
+export type TacticalTag
+  = | 'anti_heal'
+    | 'spirit_defense'
+    | 'bullet_defense'
+    | 'melee_defense'
+    | 'anti_cc'
+    | 'bullet_shred'
+    | 'spirit_shred'
+    | 'anti_mobility'
+    | 'sustain_source'
 
-export type CounterThreatKey =
-  | 'spirit_defense'
-  | 'bullet_defense'
-  | 'melee_defense'
-  | 'anti_heal'
-  | 'anti_cc'
-  | 'bullet_shred'
-  | 'spirit_shred'
-  | 'anti_mobility'
+export type CounterThreatKey
+  = | 'spirit_defense'
+    | 'bullet_defense'
+    | 'melee_defense'
+    | 'anti_heal'
+    | 'anti_cc'
+    | 'bullet_shred'
+    | 'spirit_shred'
+    | 'anti_mobility'
 
 export interface DeadlockSemanticIcons {
   weapon: string
@@ -228,12 +228,12 @@ export interface ItemFlowData {
   edges?: ItemFlowEdge[]
 }
 
-export type WpaGradeLabel =
-  | 'clearly_better'
-  | 'better'
-  | 'unclear'
-  | 'worse'
-  | 'clearly_worse'
+export type WpaGradeLabel
+  = | 'clearly_better'
+    | 'better'
+    | 'unclear'
+    | 'worse'
+    | 'clearly_worse'
 
 export interface ItemWpaEntry {
   itemId: number
@@ -276,7 +276,7 @@ export interface ThreatProfile {
     hardCc: number
     slow: number
     total: number
-    topTypes: Array<{ label: string; seconds: number }>
+    topTypes: Array<{ label: string, seconds: number }>
   }
   enemyDefenses: {
     bulletResistItems: number
@@ -418,7 +418,7 @@ export interface MatchBuildAnalysis {
     netWorth: number
     hero: CatalogHero
   }
-  allies: Array<{ accountId: number; personaName: string; hero: CatalogHero; netWorth: number }>
+  allies: Array<{ accountId: number, personaName: string, hero: CatalogHero, netWorth: number }>
   enemies: Array<{
     accountId: number
     personaName: string

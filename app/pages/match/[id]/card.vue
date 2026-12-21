@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeft, Check, Copy, Printer } from 'lucide-vue-next'
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
+import { ArrowLeft, Check, Copy, Printer } from '@lucide/vue'
 import { formatDuration, formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
 definePageMeta({
@@ -11,11 +11,15 @@ const route = useRoute()
 const matchId = computed(() => String(route.params.id ?? ''))
 const playerId = computed(() => {
   const n = Number(route.query.player)
-  return Number.isInteger(n) && n > 0 ? n : null
+  return Number.isInteger(n) && n > 0
+    ? n
+    : null
 })
 const minBadge = computed(() => {
   const n = Number(route.query.minBadge)
-  return Number.isInteger(n) && n >= 11 && n <= 116 ? n : null
+  return Number.isInteger(n) && n >= 11 && n <= 116
+    ? n
+    : null
 })
 const initialGroupMode = computed<'category' | 'stage' | 'order'>(() =>
   route.query.group === 'stage'
@@ -39,20 +43,26 @@ const {
 
 const backUrl = computed(() => {
   const params = new URLSearchParams()
-  if (playerId.value) params.set('player', String(playerId.value))
-  if (minBadge.value) params.set('minBadge', String(minBadge.value))
+  if (playerId.value)
+    params.set('player', String(playerId.value))
+  if (minBadge.value)
+    params.set('minBadge', String(minBadge.value))
   const qs = params.toString()
-  return `/match/${matchId.value}${qs ? `?${qs}` : ''}`
+  return `/match/${matchId.value}${qs
+    ? `?${qs}`
+    : ''}`
 })
 
 const copyState = ref<'idle' | 'copied' | 'error'>('idle')
 
 async function copyShareLink() {
-  if (!import.meta.client) return
+  if (!import.meta.client)
+    return
   try {
     await navigator.clipboard.writeText(window.location.href)
     copyState.value = 'copied'
-  } catch {
+  }
+  catch {
     copyState.value = 'error'
   }
   setTimeout(() => {
@@ -61,14 +71,15 @@ async function copyShareLink() {
 }
 
 function printReport() {
-  if (!import.meta.client) return
+  if (!import.meta.client)
+    return
   window.print()
 }
 
 useHead(() => ({
   title: analysis.value
-    ? `${analysis.value.player.hero.name} · Матч #${analysis.value.matchId} — LOCK+ PDF`
-    : `Разбор билда — LOCK+ PDF`,
+    ? `${analysis.value.player.hero.name} · Матч #${analysis.value.matchId} - LOCK+ PDF`
+    : `Разбор билда - LOCK+ PDF`,
 }))
 </script>
 
@@ -245,7 +256,9 @@ useHead(() => ({
 
       <!-- Enemy Team Key Items -->
       <section class="enemy-panel report-block" aria-labelledby="report-enemies-heading">
-        <h2 id="report-enemies-heading" class="enemy-panel__title">Предметы врагов</h2>
+        <h2 id="report-enemies-heading" class="enemy-panel__title">
+          Предметы врагов
+        </h2>
         <ul class="enemy-panel__grid">
           <li v-for="enemy in analysis.enemies" :key="enemy.accountId" class="enemy-row">
             <div class="enemy-row__hero">
@@ -257,7 +270,9 @@ useHead(() => ({
                 height="32"
               >
               <div>
-                <p class="enemy-row__name">{{ enemy.hero.name }}</p>
+                <p class="enemy-row__name">
+                  {{ enemy.hero.name }}
+                </p>
                 <p class="enemy-row__kda">
                   {{ enemy.kills }}/{{ enemy.deaths }}/{{ enemy.assists }}
                 </p>
@@ -319,6 +334,7 @@ useHead(() => ({
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   transition: background-color var(--transition-fast), filter var(--transition-fast);
+
   @include focus-ring;
 
   &:hover:not(:disabled) {
@@ -350,6 +366,7 @@ useHead(() => ({
 
 .report-state {
   @include deadlock-panel;
+
   padding: var(--space-xl);
   text-align: center;
   display: flex;
@@ -369,7 +386,9 @@ useHead(() => ({
 .report-head {
   position: relative;
   overflow: hidden;
+
   @include deadlock-panel;
+
   border-top: 3px solid var(--color-weapon);
 
   &__bg {
@@ -388,7 +407,7 @@ useHead(() => ({
     flex-direction: column;
     gap: var(--space-md);
     padding: var(--space-lg);
-    background: linear-gradient(90deg, rgba(12, 14, 18, 0.92), rgba(12, 14, 18, 0.72));
+    background: linear-gradient(90deg, rgb(12, 14, 18, 0.92), rgb(12, 14, 18, 0.72));
 
     @include bp-sm {
       flex-direction: row;
@@ -468,7 +487,7 @@ useHead(() => ({
   align-items: center;
   gap: 4px;
   padding: 1px 8px 1px 4px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgb(255, 255, 255, 0.06);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-pill);
   font-weight: 600;
@@ -506,6 +525,7 @@ useHead(() => ({
 
   dd {
     @include tabular-nums;
+
     font-weight: 700;
     color: var(--color-text-primary);
   }
@@ -526,12 +546,13 @@ useHead(() => ({
   flex-shrink: 0;
   min-width: 124px;
   padding: var(--space-sm) var(--space-md);
-  background: rgba(12, 14, 18, 0.85);
+  background: rgb(12, 14, 18, 0.85);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
 
   &__val {
     @include tabular-nums;
+
     font-family: var(--font-poster);
     font-size: 1.95rem;
     line-height: 1;
@@ -549,6 +570,7 @@ useHead(() => ({
 
 .enemy-panel {
   @include deadlock-panel;
+
   padding: var(--space-lg);
   display: flex;
   flex-direction: column;
@@ -600,6 +622,7 @@ useHead(() => ({
 
   &__kda {
     @include tabular-nums;
+
     font-size: var(--text-xs);
     color: var(--color-text-muted);
   }
@@ -649,11 +672,12 @@ useHead(() => ({
   border-top: 1px solid var(--color-border-subtle);
   font-size: 0.72rem;
   color: var(--color-text-muted);
+
   @include tabular-nums;
 }
 
 @page {
-  size: A4 portrait;
+  size: a4 portrait;
   margin: 8mm;
 }
 

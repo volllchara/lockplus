@@ -25,7 +25,7 @@ $deadlock-fonts-base: 'https://assets-bucket.deadlock-api.com/assets-api-res/fon
 }
 
 @font-face {
-  font-family: 'Reaver';
+  font-family: Reaver;
   src: url('#{$deadlock-fonts-base}/reaver-regular.otf') format('opentype');
   font-weight: 400;
   font-style: normal;
@@ -33,7 +33,7 @@ $deadlock-fonts-base: 'https://assets-bucket.deadlock-api.com/assets-api-res/fon
 }
 
 @font-face {
-  font-family: 'Reaver';
+  font-family: Reaver;
   src: url('#{$deadlock-fonts-base}/reaver-semibold.otf') format('opentype');
   font-weight: 600;
   font-style: normal;
@@ -41,7 +41,7 @@ $deadlock-fonts-base: 'https://assets-bucket.deadlock-api.com/assets-api-res/fon
 }
 
 @font-face {
-  font-family: 'Reaver';
+  font-family: Reaver;
   src: url('#{$deadlock-fonts-base}/reaver-bold.otf') format('opentype');
   font-weight: 700;
   font-style: normal;
@@ -49,7 +49,7 @@ $deadlock-fonts-base: 'https://assets-bucket.deadlock-api.com/assets-api-res/fon
 }
 
 @font-face {
-  font-family: 'Radiance';
+  font-family: Radiance;
   src: url('#{$deadlock-fonts-base}/radiance-regular.otf') format('opentype');
   font-weight: 400;
   font-style: normal;
@@ -57,7 +57,7 @@ $deadlock-fonts-base: 'https://assets-bucket.deadlock-api.com/assets-api-res/fon
 }
 
 @font-face {
-  font-family: 'Radiance';
+  font-family: Radiance;
   src: url('#{$deadlock-fonts-base}/radiance-semibold.otf') format('opentype');
   font-weight: 600;
   font-style: normal;
@@ -65,7 +65,7 @@ $deadlock-fonts-base: 'https://assets-bucket.deadlock-api.com/assets-api-res/fon
 }
 
 @font-face {
-  font-family: 'Radiance';
+  font-family: Radiance;
   src: url('#{$deadlock-fonts-base}/radiance-bold.otf') format('opentype');
   font-weight: 700;
   font-style: normal;

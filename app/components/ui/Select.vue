@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from 'lucide-vue-next'
+import { ChevronDown } from '@lucide/vue'
 
 export interface SelectOption {
   value: string
@@ -78,6 +78,7 @@ const selectId = computed(() => props.id ?? autoId)
     border-radius: var(--radius-sm);
     cursor: pointer;
     transition: border-color var(--transition-fast), background-color var(--transition-fast);
+
     @include focus-ring;
 
     &:hover {

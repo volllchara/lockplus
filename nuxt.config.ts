@@ -2,7 +2,6 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   telemetry: false,
   devtools: { enabled: false },
-  modules: ['@nuxt/eslint'],
 
   runtimeConfig: {
     deadlockApiBase: 'https://api.deadlock-api.com',
@@ -12,7 +11,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
-      title: 'LOCK+ — Анализ матчей Deadlock',
+      title: 'LOCK+ - Анализ матчей Deadlock',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
@@ -35,7 +34,7 @@ export default defineNuxtConfig({
     css: {
       preprocessorOptions: {
         scss: {
-          additionalData: '@use "~/assets/scss/mixins" as *;',
+          additionalData: '@use "~/assets/scss/breakpoints" as *; @use "~/assets/scss/mixins" as *;',
         },
       },
     },

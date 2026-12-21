@@ -20,8 +20,12 @@ defineProps<{
         </div>
 
         <div class="insight-item__content">
-          <h3 class="insight-item__title">{{ insight.title }}</h3>
-          <p class="insight-item__detail">{{ insight.detail }}</p>
+          <h3 class="insight-item__title">
+            {{ insight.title }}
+          </h3>
+          <p class="insight-item__detail">
+            {{ insight.detail }}
+          </p>
 
           <ul
             v-if="insight.suggestedItems.length > 0"

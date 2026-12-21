@@ -1,7 +1,3 @@
-import { describe, expect, it } from 'vitest'
-import { buildPurchaseOrder } from '../../shared/analyzer/purchase-order'
-import { buildThreatProfile } from '../../shared/analyzer/threat-profile'
-import { buildUpgradeGraph } from '../../shared/analyzer/upgrade-chains'
 import type {
   CatalogItem,
   DeadlockCatalog,
@@ -9,7 +5,11 @@ import type {
   NormalizedMatch,
   RecommendedItem,
 } from '../../shared/types/deadlock'
+import { describe, expect, it } from 'vitest'
 import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
+import { buildPurchaseOrder } from '../../shared/analyzer/purchase-order'
+import { buildThreatProfile } from '../../shared/analyzer/threat-profile'
+import { buildUpgradeGraph } from '../../shared/analyzer/upgrade-chains'
 
 function mkItem(
   id: number,
@@ -254,7 +254,14 @@ describe('purchase-order (step-by-step from 800 souls)', () => {
         },
       ],
       edges: [
-        { fromColumn: 0, fromItemId: 3, toItemId: 1, wins: 900, losses: 800, matches: 1700 },
+        {
+          fromColumn: 0,
+          fromItemId: 3,
+          toItemId: 1,
+          wins: 900,
+          losses: 800,
+          matches: 1700,
+        },
       ],
     }
 
@@ -279,8 +286,8 @@ describe('purchase-order (step-by-step from 800 souls)', () => {
     expect(steps[0]!.item.cost).toBe(800)
 
     // Prerequisite Long Range (id 1) must appear strictly before upgrade Sharpshooter (id 2)
-    const idxLongRange = steps.findIndex((s) => s.item.id === 1)
-    const idxSharpshooter = steps.findIndex((s) => s.item.id === 2)
+    const idxLongRange = steps.findIndex(s => s.item.id === 1)
+    const idxSharpshooter = steps.findIndex(s => s.item.id === 2)
     expect(idxLongRange).toBeGreaterThanOrEqual(0)
     expect(idxSharpshooter).toBeGreaterThan(idxLongRange)
 
@@ -291,8 +298,8 @@ describe('purchase-order (step-by-step from 800 souls)', () => {
     expect(sharpStep.wasBought).toBe(true)
 
     // Temporary lane bridge item (id 3) should be included and replaced when slots fill up
-    const tempStep = steps.find((s) => s.item.id === 3)
+    const tempStep = steps.find(s => s.item.id === 3)
     expect(tempStep?.action).toBe('temporary')
-    expect(steps.some((s) => s.replacesTempItem === 'Restorative Shot')).toBe(true)
+    expect(steps.some(s => s.replacesTempItem === 'Restorative Shot')).toBe(true)
   })
 })

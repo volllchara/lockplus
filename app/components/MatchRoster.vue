@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, Loader2, Users } from 'lucide-vue-next'
 import type { MatchRosterPlayer } from '~~/server/api/match/[id].get'
+import { ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
 import { formatSouls } from '~/utils/formatters'
 
 const props = defineProps<{
@@ -21,7 +21,8 @@ watch(
   (next, prev) => {
     if (next === null) {
       isExpanded.value = true
-    } else if (prev === null) {
+    }
+    else if (prev === null) {
       isExpanded.value = false
     }
   },
@@ -33,7 +34,7 @@ const teams = computed(() => [
     name: 'The Amber Hand',
     mod: 'amber' as const,
     players: props.players
-      .filter((p) => p.team === 0)
+      .filter(p => p.team === 0)
       .sort((a, b) => b.netWorth - a.netWorth),
   },
   {
@@ -41,7 +42,7 @@ const teams = computed(() => [
     name: 'The Sapphire Flame',
     mod: 'sapphire' as const,
     players: props.players
-      .filter((p) => p.team === 1)
+      .filter(p => p.team === 1)
       .sort((a, b) => b.netWorth - a.netWorth),
   },
 ])
@@ -138,7 +139,9 @@ function handleSelect(accountId: number) {
           :aria-labelledby="`team-${team.mod}-heading`"
         >
           <header class="roster-team__header">
-            <h3 :id="`team-${team.mod}-heading`" class="roster-team__name">{{ team.name }}</h3>
+            <h3 :id="`team-${team.mod}-heading`" class="roster-team__name">
+              {{ team.name }}
+            </h3>
             <UiBadge :tone="winningTeam === team.id ? 'good' : 'neutral'">
               {{ winningTeam === team.id ? 'Победа' : 'Поражение' }}
             </UiBadge>
@@ -183,13 +186,17 @@ function handleSelect(accountId: number) {
 
                 <dl class="player-card__stats">
                   <div class="player-card__stat">
-                    <dt class="sr-only">K/D/A</dt>
+                    <dt class="sr-only">
+                      K/D/A
+                    </dt>
                     <dd class="player-card__kda">
                       {{ player.kills }} / {{ player.deaths }} / {{ player.assists }}
                     </dd>
                   </div>
                   <div class="player-card__stat">
-                    <dt class="sr-only">Души</dt>
+                    <dt class="sr-only">
+                      Души
+                    </dt>
                     <dd class="player-card__souls">
                       <SoulIcon :size="12" />
                       {{ formatSouls(player.netWorth) }}
@@ -238,6 +245,7 @@ function handleSelect(accountId: number) {
 
 .roster-bar {
   @include deadlock-panel;
+
   padding: var(--space-sm) var(--space-md);
   display: flex;
   flex-direction: column;
@@ -252,6 +260,7 @@ function handleSelect(accountId: number) {
 
   &__label {
     @include eyebrow-label;
+
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -297,6 +306,7 @@ function handleSelect(accountId: number) {
     background-color var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast);
+
   @include focus-ring;
 
   &:hover {
@@ -324,6 +334,7 @@ function handleSelect(accountId: number) {
   &__name {
     max-width: 120px;
     line-height: 1;
+
     @include truncate;
     @include optical-text;
   }
@@ -336,6 +347,7 @@ function handleSelect(accountId: number) {
 
 .roster-team {
   @include deadlock-panel;
+
   padding: var(--space-md);
   border-top-width: 2px;
 
@@ -385,6 +397,7 @@ function handleSelect(accountId: number) {
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast);
+
   @include focus-ring;
 
   &:hover {
@@ -438,12 +451,14 @@ function handleSelect(accountId: number) {
     font-weight: 600;
     font-size: var(--text-sm);
     color: var(--color-text-primary);
+
     @include truncate;
   }
 
   &__persona {
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+
     @include truncate;
   }
 
@@ -456,6 +471,7 @@ function handleSelect(accountId: number) {
 
   &__kda {
     @include tabular-nums;
+
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
@@ -464,7 +480,9 @@ function handleSelect(accountId: number) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+
     @include tabular-nums;
+
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-soul);

@@ -1,7 +1,7 @@
+import type { DeadlockCatalog, NormalizedMatch } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
 import { buildThreatProfile } from '../../shared/analyzer/threat-profile'
-import type { DeadlockCatalog, NormalizedMatch } from '../../shared/types/deadlock'
 
 function createCatalog(): DeadlockCatalog {
   return {
@@ -200,22 +200,30 @@ function createMatch(): NormalizedMatch {
           {
             statType: 0,
             sourceName: 'Ability',
-            targets: [{ targetSlot: 1, finalValue: 24000 }],
+            targets: [
+              { targetSlot: 1, finalValue: 24000 },
+            ],
           },
           {
             statType: 0,
             sourceName: 'Bullet',
-            targets: [{ targetSlot: 1, finalValue: 10000 }],
+            targets: [
+              { targetSlot: 1, finalValue: 10000 },
+            ],
           },
           {
             statType: 6,
             sourceName: 'Citadel_Graph_CrowdControl_Stun',
-            targets: [{ targetSlot: 1, finalValue: 22000 }],
+            targets: [
+              { targetSlot: 1, finalValue: 22000 },
+            ],
           },
           {
             statType: 6,
             sourceName: 'Citadel_Graph_CrowdControl_Silence',
-            targets: [{ targetSlot: 1, finalValue: 12000 }],
+            targets: [
+              { targetSlot: 1, finalValue: 12000 },
+            ],
           },
         ],
       },
@@ -225,12 +233,16 @@ function createMatch(): NormalizedMatch {
           {
             statType: 0,
             sourceName: 'Bullet',
-            targets: [{ targetSlot: 7, finalValue: 26000 }],
+            targets: [
+              { targetSlot: 7, finalValue: 26000 },
+            ],
           },
           {
             statType: 0,
             sourceName: 'Ability',
-            targets: [{ targetSlot: 7, finalValue: 8000 }],
+            targets: [
+              { targetSlot: 7, finalValue: 8000 },
+            ],
           },
         ],
       },
@@ -268,9 +280,9 @@ describe('buildThreatProfile', () => {
     expect(profile.dataSource).toBe('player_stats_fallback')
     expect(profile.incomingDamage.total).toBeGreaterThan(0)
     expect(
-      profile.incomingDamage.bulletPct +
-        profile.incomingDamage.spiritPct +
-        profile.incomingDamage.meleePct,
+      profile.incomingDamage.bulletPct
+      + profile.incomingDamage.spiritPct
+      + profile.incomingDamage.meleePct,
     ).toBe(100)
   })
 
@@ -289,7 +301,7 @@ describe('buildThreatProfile', () => {
 
     // Without double-counting, total enemy healing must NOT be 10000 + 6000 + 4000 = 20000
     const expectedNonDoubled = match.players
-      .filter((p) => p.team !== match.players[0]!.team)
+      .filter(p => p.team !== match.players[0]!.team)
       .reduce((s, e) => s + Math.max(e.totals.playerHealing, e.totals.selfHealing + e.totals.teammateHealing), 0)
     expect(profile.enemyHealingTotal).toBe(expectedNonDoubled)
 

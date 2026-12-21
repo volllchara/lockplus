@@ -27,23 +27,27 @@ const SOFT_CC_NAMES: Record<string, string> = {
 }
 
 function classifySeverity(value: number, mediumThreshold: number, highThreshold: number): ThreatSeverity {
-  if (value >= highThreshold) return 'high'
-  if (value >= mediumThreshold) return 'medium'
+  if (value >= highThreshold)
+    return 'high'
+  if (value >= mediumThreshold)
+    return 'medium'
   return 'low'
 }
 
 function computeMedian(values: number[]): number {
-  if (values.length === 0) return 0
+  if (values.length === 0)
+    return 0
   const sorted = [...values].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
-  if (sorted.length % 2 === 1) return sorted[mid]!
+  if (sorted.length % 2 === 1)
+    return sorted[mid]!
   return (sorted[mid - 1]! + sorted[mid]!) / 2
 }
 
 export function getFinalOwnedItemIds(player: MatchPlayer): number[] {
   return player.items
-    .filter((entry) => entry.soldTimeS === 0)
-    .map((entry) => entry.itemId)
+    .filter(entry => entry.soldTimeS === 0)
+    .map(entry => entry.itemId)
 }
 
 /**
@@ -56,20 +60,20 @@ export function buildThreatProfile(
   targetPlayer: MatchPlayer,
   catalog: DeadlockCatalog,
 ): ThreatProfile {
-  const enemies = match.players.filter((p) => p.team !== targetPlayer.team)
+  const enemies = match.players.filter(p => p.team !== targetPlayer.team)
   const allies = match.players.filter(
-    (p) => p.team === targetPlayer.team && p.accountId !== targetPlayer.accountId,
+    p => p.team === targetPlayer.team && p.accountId !== targetPlayer.accountId,
   )
-  const teamPlayers = match.players.filter((p) => p.team === targetPlayer.team)
+  const teamPlayers = match.players.filter(p => p.team === targetPlayer.team)
 
-  const enemySlots = new Set(enemies.map((p) => p.playerSlot))
-  const allySlots = new Set(allies.map((p) => p.playerSlot))
-  const teamSlots = new Set(teamPlayers.map((p) => p.playerSlot))
-  const laneEnemies =
-    targetPlayer.assignedLane > 0
-      ? enemies.filter((e) => e.assignedLane === targetPlayer.assignedLane)
+  const enemySlots = new Set(enemies.map(p => p.playerSlot))
+  const allySlots = new Set(allies.map(p => p.playerSlot))
+  const teamSlots = new Set(teamPlayers.map(p => p.playerSlot))
+  const laneEnemies
+    = targetPlayer.assignedLane > 0
+      ? enemies.filter(e => e.assignedLane === targetPlayer.assignedLane)
       : []
-  const laneEnemySlots = new Set(laneEnemies.map((p) => p.playerSlot))
+  const laneEnemySlots = new Set(laneEnemies.map(p => p.playerSlot))
   const durationMin = Math.max(1, match.durationS / 60)
 
   let inBullet = 0
@@ -108,33 +112,47 @@ export function buildThreatProfile(
                 (incomingByTeamSlot.get(tp.targetSlot) ?? 0) + tp.finalValue,
               )
             }
-            if (tp.targetSlot !== targetPlayer.playerSlot) continue
+            if (tp.targetSlot !== targetPlayer.playerSlot)
+              continue
             if (src.sourceName === 'Bullet') {
               inBullet += tp.finalValue
-              if (dealerIsLaneEnemy) laneInBullet += tp.finalValue
-            } else if (src.sourceName === 'Ability') {
+              if (dealerIsLaneEnemy)
+                laneInBullet += tp.finalValue
+            }
+            else if (src.sourceName === 'Ability') {
               inSpirit += tp.finalValue
-              if (dealerIsLaneEnemy) laneInSpirit += tp.finalValue
-            } else if (src.sourceName === 'Melee') {
+              if (dealerIsLaneEnemy)
+                laneInSpirit += tp.finalValue
+            }
+            else if (src.sourceName === 'Melee') {
               inMelee += tp.finalValue
-              if (dealerIsLaneEnemy) laneInMelee += tp.finalValue
+              if (dealerIsLaneEnemy)
+                laneInMelee += tp.finalValue
             }
           }
         }
         if (dealerIsSelf) {
           for (const tp of src.targets) {
-            if (!enemySlots.has(tp.targetSlot)) continue
-            if (src.sourceName === 'Bullet') outBullet += tp.finalValue
-            else if (src.sourceName === 'Ability') outSpirit += tp.finalValue
-            else if (src.sourceName === 'Melee') outMelee += tp.finalValue
+            if (!enemySlots.has(tp.targetSlot))
+              continue
+            if (src.sourceName === 'Bullet')
+              outBullet += tp.finalValue
+            else if (src.sourceName === 'Ability')
+              outSpirit += tp.finalValue
+            else if (src.sourceName === 'Melee')
+              outMelee += tp.finalValue
           }
         }
         if (dealerIsAlly) {
           for (const tp of src.targets) {
-            if (!enemySlots.has(tp.targetSlot)) continue
-            if (src.sourceName === 'Bullet') allyOutBullet += tp.finalValue
-            else if (src.sourceName === 'Ability') allyOutSpirit += tp.finalValue
-            else if (src.sourceName === 'Melee') allyOutMelee += tp.finalValue
+            if (!enemySlots.has(tp.targetSlot))
+              continue
+            if (src.sourceName === 'Bullet')
+              allyOutBullet += tp.finalValue
+            else if (src.sourceName === 'Ability')
+              allyOutSpirit += tp.finalValue
+            else if (src.sourceName === 'Melee')
+              allyOutMelee += tp.finalValue
           }
         }
       }
@@ -151,14 +169,17 @@ export function buildThreatProfile(
       // stat_type === 6 -> crowd control duration in milliseconds
       if (src.statType === 6 && dealerIsEnemy) {
         for (const tp of src.targets) {
-          if (tp.targetSlot !== targetPlayer.playerSlot) continue
+          if (tp.targetSlot !== targetPlayer.playerSlot)
+            continue
           const hardLabel = HARD_CC_NAMES[src.sourceName]
           const softLabel = SOFT_CC_NAMES[src.sourceName]
           if (hardLabel) {
             hardCcMs += tp.finalValue
-            if (dealerIsLaneEnemy) laneHardCcMs += tp.finalValue
+            if (dealerIsLaneEnemy)
+              laneHardCcMs += tp.finalValue
             ccByLabel.set(hardLabel, (ccByLabel.get(hardLabel) ?? 0) + tp.finalValue)
-          } else if (softLabel) {
+          }
+          else if (softLabel) {
             slowCcMs += tp.finalValue
             ccByLabel.set(softLabel, (ccByLabel.get(softLabel) ?? 0) + tp.finalValue)
           }
@@ -205,16 +226,20 @@ export function buildThreatProfile(
   const outTotal = Math.max(1, outBullet + outSpirit + outMelee)
   const outBulletShare = outBullet / outTotal
   const outSpiritShare = outSpirit / outTotal
-  const dominantType: ThreatProfile['outgoingDamage']['dominantType'] =
-    outBulletShare >= 0.58 ? 'bullet' : outSpiritShare >= 0.58 ? 'spirit' : 'hybrid'
+  const dominantType: ThreatProfile['outgoingDamage']['dominantType']
+    = outBulletShare >= 0.58
+      ? 'bullet'
+      : outSpiritShare >= 0.58
+        ? 'spirit'
+        : 'hybrid'
 
   // Ally damage balance (helps detect full-Gun or full-Spirit ally teams)
   const allyOutTotal = Math.max(1, allyOutBullet + allyOutSpirit + allyOutMelee)
   const allyBulletPct = Math.round((allyOutBullet / allyOutTotal) * 100)
   const allySpiritPct = Math.round((allyOutSpirit / allyOutTotal) * 100)
   const allyMeleePct = Math.max(0, 100 - allyBulletPct - allySpiritPct)
-  const allySkewedType: MatchContextSignals['allyDamageSplit']['skewedType'] =
-    allies.length === 0
+  const allySkewedType: MatchContextSignals['allyDamageSplit']['skewedType']
+    = allies.length === 0
       ? 'balanced'
       : allyBulletPct >= 62
         ? 'bullet'
@@ -228,7 +253,9 @@ export function buildThreatProfile(
     (sum, e) => sum + Math.max(e.totals.playerHealing, e.totals.selfHealing + e.totals.teammateHealing),
     0,
   )
-  const enemyHealingTotal = enemyHealingMatrix > 0 ? enemyHealingMatrix : enemyStatsHealing
+  const enemyHealingTotal = enemyHealingMatrix > 0
+    ? enemyHealingMatrix
+    : enemyStatsHealing
   const enemyHealingPerMin = Math.round(enemyHealingTotal / durationMin)
 
   // Inspect enemy inventories & hero kits
@@ -243,24 +270,30 @@ export function buildThreatProfile(
     const isLane = laneEnemySlots.has(enemy.playerSlot)
     const hero = catalog.heroes[enemy.heroId]
     if (hero) {
-      if (HIGH_MOBILITY_OR_CHANNEL_HEROES.has(hero.className)) enemyMobilityThreats += 1
+      if (HIGH_MOBILITY_OR_CHANNEL_HEROES.has(hero.className))
+        enemyMobilityThreats += 1
       if (HIGH_SUSTAIN_HEROES.has(hero.className)) {
         enemySustainHeroes += 1
-        if (isLane) laneHasHighSustain = true
+        if (isLane)
+          laneHasHighSustain = true
       }
     }
 
     const ownedIds = new Set(getFinalOwnedItemIds(enemy))
     for (const itemId of ownedIds) {
       const item = catalog.items[itemId]
-      if (!item) continue
+      if (!item)
+        continue
       const tags = getItemTags(item.className, item.shopFilters)
       if (tags.includes('sustain_source')) {
         enemySustainItemCount += 1
-        if (isLane) laneHasHighSustain = true
+        if (isLane)
+          laneHasHighSustain = true
       }
-      if (tags.includes('bullet_defense')) enemyBulletResistItems += 1
-      if (tags.includes('spirit_defense')) enemySpiritResistItems += 1
+      if (tags.includes('bullet_defense'))
+        enemyBulletResistItems += 1
+      if (tags.includes('spirit_defense'))
+        enemySpiritResistItems += 1
     }
   }
 
@@ -274,33 +307,46 @@ export function buildThreatProfile(
     laneInMelee = Math.max(0, 100 - laneInBullet - laneInSpirit)
   }
   const laneInTotal = Math.max(1, laneInBullet + laneInSpirit + laneInMelee)
-  const laneBulletPct = laneEnemies.length > 0 ? Math.round((laneInBullet / laneInTotal) * 100) : bulletPct
-  const laneSpiritPct = laneEnemies.length > 0 ? Math.round((laneInSpirit / laneInTotal) * 100) : spiritPct
-  const laneMeleePct = laneEnemies.length > 0 ? Math.max(0, 100 - laneBulletPct - laneSpiritPct) : meleePct
+  const laneBulletPct = laneEnemies.length > 0
+    ? Math.round((laneInBullet / laneInTotal) * 100)
+    : bulletPct
+  const laneSpiritPct = laneEnemies.length > 0
+    ? Math.round((laneInSpirit / laneInTotal) * 100)
+    : spiritPct
+  const laneMeleePct = laneEnemies.length > 0
+    ? Math.max(0, 100 - laneBulletPct - laneSpiritPct)
+    : meleePct
 
   // Economy state (ahead / even / behind vs enemy median net worth)
-  const enemyMedianNetWorth = computeMedian(enemies.map((e) => e.netWorth))
-  const netWorthDiffPct =
-    enemyMedianNetWorth > 0
+  const enemyMedianNetWorth = computeMedian(enemies.map(e => e.netWorth))
+  const netWorthDiffPct
+    = enemyMedianNetWorth > 0
       ? Math.round(((targetPlayer.netWorth - enemyMedianNetWorth) / enemyMedianNetWorth) * 100)
       : 0
-  const economyState: MatchContextSignals['economyState'] =
-    netWorthDiffPct >= 12 ? 'ahead' : netWorthDiffPct <= -12 ? 'behind' : 'even'
+  const economyState: MatchContextSignals['economyState']
+    = netWorthDiffPct >= 12
+      ? 'ahead'
+      : netWorthDiffPct <= -12
+        ? 'behind'
+        : 'even'
 
   // Focus pressure (how heavily enemies targeted this player compared to teammates)
   let playerTakenMetric: number
   let teamAvgTakenMetric: number
   if (incomingByTeamSlot.size > 0) {
     playerTakenMetric = incomingByTeamSlot.get(targetPlayer.playerSlot) ?? 0
-    const teamSum = [...incomingByTeamSlot.values()].reduce((s, v) => s + v, 0)
+    const teamSum = [
+      ...incomingByTeamSlot.values(),
+    ].reduce((s, v) => s + v, 0)
     teamAvgTakenMetric = teamSum / Math.max(1, teamPlayers.length)
-  } else {
+  }
+  else {
     playerTakenMetric = targetPlayer.totals.playerDamageTaken
     const teamSum = teamPlayers.reduce((s, p) => s + p.totals.playerDamageTaken, 0)
     teamAvgTakenMetric = teamSum / Math.max(1, teamPlayers.length)
   }
-  const focusPressure =
-    teamAvgTakenMetric > 0
+  const focusPressure
+    = teamAvgTakenMetric > 0
       ? Number(Math.max(0.5, Math.min(2.5, playerTakenMetric / teamAvgTakenMetric)).toFixed(2))
       : 1
 
@@ -308,7 +354,8 @@ export function buildThreatProfile(
   const actualSouls = { weapon: 0, vitality: 0, spirit: 0 }
   for (const itemId of new Set(getFinalOwnedItemIds(targetPlayer))) {
     const item = catalog.items[itemId]
-    if (!item || !item.shopable) continue
+    if (!item || !item.shopable)
+      continue
     actualSouls[item.slotType] += item.cost
   }
   const actualSoulsTotal = actualSouls.weapon + actualSouls.vitality + actualSouls.spirit
@@ -319,14 +366,18 @@ export function buildThreatProfile(
     const sShare = actualSouls.spirit / actualSoulsTotal
     if (vShare >= 0.44) {
       playerArchetype = 'vitality'
-    } else if (sShare >= 0.45 || (dominantType === 'spirit' && sShare >= wShare * 0.85)) {
+    }
+    else if (sShare >= 0.45 || (dominantType === 'spirit' && sShare >= wShare * 0.85)) {
       playerArchetype = 'spirit'
-    } else if (wShare >= 0.45 || (dominantType === 'bullet' && wShare >= sShare * 0.85)) {
+    }
+    else if (wShare >= 0.45 || (dominantType === 'bullet' && wShare >= sShare * 0.85)) {
       playerArchetype = 'weapon'
     }
-  } else if (dominantType === 'bullet') {
+  }
+  else if (dominantType === 'bullet') {
     playerArchetype = 'weapon'
-  } else if (dominantType === 'spirit') {
+  }
+  else if (dominantType === 'spirit') {
     playerArchetype = 'spirit'
   }
 
@@ -334,9 +385,14 @@ export function buildThreatProfile(
   const slowCcSec = Number((slowCcMs / 1000).toFixed(1))
   const totalCcSec = Number(((hardCcMs + slowCcMs) / 1000).toFixed(1))
 
-  const topCcTypes = [...ccByLabel.entries()]
-    .map(([label, ms]) => ({ label, seconds: Number((ms / 1000).toFixed(1)) }))
-    .filter((entry) => entry.seconds >= 0.5)
+  const topCcTypes = [
+    ...ccByLabel.entries(),
+  ]
+    .map(([label, ms]) => ({
+      label,
+      seconds: Number((ms / 1000).toFixed(1)),
+    }))
+    .filter(entry => entry.seconds >= 0.5)
     .sort((a, b) => b.seconds - a.seconds)
     .slice(0, 4)
 
@@ -348,8 +404,8 @@ export function buildThreatProfile(
   const ccThreat = classifySeverity(hardCcSec + slowCcSec * 0.25, 16, 30)
   const mobilityThreat = classifySeverity(enemyMobilityThreats, 2, 3)
 
-  const relevantEnemyArmor =
-    dominantType === 'bullet'
+  const relevantEnemyArmor
+    = dominantType === 'bullet'
       ? enemyBulletResistItems
       : dominantType === 'spirit'
         ? enemySpiritResistItems
@@ -405,7 +461,7 @@ export function buildThreatProfile(
         meleePct: allyMeleePct,
         skewedType: allySkewedType,
       },
-      laneOpponents: laneEnemies.map((e) => ({
+      laneOpponents: laneEnemies.map(e => ({
         accountId: e.accountId,
         heroId: e.heroId,
         heroName: catalog.heroes[e.heroId]?.name ?? `Hero #${e.heroId}`,

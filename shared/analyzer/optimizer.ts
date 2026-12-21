@@ -79,7 +79,7 @@ function clamp(val: number, min: number, max: number): number {
 }
 
 /**
- * Computes pairwise item synergy using NPMI + excess winrate.
+ * Computes pairwise item pair bonus using NPMI + excess winrate.
  * Uses `overallPick` (strictly same denominator as `pair.matches / totalMatches`) to avoid
  * downward NPMI bias on mid/late items.
  */
@@ -91,15 +91,18 @@ export function buildSynergyMatrix(
 ): Float64Array {
   const M = candidates.length
   const syn = new Float64Array(M * M)
-  if (pairStats.length === 0 || totalMatches <= 0) return syn
+  if (pairStats.length === 0 || totalMatches <= 0)
+    return syn
 
   const idxById = new Map<number, number>(candidates.map((c, idx) => [c.item.id, idx]))
 
   for (const pair of pairStats) {
     const i = idxById.get(pair.itemA)
     const j = idxById.get(pair.itemB)
-    if (i === undefined || j === undefined || i === j) continue
-    if ((conflictMask[i]! & (ONE_BIT << BigInt(j))) !== ZERO_MASK) continue
+    if (i === undefined || j === undefined || i === j)
+      continue
+    if ((conflictMask[i]! & (ONE_BIT << BigInt(j))) !== ZERO_MASK)
+      continue
 
     const ci = candidates[i]!
     const cj = candidates[j]!
@@ -108,7 +111,9 @@ export function buildSynergyMatrix(
     const pij = Math.min(pi, pj, Math.max(1e-5, pair.matches / totalMatches))
     const npmi = clamp(Math.log(pij / (pi * pj)) / -Math.log(pij), -1, 1)
 
-    const pairWr = pair.matches > 0 ? pair.wins / pair.matches : 0.5
+    const pairWr = pair.matches > 0
+      ? pair.wins / pair.matches
+      : 0.5
     const excessWr = clamp(pairWr - 0.5 * (ci.wr + cj.wr), -0.03, 0.03)
     const conf = pair.matches / (pair.matches + 150)
 
@@ -160,24 +165,28 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
   } = params
 
   const M = C.length
-  const maxBonusBySlot = curves.map((curve) => curve.at(-1)?.bonus ?? 100)
+  const maxBonusBySlot = curves.map(curve => curve.at(-1)?.bonus ?? 100)
 
   const byCostAsc = Array.from({ length: M }, (_, idx) => idx).sort(
     (a, b) => C[a]!.item.cost - C[b]!.item.cost,
   )
 
   function minCostForRemaining(mask: bigint, forbid: bigint, remCount: number): number {
-    if (remCount <= 0) return 0
+    if (remCount <= 0)
+      return 0
     let sum = 0
     let taken = 0
     for (let p = 0; p < M && taken < remCount; p++) {
       const idx = byCostAsc[p]!
       const bit = ONE_BIT << BigInt(idx)
-      if ((mask & bit) !== ZERO_MASK || (forbid & bit) !== ZERO_MASK) continue
+      if ((mask & bit) !== ZERO_MASK || (forbid & bit) !== ZERO_MASK)
+        continue
       sum += C[idx]!.item.cost
       taken += 1
     }
-    return taken < remCount ? 1e9 : sum
+    return taken < remCount
+      ? 1e9
+      : sum
   }
 
   // O(1) unified objective J(B) evaluated purely from cached state aggregates
@@ -190,7 +199,8 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     g2: number,
     tMass: Float64Array,
   ): number {
-    if (k === 0) return -1e9
+    if (k === 0)
+      return -1e9
 
     const synTerm = 0.55 * (synSum / k)
 
@@ -199,8 +209,10 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     for (let c = 0; c < 3; c++) {
       const { bonus } = evaluateInvestmentBonus(curves[c]!, gs[c]!)
       invTerm += 1.65 * targetShare[c]! * (bonus / maxBonusBySlot[c]!)
-      if (budget >= 14000 && gs[c]! >= INVESTMENT_SPIKE_4800) invTerm += 0.3
-      if (budget >= 18000 && gs[c]! >= 3200 && gs[c]! < INVESTMENT_SPIKE_4800) invTerm -= 0.16
+      if (budget >= 14000 && gs[c]! >= INVESTMENT_SPIKE_4800)
+        invTerm += 0.3
+      if (budget >= 18000 && gs[c]! >= 3200 && gs[c]! < INVESTMENT_SPIKE_4800)
+        invTerm -= 0.16
     }
 
     let ctxTerm = 0
@@ -214,25 +226,25 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
 
     const spent = g0 + g1 + g2
     const invSpent = 1 / Math.max(1, spent)
-    const shareDev =
-      Math.pow(g0 * invSpent - targetShare[0], 2) +
-      Math.pow(g1 * invSpent - targetShare[1], 2) +
-      Math.pow(g2 * invSpent - targetShare[2], 2)
+    const shareDev
+      = (g0 * invSpent - targetShare[0]) ** 2
+        + (g1 * invSpent - targetShare[1]) ** 2
+        + (g2 * invSpent - targetShare[2]) ** 2
     const underSpend = Math.max(0, (budget * 0.88 - spent) / Math.max(1, budget))
     const slotFillBonus = 0.25 * k
 
     return (
-      metaSum +
-      synTerm +
-      invTerm +
-      ctxTerm +
-      slotFillBonus -
-      shareDeviationWeight * shareDev -
-      1.0 * underSpend
+      metaSum
+      + synTerm
+      + invTerm
+      + ctxTerm
+      + slotFillBonus
+      - shareDeviationWeight * shareDev
+      - 1.0 * underSpend
     )
   }
 
-  // Stage A: Incremental Bitmask Beam Search — O(W * K * M) with exact remaining-slot feasibility
+  // Stage A: Incremental Bitmask Beam Search - O(W * K * M) with exact remaining-slot feasibility
   let beam: BeamState[] = [
     {
       indices: [],
@@ -277,24 +289,37 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     for (const st of beam) {
       for (let i = 0; i < M; i++) {
         const bit = ONE_BIT << BigInt(i)
-        if ((st.mask & bit) !== ZERO_MASK || (st.forbid & bit) !== ZERO_MASK) continue
+        if ((st.mask & bit) !== ZERO_MASK || (st.forbid & bit) !== ZERO_MASK)
+          continue
 
         const ci = C[i]!
         const newSpent = st.g0 + st.g1 + st.g2 + ci.item.cost
-        if (newSpent > maxBudget) continue
-        if (ci.slotIdx === 1 && st.vitCount + 1 > maxVitalitySlots) continue
-        if (ci.item.tier === 4 && st.t4Count + 1 > maxT4Count) continue
-        if (ci.item.isActive && st.activeCount + 1 > MAX_ACTIVE_ITEMS) continue
+        if (newSpent > maxBudget)
+          continue
+        if (ci.slotIdx === 1 && st.vitCount + 1 > maxVitalitySlots)
+          continue
+        if (ci.item.tier === 4 && st.t4Count + 1 > maxT4Count)
+          continue
+        if (ci.item.isActive && st.activeCount + 1 > MAX_ACTIVE_ITEMS)
+          continue
 
         const newMask = st.mask | bit
-        if (nextMap.has(newMask)) continue
+        if (nextMap.has(newMask))
+          continue
 
         const newForbid = st.forbid | conflictMask[i]!
-        if (newSpent + minCostForRemaining(newMask, newForbid, remSlots) > maxBudget) continue
+        if (newSpent + minCostForRemaining(newMask, newForbid, remSlots) > maxBudget)
+          continue
 
-        const ng0 = st.g0 + (ci.slotIdx === 0 ? ci.item.cost : 0)
-        const ng1 = st.g1 + (ci.slotIdx === 1 ? ci.item.cost : 0)
-        const ng2 = st.g2 + (ci.slotIdx === 2 ? ci.item.cost : 0)
+        const ng0 = st.g0 + (ci.slotIdx === 0
+          ? ci.item.cost
+          : 0)
+        const ng1 = st.g1 + (ci.slotIdx === 1
+          ? ci.item.cost
+          : 0)
+        const ng2 = st.g2 + (ci.slotIdx === 2
+          ? ci.item.cost
+          : 0)
         const nMeta = st.metaSum + ci.intrinsicValue
         const nSyn = st.synSum + st.synWithState[i]!
         const nTMass = new Float64Array(st.tMass)
@@ -313,8 +338,12 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
           g0: ng0,
           g1: ng1,
           g2: ng2,
-          vitCount: st.vitCount + (ci.slotIdx === 1 ? 1 : 0),
-          t4Count: st.t4Count + (ci.item.tier === 4 ? 1 : 0),
+          vitCount: st.vitCount + (ci.slotIdx === 1
+            ? 1
+            : 0),
+          t4Count: st.t4Count + (ci.item.tier === 4
+            ? 1
+            : 0),
           activeCount: st.activeCount + (ci.item.isActive ? 1 : 0),
           tMass: nTMass,
           score: sc,
@@ -322,9 +351,12 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
       }
     }
 
-    if (nextMap.size === 0) break
+    if (nextMap.size === 0)
+      break
 
-    const topNext = [...nextMap.values()]
+    const topNext = [
+      ...nextMap.values(),
+    ]
       .sort((a, b) => b.score - a.score)
       .slice(0, BEAM_WIDTH)
 
@@ -351,8 +383,8 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
         score: exp.score,
       }
       if (
-        nextState.indices.length > bestState.indices.length ||
-        (nextState.indices.length === bestState.indices.length && nextState.score > bestState.score)
+        nextState.indices.length > bestState.indices.length
+        || (nextState.indices.length === bestState.indices.length && nextState.score > bestState.score)
       ) {
         bestState = nextState
       }
@@ -360,11 +392,12 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     })
   }
 
-  // Stage B: Incremental O(1)-Delta 1-Swap Local Search — O(I * K * M)
+  // Stage B: Incremental O(1)-Delta 1-Swap Local Search - O(I * K * M)
   let current = bestState
   for (let iter = 0; iter < LOCAL_SEARCH_ITERS; iter++) {
     const k = current.indices.length
-    if (k === 0) break
+    if (k === 0)
+      break
 
     let bestSwap: {
       pos: number
@@ -390,32 +423,55 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
       const baseMask = current.mask ^ (ONE_BIT << BigInt(u))
       let baseForbid = ZERO_MASK
       for (let p2 = 0; p2 < k; p2++) {
-        if (p2 !== pos) baseForbid |= conflictMask[current.indices[p2]!]!
+        if (p2 !== pos)
+          baseForbid |= conflictMask[current.indices[p2]!]!
       }
 
-      const bg0 = current.g0 - (cu.slotIdx === 0 ? cu.item.cost : 0)
-      const bg1 = current.g1 - (cu.slotIdx === 1 ? cu.item.cost : 0)
-      const bg2 = current.g2 - (cu.slotIdx === 2 ? cu.item.cost : 0)
+      const bg0 = current.g0 - (cu.slotIdx === 0
+        ? cu.item.cost
+        : 0)
+      const bg1 = current.g1 - (cu.slotIdx === 1
+        ? cu.item.cost
+        : 0)
+      const bg2 = current.g2 - (cu.slotIdx === 2
+        ? cu.item.cost
+        : 0)
       const bMeta = current.metaSum - cu.intrinsicValue
       const bSyn = current.synSum - current.synWithState[u]!
-      const bVit = current.vitCount - (cu.slotIdx === 1 ? 1 : 0)
-      const bT4 = current.t4Count - (cu.item.tier === 4 ? 1 : 0)
+      const bVit = current.vitCount - (cu.slotIdx === 1
+        ? 1
+        : 0)
+      const bT4 = current.t4Count - (cu.item.tier === 4
+        ? 1
+        : 0)
       const bAct = current.activeCount - (cu.item.isActive ? 1 : 0)
 
       for (let v = 0; v < M; v++) {
-        if (v === u) continue
+        if (v === u)
+          continue
         const vBit = ONE_BIT << BigInt(v)
-        if ((baseMask & vBit) !== ZERO_MASK || (baseForbid & vBit) !== ZERO_MASK) continue
+        if ((baseMask & vBit) !== ZERO_MASK || (baseForbid & vBit) !== ZERO_MASK)
+          continue
 
         const cv = C[v]!
-        if (bg0 + bg1 + bg2 + cv.item.cost > maxBudget) continue
-        if (cv.slotIdx === 1 && bVit + 1 > maxVitalitySlots) continue
-        if (cv.item.tier === 4 && bT4 + 1 > maxT4Count) continue
-        if (cv.item.isActive && bAct + 1 > MAX_ACTIVE_ITEMS) continue
+        if (bg0 + bg1 + bg2 + cv.item.cost > maxBudget)
+          continue
+        if (cv.slotIdx === 1 && bVit + 1 > maxVitalitySlots)
+          continue
+        if (cv.item.tier === 4 && bT4 + 1 > maxT4Count)
+          continue
+        if (cv.item.isActive && bAct + 1 > MAX_ACTIVE_ITEMS)
+          continue
 
-        const ng0 = bg0 + (cv.slotIdx === 0 ? cv.item.cost : 0)
-        const ng1 = bg1 + (cv.slotIdx === 1 ? cv.item.cost : 0)
-        const ng2 = bg2 + (cv.slotIdx === 2 ? cv.item.cost : 0)
+        const ng0 = bg0 + (cv.slotIdx === 0
+          ? cv.item.cost
+          : 0)
+        const ng1 = bg1 + (cv.slotIdx === 1
+          ? cv.item.cost
+          : 0)
+        const ng2 = bg2 + (cv.slotIdx === 2
+          ? cv.item.cost
+          : 0)
         const nMeta = bMeta + cv.intrinsicValue
         const nSyn = bSyn + (current.synWithState[v]! - syn[u * M + v]!)
         const nTMass = new Float64Array(COUNTER_KEYS.length)
@@ -435,8 +491,12 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
             nMeta,
             nSyn,
             nTMass,
-            nVit: bVit + (cv.slotIdx === 1 ? 1 : 0),
-            nT4: bT4 + (cv.item.tier === 4 ? 1 : 0),
+            nVit: bVit + (cv.slotIdx === 1
+              ? 1
+              : 0),
+            nT4: bT4 + (cv.item.tier === 4
+              ? 1
+              : 0),
             nAct: bAct + (cv.item.isActive ? 1 : 0),
             mask: baseMask | vBit,
             forbid: baseForbid | conflictMask[v]!,
@@ -446,7 +506,8 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
       }
     }
 
-    if (!bestSwap) break
+    if (!bestSwap)
+      break
 
     const nextIndices = [...current.indices]
     nextIndices[bestSwap.pos] = bestSwap.v
@@ -482,7 +543,8 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
 
   function scoreIndexSubset(indices: number[]): number {
     const k = indices.length
-    if (k === 0) return 0
+    if (k === 0)
+      return 0
     let metaSum = 0
     let synSum = 0
     let g0 = 0
@@ -494,8 +556,10 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
       const idxA = indices[a]!
       const ca = C[idxA]!
       metaSum += ca.intrinsicValue
-      if (ca.slotIdx === 0) g0 += ca.item.cost
-      else if (ca.slotIdx === 1) g1 += ca.item.cost
+      if (ca.slotIdx === 0)
+        g0 += ca.item.cost
+      else if (ca.slotIdx === 1)
+        g1 += ca.item.cost
       else g2 += ca.item.cost
       for (let t = 0; t < COUNTER_KEYS.length; t++) {
         tMass[t] = tMass[t]! + ca.tagVec[t]!
@@ -518,7 +582,8 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     }
 
     const impacts = new Map<number, number>()
-    if (indices.length < 2) return impacts
+    if (indices.length < 2)
+      return impacts
 
     const fullScore = scoreIndexSubset(indices)
     for (let i = 0; i < indices.length; i++) {

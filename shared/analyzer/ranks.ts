@@ -21,20 +21,24 @@ export function resolveBadgeInfo(
   const safeBadge = Math.max(0, Math.round(badge))
   const tier = Math.min(11, Math.max(0, Math.floor(safeBadge / 10)))
   const rawSub = safeBadge % 10
-  const subrank = tier === 0 ? 0 : Math.min(6, Math.max(1, rawSub || 1))
+  const subrank = tier === 0
+    ? 0
+    : Math.min(6, Math.max(1, rawSub || 1))
 
   const rankEntry = ranks?.[tier]
   const tierName = rankEntry?.name ?? `Tier ${tier}`
   const color = rankEntry?.color ?? DEFAULT_RANK_COLOR
   const roman = ROMAN_SUBRANKS[subrank] ?? ''
-  const label = roman ? `${tierName} ${roman}` : tierName
+  const label = roman
+    ? `${tierName} ${roman}`
+    : tierName
 
-  const imageUrl =
-    (subrank > 0
+  const imageUrl
+    = (subrank > 0
       ? rankEntry?.images?.[`subrank${subrank}_webp`]
-        || rankEntry?.images?.[`subrank${subrank}`]
-        || rankEntry?.images?.[`small_subrank${subrank}_webp`]
-        || rankEntry?.images?.[`large_subrank${subrank}`]
+      || rankEntry?.images?.[`subrank${subrank}`]
+      || rankEntry?.images?.[`small_subrank${subrank}_webp`]
+      || rankEntry?.images?.[`large_subrank${subrank}`]
       : null)
     || rankEntry?.images?.large_webp
     || rankEntry?.images?.large
@@ -56,8 +60,10 @@ export function computeMedianBadge(badges: Array<number | null | undefined>): nu
     .filter((b): b is number => typeof b === 'number' && Number.isFinite(b) && b >= 11)
     .sort((a, b) => a - b)
 
-  if (valid.length === 0) return null
+  if (valid.length === 0)
+    return null
   const mid = Math.floor(valid.length / 2)
-  if (valid.length % 2 === 1) return valid[mid]!
+  if (valid.length % 2 === 1)
+    return valid[mid]!
   return Math.round((valid[mid - 1]! + valid[mid]!) / 2)
 }

@@ -17,7 +17,7 @@ withDefaults(
   <span
     class="item-chip"
     :class="`item-chip--${item.slotType}`"
-    :title="item.summary ? `${item.name} — ${item.summary}` : `${item.name} (${formatSoulsExact(item.cost)})`"
+    :title="item.summary ? `${item.name} - ${item.summary}` : `${item.name} (${formatSoulsExact(item.cost)})`"
   >
     <img
       v-if="item.shopImage || item.image"
@@ -79,7 +79,9 @@ withDefaults(
     display: inline-flex;
     align-items: center;
     gap: 2px;
+
     @include tabular-nums;
+
     font-size: var(--text-2xs);
     color: var(--color-soul);
   }

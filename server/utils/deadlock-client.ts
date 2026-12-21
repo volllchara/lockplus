@@ -1,37 +1,4 @@
-import {
-  AnalyticsApi,
-  AssetsBucketApi,
-  Configuration,
-  HeroesApi,
-  ItemsApi,
-  MatchesApi,
-  RanksApi,
-  SteamApi,
-  type ClickhouseMatchInfo,
-  type HashMapItemSlotTypeVecMapModCostBonusValueInner,
-  type Hero,
-  type Item,
-  type ItemFlowStats,
-  type ItemPermutationStats,
-  type ItemStats,
-  type ItemWpaStats,
-  type Rank,
-  type Upgrade,
-} from 'deadlock_api_client'
-import { createError } from 'h3'
-import { DEFAULT_HERO_COST_BONUSES } from '~~/shared/analyzer/investments'
-import {
-  computeMedianBadge,
-  DEFAULT_FALLBACK_MIN_BADGE,
-  DEFAULT_RANK_COLOR,
-} from '~~/shared/analyzer/ranks'
-import iconAssetSuffixes from '~~/shared/constants/icon-suffixes.json'
-import {
-  mergeLocalRankImages,
-  resolveHeroCardImage,
-  resolveHeroSmallImage,
-  resolveItemImage,
-} from '~~/shared/utils/local-assets'
+import type { ClickhouseMatchInfo, HashMapItemSlotTypeVecMapModCostBonusValueInner, Hero, Item, ItemFlowStats, ItemPermutationStats, ItemStats, ItemWpaStats, Rank, Upgrade } from 'deadlock_api_client'
 import type {
   CatalogHero,
   CatalogItem,
@@ -49,6 +16,36 @@ import type {
   NormalizedMatch,
   RankTierInfo,
 } from '~~/shared/types/deadlock'
+import {
+  AnalyticsApi,
+  AssetsBucketApi,
+
+  Configuration,
+
+  HeroesApi,
+
+  ItemsApi,
+
+  MatchesApi,
+
+  RanksApi,
+  SteamApi,
+
+} from 'deadlock_api_client'
+import { createError } from 'h3'
+import { DEFAULT_HERO_COST_BONUSES } from '~~/shared/analyzer/investments'
+import {
+  computeMedianBadge,
+  DEFAULT_FALLBACK_MIN_BADGE,
+  DEFAULT_RANK_COLOR,
+} from '~~/shared/analyzer/ranks'
+import iconAssetSuffixes from '~~/shared/constants/icon-suffixes.json'
+import {
+  mergeLocalRankImages,
+  resolveHeroCardImage,
+  resolveHeroSmallImage,
+  resolveItemImage,
+} from '~~/shared/utils/local-assets'
 
 /**
  * `/v1/matches/{match_id}/metadata` is typed as `object` in the OpenAPI schema
@@ -146,18 +143,21 @@ function createApiClients() {
 }
 
 export function isAbortError(err: unknown): boolean {
-  if (typeof err !== 'object' || err === null) return false
-  const e = err as { code?: unknown; name?: unknown }
+  if (typeof err !== 'object' || err === null)
+    return false
+  const e = err as { code?: unknown, name?: unknown }
   return e.code === 'ERR_CANCELED' || e.name === 'CanceledError' || e.name === 'AbortError'
 }
 
-function extractHttpErrorInfo(err: unknown): { status: number; retryAfter: string | null } {
+function extractHttpErrorInfo(err: unknown): { status: number, retryAfter: string | null } {
   if (typeof err === 'object' && err !== null) {
     if ('response' in err) {
       const response = (
-        err as { response?: { status?: unknown; headers?: Record<string, unknown> } }
+        err as { response?: { status?: unknown, headers?: Record<string, unknown> } }
       ).response
-      const status = typeof response?.status === 'number' ? response.status : 502
+      const status = typeof response?.status === 'number'
+        ? response.status
+        : 502
       const rawRetry = response?.headers?.['retry-after'] ?? response?.headers?.['Retry-After']
       const retryAfter = typeof rawRetry === 'string' || typeof rawRetry === 'number'
         ? String(rawRetry)
@@ -177,7 +177,9 @@ function toDeadlockError(err: unknown): never {
   }
 
   const { status, retryAfter } = extractHttpErrorInfo(err)
-  const retryHint = retryAfter ? ` (повторите через ~${retryAfter} с)` : ''
+  const retryHint = retryAfter
+    ? ` (повторите через ~${retryAfter} с)`
+    : ''
 
   if (status === 404) {
     throw createError({
@@ -208,7 +210,8 @@ async function runApiCall<T>(call: () => Promise<{ data: T }>): Promise<T> {
   try {
     const response = await call()
     return response.data
-  } catch (err: unknown) {
+  }
+  catch (err: unknown) {
     toDeadlockError(err)
   }
 }
@@ -230,14 +233,16 @@ async function withClickhouseSlot<T>(task: () => Promise<T>, signal?: AbortSigna
 
   if (activeClickhouseCount >= MAX_CONCURRENT_CLICKHOUSE) {
     await new Promise<void>((resolve, reject) => {
+      let release: () => void = () => {}
       const onAbort = () => {
         const idx = clickhouseWaitQueue.indexOf(release)
-        if (idx >= 0) clickhouseWaitQueue.splice(idx, 1)
+        if (idx >= 0)
+          clickhouseWaitQueue.splice(idx, 1)
         const cancel = new Error('Aborted')
         cancel.name = 'AbortError'
         reject(cancel)
       }
-      const release = () => {
+      release = () => {
         signal?.removeEventListener('abort', onAbort)
         resolve()
       }
@@ -249,10 +254,12 @@ async function withClickhouseSlot<T>(task: () => Promise<T>, signal?: AbortSigna
   activeClickhouseCount += 1
   try {
     return await task()
-  } finally {
+  }
+  finally {
     activeClickhouseCount -= 1
     const next = clickhouseWaitQueue.shift()
-    if (next) next()
+    if (next)
+      next()
   }
 }
 
@@ -275,7 +282,8 @@ export function quantizeBadgeToTier(badge: number): number {
 }
 
 function stripMarkup(raw: string | null | undefined): string {
-  if (!raw) return ''
+  if (!raw)
+    return ''
   return raw
     .replace(/<svg[\s\S]*?<\/svg>/gi, '')
     .replace(/<[^>]+>/g, ' ')
@@ -285,15 +293,17 @@ function stripMarkup(raw: string | null | undefined): string {
 }
 
 function rgbToHex(rgb?: number[] | null): string | null {
-  if (!rgb || rgb.length < 3) return null
+  if (!rgb || rgb.length < 3)
+    return null
   return `#${rgb
     .slice(0, 3)
-    .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+    .map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
     .join('')}`
 }
 
 function toSlotType(raw?: string): ItemSlotType {
-  if (raw === 'weapon' || raw === 'vitality' || raw === 'spirit') return raw
+  if (raw === 'weapon' || raw === 'vitality' || raw === 'spirit')
+    return raw
   return 'weapon'
 }
 
@@ -305,16 +315,19 @@ function normalizeCostBonusSteps(
   raw: HashMapItemSlotTypeVecMapModCostBonusValueInner[] | undefined,
   fallback: CostBonusStep[],
 ): CostBonusStep[] {
-  if (!raw || raw.length === 0) return fallback
+  if (!raw || raw.length === 0)
+    return fallback
   const mapped = raw
-    .filter((s) => typeof s.gold_threshold === 'number' && typeof s.bonus === 'number')
-    .map((s) => ({
+    .filter(s => typeof s.gold_threshold === 'number' && typeof s.bonus === 'number')
+    .map(s => ({
       goldThreshold: s.gold_threshold,
       bonus: s.bonus,
     }))
     .sort((a, b) => a.goldThreshold - b.goldThreshold)
 
-  return mapped.length > 0 ? mapped : fallback
+  return mapped.length > 0
+    ? mapped
+    : fallback
 }
 
 function normalizeHeroCostBonuses(raw: Hero['cost_bonuses']): HeroCostBonuses {
@@ -328,9 +341,10 @@ function normalizeHeroCostBonuses(raw: Hero['cost_bonuses']): HeroCostBonuses {
 function normalizeHeroPopularItems(
   raw: Hero['popular_items'],
 ): CatalogHero['popularItems'] | undefined {
-  if (!raw) return undefined
+  if (!raw)
+    return undefined
   const mapList = (list: typeof raw.early_game) =>
-    list.map((entry) => ({
+    list.map(entry => ({
       itemId: entry.item_id,
       pickPct: entry.pick_pct,
       winratePct: entry.winrate_pct,
@@ -369,17 +383,17 @@ interface HeroCoreAnalyticsBundle {
   wpaStats: ItemWpaEntry[]
 }
 
-let catalogCache: { data: DeadlockCatalog; expiresAt: number } | null = null
-let iconsCache: { data: DeadlockSemanticIcons; expiresAt: number } | null = null
-const matchCache = new Map<string, { data: NormalizedMatch; expiresAt: number }>()
-const heroAnalyticsCache = new Map<string, { data: HeroCoreAnalyticsBundle; expiresAt: number }>()
-const scopedItemStatsCache = new Map<string, { data: ItemStatEntry[]; expiresAt: number }>()
+let catalogCache: { data: DeadlockCatalog, expiresAt: number } | null = null
+let iconsCache: { data: DeadlockSemanticIcons, expiresAt: number } | null = null
+const matchCache = new Map<string, { data: NormalizedMatch, expiresAt: number }>()
+const heroAnalyticsCache = new Map<string, { data: HeroCoreAnalyticsBundle, expiresAt: number }>()
+const scopedItemStatsCache = new Map<string, { data: ItemStatEntry[], expiresAt: number }>()
 
 const inFlightHeroAnalytics = new Map<string, Promise<HeroCoreAnalyticsBundle>>()
 const inFlightScopedStats = new Map<string, Promise<ItemStatEntry[]>>()
 
 function setBoundedCache<V>(
-  map: Map<string, { data: V; expiresAt: number }>,
+  map: Map<string, { data: V, expiresAt: number }>,
   key: string,
   data: V,
   ttlMs: number,
@@ -387,7 +401,8 @@ function setBoundedCache<V>(
 ): void {
   if (map.size >= maxSize) {
     const oldest = map.keys().next().value
-    if (oldest) map.delete(oldest)
+    if (oldest)
+      map.delete(oldest)
   }
   map.set(key, { data, expiresAt: Date.now() + ttlMs })
 }
@@ -426,9 +441,10 @@ export async function fetchDeadlockIcons(): Promise<DeadlockSemanticIcons> {
   for (const [key, suffix] of Object.entries(ICON_ASSET_SUFFIXES) as Array<
     [keyof DeadlockSemanticIcons, string]
   >) {
-    const found = urls.find((url) => url.endsWith(`/${suffix}`) || url.endsWith(suffix)) ?? ''
+    const found = urls.find(url => url.endsWith(`/${suffix}`) || url.endsWith(suffix)) ?? ''
     resolved[key] = found
-    if (found) resolvedCount += 1
+    if (found)
+      resolvedCount += 1
   }
 
   if (resolvedCount > 0) {
@@ -454,11 +470,12 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
 
   const ruItemSummaryById = new Map<number, string>()
   for (const it of rawItemsRu) {
-    if (!isUpgradeItem(it)) continue
-    const ruSummary =
-      stripMarkup(it.description?.desc) ||
-      stripMarkup(it.description?.active) ||
-      stripMarkup(it.description?.passive)
+    if (!isUpgradeItem(it))
+      continue
+    const ruSummary
+      = stripMarkup(it.description?.desc)
+        || stripMarkup(it.description?.active)
+        || stripMarkup(it.description?.passive)
     if (ruSummary) {
       ruItemSummaryById.set(it.id, ruSummary)
     }
@@ -486,13 +503,14 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
 
   const items: Record<number, CatalogItem> = {}
   for (const it of rawItems) {
-    if (!isUpgradeItem(it)) continue
+    if (!isUpgradeItem(it))
+      continue
 
-    const summary =
-      ruItemSummaryById.get(it.id) ||
-      stripMarkup(it.description?.desc) ||
-      stripMarkup(it.description?.active) ||
-      stripMarkup(it.description?.passive)
+    const summary
+      = ruItemSummaryById.get(it.id)
+        || stripMarkup(it.description?.desc)
+        || stripMarkup(it.description?.active)
+        || stripMarkup(it.description?.passive)
 
     const remoteImage = it.image_webp || it.image || ''
     const remoteShopImage = it.shop_image_webp || it.shop_image || remoteImage
@@ -509,8 +527,12 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
       image: resolveItemImage(it.class_name, remoteImage),
       shopImage: resolveItemImage(it.class_name, remoteShopImage),
       summary,
-      componentClasses: Array.isArray(it.component_items) ? it.component_items : [],
-      shopFilters: Array.isArray(it.shop_filters) ? it.shop_filters : undefined,
+      componentClasses: Array.isArray(it.component_items)
+        ? it.component_items
+        : [],
+      shopFilters: Array.isArray(it.shop_filters)
+        ? it.shop_filters
+        : undefined,
     }
   }
 
@@ -545,16 +567,20 @@ function normalizeDamageMatrix(raw: MatchMetadataInfo['damage_matrix']): DamageM
     for (const src of dealer.damage_sources ?? []) {
       const statType = statTypes[src.source_details_index]
       const sourceName = sourceNames[src.source_details_index]
-      if (statType === undefined || !sourceName || !keptStatTypes.has(statType)) continue
-      if (statType === 0 && !['Bullet', 'Ability', 'Melee'].includes(sourceName)) continue
+      if (statType === undefined || !sourceName || !keptStatTypes.has(statType))
+        continue
+      if (statType === 0 && !['Bullet', 'Ability', 'Melee'].includes(sourceName))
+        continue
 
       const targets = (src.damage_to_players ?? [])
         .map((tp) => {
           const arr = tp.damage ?? []
-          const finalValue = arr.length > 0 ? (arr[arr.length - 1] ?? 0) : 0
+          const finalValue = arr.length > 0
+            ? (arr[arr.length - 1] ?? 0)
+            : 0
           return { targetSlot: tp.target_player_slot, finalValue }
         })
-        .filter((t) => t.finalValue > 0)
+        .filter(t => t.finalValue > 0)
 
       if (targets.length > 0) {
         sources.push({ statType, sourceName, targets })
@@ -572,9 +598,10 @@ function normalizeDamageMatrix(raw: MatchMetadataInfo['damage_matrix']): DamageM
 async function fetchSteamProfilesSafe(
   accountIds: number[],
   signal?: AbortSignal,
-): Promise<Map<number, { name: string; avatar: string | null }>> {
-  const map = new Map<number, { name: string; avatar: string | null }>()
-  if (accountIds.length === 0) return map
+): Promise<Map<number, { name: string, avatar: string | null }>> {
+  const map = new Map<number, { name: string, avatar: string | null }>()
+  if (accountIds.length === 0)
+    return map
 
   try {
     const clients = createApiClients()
@@ -587,8 +614,10 @@ async function fetchSteamProfilesSafe(
         })
       }
     }
-  } catch (err: unknown) {
-    if (isAbortError(err)) throw err
+  }
+  catch (err: unknown) {
+    if (isAbortError(err))
+      throw err
     // Gracefully fall back to generic player labels
   }
 
@@ -626,21 +655,27 @@ export async function fetchNormalizedMatch(
     })
   }
 
-  const accountIds = info.players.map((p) => p.account_id).filter((id) => id > 0)
+  const accountIds = info.players.map(p => p.account_id).filter(id => id > 0)
   const profileMap = await fetchSteamProfilesSafe(accountIds, signal)
 
   const players: MatchPlayer[] = info.players.map((p, index) => {
-    const lastStat = p.stats && p.stats.length > 0 ? p.stats[p.stats.length - 1] : undefined
+    const lastStat = p.stats && p.stats.length > 0
+      ? p.stats[p.stats.length - 1]
+      : undefined
     const profile = profileMap.get(p.account_id)
     const rankRaw = p.player_rank_data?.initial_display_rank
-    const rankBadge = typeof rankRaw === 'number' && rankRaw >= 11 ? rankRaw : null
+    const rankBadge = typeof rankRaw === 'number' && rankRaw >= 11
+      ? rankRaw
+      : null
 
     return {
       accountId: p.account_id,
       personaName: profile?.name ?? `Игрок #${p.player_slot ?? index + 1}`,
       avatarUrl: profile?.avatar ?? null,
       playerSlot: p.player_slot ?? index + 1,
-      team: p.team === 1 ? 1 : 0,
+      team: p.team === 1
+        ? 1
+        : 0,
       heroId: p.hero_id,
       kills: p.kills ?? 0,
       deaths: p.deaths ?? 0,
@@ -651,7 +686,7 @@ export async function fetchNormalizedMatch(
       assignedLane: p.assigned_lane ?? 0,
       level: p.level ?? lastStat?.level ?? 1,
       rankBadge,
-      items: (p.items ?? []).map((it) => ({
+      items: (p.items ?? []).map(it => ({
         itemId: it.item_id,
         gameTimeS: it.game_time_s ?? 0,
         soldTimeS: it.sold_time_s ?? 0,
@@ -674,29 +709,41 @@ export async function fetchNormalizedMatch(
   })
 
   // Compute exact match average rank from per-player display ranks, falling back to match/team badges
-  const playerMedianBadge = computeMedianBadge(players.map((p) => p.rankBadge))
-  const matchAverageBadge =
-    info.average_badge && info.average_badge >= 11 ? info.average_badge : null
+  const playerMedianBadge = computeMedianBadge(players.map(p => p.rankBadge))
+  const matchAverageBadge
+    = info.average_badge && info.average_badge >= 11
+      ? info.average_badge
+      : null
   const teamMedianBadge = computeMedianBadge([
-    info.average_badge_team0 && info.average_badge_team0 >= 11 ? info.average_badge_team0 : null,
-    info.average_badge_team1 && info.average_badge_team1 >= 11 ? info.average_badge_team1 : null,
+    info.average_badge_team0 && info.average_badge_team0 >= 11
+      ? info.average_badge_team0
+      : null,
+    info.average_badge_team1 && info.average_badge_team1 >= 11
+      ? info.average_badge_team1
+      : null,
   ])
   const averageBadge = playerMedianBadge ?? matchAverageBadge ?? teamMedianBadge
 
   // Compute unlocked Flex slots (9 base + up to 3 Flex) from destroyed enemy objectives
-  const unlockedSlotsByTeam: [number, number] | undefined =
-    Array.isArray(info.objectives) && info.objectives.length > 0
+  const unlockedSlotsByTeam: [number, number] | undefined
+    = Array.isArray(info.objectives) && info.objectives.length > 0
       ? ([0, 1].map((teamIdx) => {
           const destroyedEnemy = info.objectives!.filter(
-            (o) => o.team !== teamIdx && (o.destroyed_time_s ?? 0) > 0,
+            o => o.team !== teamIdx && (o.destroyed_time_s ?? 0) > 0,
           )
-          const guardians = destroyedEnemy.filter((o) => (o.team_objective_id ?? 0) <= 4).length
+          const guardians = destroyedEnemy.filter(o => (o.team_objective_id ?? 0) <= 4).length
           const walkers = destroyedEnemy.filter(
-            (o) => (o.team_objective_id ?? 0) >= 5 && (o.team_objective_id ?? 0) <= 8,
+            o => (o.team_objective_id ?? 0) >= 5 && (o.team_objective_id ?? 0) <= 8,
           ).length
-          const base = destroyedEnemy.filter((o) => (o.team_objective_id ?? 0) >= 9).length
-          const flex =
-            (guardians >= 2 ? 1 : 0) + (walkers >= 2 ? 1 : 0) + (walkers >= 3 || base >= 1 ? 1 : 0)
+          const base = destroyedEnemy.filter(o => (o.team_objective_id ?? 0) >= 9).length
+          const flex
+            = (guardians >= 2
+              ? 1
+              : 0) + (walkers >= 2
+              ? 1
+              : 0) + (walkers >= 3 || base >= 1
+              ? 1
+              : 0)
           return Math.min(12, 9 + flex)
         }) as [number, number])
       : undefined
@@ -705,7 +752,9 @@ export async function fetchNormalizedMatch(
     matchId: info.match_id || numericId,
     durationS: info.duration_s ?? 1800,
     startTime: info.start_time ?? 0,
-    winningTeam: info.winning_team === 1 ? 1 : 0,
+    winningTeam: info.winning_team === 1
+      ? 1
+      : 0,
     gameMode: info.game_mode ?? 1,
     matchMode: info.match_mode ?? 1,
     averageBadge,
@@ -719,7 +768,7 @@ export async function fetchNormalizedMatch(
 }
 
 function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
-  return rows.map((row) => ({
+  return rows.map(row => ({
     itemId: row.item_id,
     wins: row.wins,
     losses: row.losses,
@@ -731,7 +780,7 @@ function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
 }
 
 function mapWpaStats(rows: ItemWpaStats[]): ItemWpaEntry[] {
-  return rows.map((row) => ({
+  return rows.map(row => ({
     itemId: row.item_id,
     wpa: row.wpa,
     wpaLow: row.wpa_low,
@@ -743,7 +792,9 @@ function mapWpaStats(rows: ItemWpaStats[]): ItemWpaEntry[] {
 }
 
 function toApiGameMode(gameMode: number): 'normal' | 'street_brawl' {
-  return gameMode === 4 ? 'street_brawl' : 'normal'
+  return gameMode === 4
+    ? 'street_brawl'
+    : 'normal'
 }
 
 async function fetchHeroCoreAnalytics(
@@ -818,14 +869,14 @@ async function fetchHeroCoreAnalytics(
 
     const baselineStats = mapItemStats(rawStats)
 
-    const flowData: ItemFlowData | null =
-      rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
+    const flowData: ItemFlowData | null
+      = rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
         ? {
             totalMatches: rawFlow.summary.matches,
             avgNetWorth: rawFlow.summary.avg_net_worth || 35000,
             reachedPerColumn: rawFlow.reached_per_column,
             reachedWinsPerColumn: rawFlow.reached_wins_per_column ?? [],
-            nodes: rawFlow.nodes.map((n) => ({
+            nodes: rawFlow.nodes.map(n => ({
               column: n.column,
               itemId: n.item_id,
               wins: n.wins,
@@ -835,7 +886,7 @@ async function fetchHeroCoreAnalytics(
               avgNetWorthAtBuy: n.avg_net_worth_at_buy,
             })),
             edges: Array.isArray(rawFlow.edges)
-              ? rawFlow.edges.map((e) => ({
+              ? rawFlow.edges.map(e => ({
                   fromColumn: e.from_column,
                   fromItemId: e.from_item_id,
                   toItemId: e.to_item_id,
@@ -848,8 +899,8 @@ async function fetchHeroCoreAnalytics(
         : null
 
     const pairStats: ItemPairStat[] = rawPairs
-      .filter((p) => Array.isArray(p.item_ids) && p.item_ids.length === 2)
-      .map((p) => ({
+      .filter(p => Array.isArray(p.item_ids) && p.item_ids.length === 2)
+      .map(p => ({
         itemA: p.item_ids[0]!,
         itemB: p.item_ids[1]!,
         wins: p.wins,
@@ -859,7 +910,12 @@ async function fetchHeroCoreAnalytics(
 
     const wpaStats = mapWpaStats(rawWpa)
 
-    const bundle: HeroCoreAnalyticsBundle = { baselineStats, flowData, pairStats, wpaStats }
+    const bundle: HeroCoreAnalyticsBundle = {
+      baselineStats,
+      flowData,
+      pairStats,
+      wpaStats,
+    }
 
     // Prevent cache poisoning: never cache completely empty bundles caused by transient 503/429 failures
     if (baselineStats.length > 0 || flowData !== null || wpaStats.length > 0) {
@@ -891,16 +947,19 @@ async function fetchScopedEnemyItemStats(params: {
   ttlMs: number
   signal?: AbortSignal
 }): Promise<ItemStatEntry[]> {
-  const { heroId, enemyHeroIds, sameLaneFilter, tierBadge, apiGameMode, minMatches, ttlMs, signal } =
-    params
-  if (enemyHeroIds.length === 0) return []
+  const { heroId, enemyHeroIds, sameLaneFilter, tierBadge, apiGameMode, minMatches, ttlMs, signal }
+    = params
+  if (enemyHeroIds.length === 0)
+    return []
   if (signal?.aborted) {
     const cancel = new Error('Aborted')
     cancel.name = 'AbortError'
     throw cancel
   }
 
-  const sortedIds = [...new Set(enemyHeroIds)].sort((a, b) => a - b)
+  const sortedIds = [
+    ...new Set(enemyHeroIds),
+  ].sort((a, b) => a - b)
   const minUnixTimestamp = quantizeMinTimestampDays(30)
   const cacheKey = `${sameLaneFilter ? 'lane' : 'vs'}:${heroId}:${tierBadge}:${apiGameMode}:${minUnixTimestamp}:${sortedIds.join(',')}`
 
@@ -938,7 +997,8 @@ async function fetchScopedEnemyItemStats(params: {
     return mapped
   }, signal)
     .catch((err: unknown) => {
-      if (isAbortError(err)) throw err
+      if (isAbortError(err))
+        throw err
       return [] as ItemStatEntry[]
     })
     .finally(() => {
@@ -979,9 +1039,9 @@ export async function fetchRankFilteredHeroAnalytics(params: {
 
   // If highest rank bracket has too few matches for a rare/new hero, step down one rank tier cleanly
   if (
-    (core.flowData?.totalMatches ?? 0) < 150 &&
-    core.baselineStats.length < 12 &&
-    effectiveMinBadge >= 81
+    (core.flowData?.totalMatches ?? 0) < 150
+    && core.baselineStats.length < 12
+    && effectiveMinBadge >= 81
   ) {
     effectiveMinBadge = Math.max(61, effectiveMinBadge - 10)
     core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode)
@@ -1034,19 +1094,24 @@ export async function fetchRecentStandardMatches(): Promise<RecentMatchPreview[]
     const clients = createApiClients()
     const list: ClickhouseMatchInfo[] = await runApiCall(() => clients.matches.recentlyFetched())
     return list
-      .filter((m) => m.players.length === 12 && m.duration_s >= 900 && m.game_mode !== 4)
+      .filter(m => m.players.length === 12 && m.duration_s >= 900 && m.game_mode !== 4)
       .sort((a, b) => (b.average_badge ?? 0) - (a.average_badge ?? 0))
       .slice(0, 4)
-      .map((m) => ({
+      .map(m => ({
         matchId: m.match_id,
         durationS: m.duration_s,
         startTime: m.start_time,
         playerCount: m.players.length,
         averageBadge:
-          (m.average_badge && m.average_badge >= 11 ? m.average_badge : null)
-          ?? (m.average_badge_team0 && m.average_badge_team0 >= 11 ? m.average_badge_team0 : null),
+          (m.average_badge && m.average_badge >= 11
+            ? m.average_badge
+            : null)
+          ?? (m.average_badge_team0 && m.average_badge_team0 >= 11
+            ? m.average_badge_team0
+            : null),
       }))
-  } catch {
+  }
+  catch {
     return []
   }
 }

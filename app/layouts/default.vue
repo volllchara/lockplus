@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, Search } from 'lucide-vue-next'
+import { ArrowUpRight, Search } from '@lucide/vue'
 
 const route = useRoute()
 </script>
@@ -10,7 +10,7 @@ const route = useRoute()
 
     <header class="site-header">
       <div class="container site-header__inner">
-        <NuxtLink class="brand" to="/" aria-label="LOCK+ — На главную">
+        <NuxtLink class="brand" to="/" aria-label="LOCK+ - На главную">
           <span class="brand__title">LOCK<span class="brand__plus">+</span></span>
         </NuxtLink>
 
@@ -62,7 +62,7 @@ const route = useRoute()
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(11, 13, 17, 0.88);
+  background: rgb(11, 13, 17, 0.88);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border-subtle);
 
@@ -79,6 +79,7 @@ const route = useRoute()
   display: inline-flex;
   align-items: center;
   border-radius: var(--radius-sm);
+
   @include focus-ring;
 
   &__title {
@@ -127,6 +128,7 @@ const route = useRoute()
     gap: 2px;
     color: var(--color-text-secondary);
     transition: color var(--transition-fast);
+
     @include focus-ring;
 
     &:hover {

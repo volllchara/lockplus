@@ -9,7 +9,8 @@ export function useSemanticIconsFallback() {
   )
 
   async function loadFallbackIcons(): Promise<DeadlockSemanticIcons | null> {
-    if (fallbackIcons.value) return fallbackIcons.value
+    if (fallbackIcons.value)
+      return fallbackIcons.value
     if (!inFlightRequest) {
       inFlightRequest = $fetch<DeadlockSemanticIcons>('/api/assets/icons')
         .then((data) => {

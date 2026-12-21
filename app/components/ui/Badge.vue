@@ -36,7 +36,9 @@ withDefaults(
   line-height: 1;
   letter-spacing: 0.03em;
   white-space: nowrap;
+
   @include optical-text;
+
   border-radius: var(--radius-xs);
   border: 1px solid var(--color-border-subtle);
 

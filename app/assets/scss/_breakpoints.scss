@@ -1,0 +1,21 @@
+$bp-sm: 640px;
+$bp-md: 820px;
+$bp-lg: 1080px;
+
+@mixin bp-sm {
+  @media (min-width: $bp-sm) {
+    @content;
+  }
+}
+
+@mixin bp-md {
+  @media (min-width: $bp-md) {
+    @content;
+  }
+}
+
+@mixin bp-lg {
+  @media (min-width: $bp-lg) {
+    @content;
+  }
+}

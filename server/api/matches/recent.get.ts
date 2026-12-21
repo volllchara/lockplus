@@ -1,5 +1,5 @@
-import { resolveBadgeInfo } from '~~/shared/analyzer/ranks'
 import { fetchDeadlockCatalog, fetchRecentStandardMatches } from '~~/server/utils/deadlock-client'
+import { resolveBadgeInfo } from '~~/shared/analyzer/ranks'
 
 export default defineCachedEventHandler(
   async () => {
@@ -8,9 +8,11 @@ export default defineCachedEventHandler(
       fetchDeadlockCatalog().catch(() => null),
     ])
 
-    return matches.map((m) => ({
+    return matches.map(m => ({
       ...m,
-      rank: m.averageBadge ? resolveBadgeInfo(m.averageBadge, catalog?.ranks) : null,
+      rank: m.averageBadge
+        ? resolveBadgeInfo(m.averageBadge, catalog?.ranks)
+        : null,
     }))
   },
   {

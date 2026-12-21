@@ -10,7 +10,7 @@ const MAX_TRACK_SOULS = 28800
 const SPIKE_4800_PCT = (4800 / MAX_TRACK_SOULS) * 100
 const SPIKE_16000_PCT = (16000 / MAX_TRACK_SOULS) * 100
 
-const tracks: Array<{ key: ItemSlotType; bonusLabel: string }> = [
+const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [
   { key: 'weapon', bonusLabel: 'Weapon Damage' },
   { key: 'vitality', bonusLabel: 'Base Health' },
   { key: 'spirit', bonusLabel: 'Spirit Power' },
@@ -140,6 +140,7 @@ function barPct(souls: number): number {
 <style lang="scss" scoped>
 .invest-legend {
   @include tabular-nums;
+
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
@@ -219,6 +220,7 @@ function barPct(souls: number): number {
 
   &__meta-share {
     @include tabular-nums;
+
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
   }
@@ -266,6 +268,7 @@ function barPct(souls: number): number {
     display: inline-flex;
     align-items: center;
     gap: var(--space-xs);
+
     @include tabular-nums;
   }
 
@@ -300,7 +303,7 @@ function barPct(souls: number): number {
     transition: width var(--transition-base);
 
     &--actual {
-      background: rgba(244, 236, 224, 0.34);
+      background: rgb(244, 236, 224, 0.34);
     }
   }
 
@@ -309,7 +312,7 @@ function barPct(souls: number): number {
     top: 0;
     bottom: 0;
     width: 1px;
-    background: rgba(255, 255, 255, 0.25);
+    background: rgb(255, 255, 255, 0.25);
 
     &--spike {
       width: 2px;

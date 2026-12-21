@@ -1,8 +1,8 @@
+import type { CatalogHero, ResolvedBadgeInfo } from '~~/shared/types/deadlock'
 import { createError, getRouterParam } from 'h3'
+import { fetchDeadlockCatalog, fetchNormalizedMatch } from '~~/server/utils/deadlock-client'
 import { DEFAULT_HERO_COST_BONUSES } from '~~/shared/analyzer/investments'
 import { resolveBadgeInfo } from '~~/shared/analyzer/ranks'
-import type { CatalogHero, ResolvedBadgeInfo } from '~~/shared/types/deadlock'
-import { fetchDeadlockCatalog, fetchNormalizedMatch } from '~~/server/utils/deadlock-client'
 
 export interface MatchRosterPlayer {
   accountId: number
@@ -55,7 +55,9 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
     fetchDeadlockCatalog(),
   ])
 
-  const matchRank = match.averageBadge ? resolveBadgeInfo(match.averageBadge, catalog.ranks) : null
+  const matchRank = match.averageBadge
+    ? resolveBadgeInfo(match.averageBadge, catalog.ranks)
+    : null
 
   return {
     matchId: match.matchId,
@@ -64,7 +66,7 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
     winningTeam: match.winningTeam,
     gameMode: match.gameMode,
     matchRank,
-    players: match.players.map((p) => ({
+    players: match.players.map(p => ({
       accountId: p.accountId,
       personaName: p.personaName,
       avatarUrl: p.avatarUrl,
@@ -74,7 +76,7 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
       assists: p.assists,
       netWorth: p.netWorth,
       lastHits: p.lastHits,
-      itemCount: p.items.filter((i) => i.soldTimeS === 0 && catalog.items[i.itemId]?.shopable).length,
+      itemCount: p.items.filter(i => i.soldTimeS === 0 && catalog.items[i.itemId]?.shopable).length,
       hero: catalog.heroes[p.heroId] ?? fallbackHero(p.heroId),
     })),
   }

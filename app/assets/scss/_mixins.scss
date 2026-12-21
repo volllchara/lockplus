@@ -1,21 +1,3 @@
-@mixin bp-sm {
-  @media (min-width: 640px) {
-    @content;
-  }
-}
-
-@mixin bp-md {
-  @media (min-width: 820px) {
-    @content;
-  }
-}
-
-@mixin bp-lg {
-  @media (min-width: 1080px) {
-    @content;
-  }
-}
-
 @mixin focus-ring {
   &:focus-visible {
     outline: none;

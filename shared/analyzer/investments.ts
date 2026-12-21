@@ -58,7 +58,9 @@ export function getCostBonusCurve(
   slotType: ItemSlotType,
 ): CostBonusStep[] {
   const curve = heroBonuses?.[slotType]
-  return curve && curve.length > 0 ? curve : DEFAULT_HERO_COST_BONUSES[slotType]
+  return curve && curve.length > 0
+    ? curve
+    : DEFAULT_HERO_COST_BONUSES[slotType]
 }
 
 export function evaluateInvestmentBonus(curve: CostBonusStep[], souls: number): {
@@ -74,7 +76,8 @@ export function evaluateInvestmentBonus(curve: CostBonusStep[], souls: number): 
     if (souls >= step.goldThreshold) {
       bonus = step.bonus
       currentThreshold = step.goldThreshold
-    } else {
+    }
+    else {
       nextThreshold = step.goldThreshold
       break
     }
@@ -87,7 +90,7 @@ export function summarizeBuildInvestments(
   items: CatalogItem[],
   heroBonuses: HeroCostBonuses | undefined,
 ): Record<ItemSlotType, CategoryInvestmentStat> {
-  const totals: Record<ItemSlotType, { souls: number; count: number }> = {
+  const totals: Record<ItemSlotType, { souls: number, count: number }> = {
     weapon: { souls: 0, count: 0 },
     vitality: { souls: 0, count: 0 },
     spirit: { souls: 0, count: 0 },
@@ -108,10 +111,14 @@ export function summarizeBuildInvestments(
       souls,
       slotCount: count,
       bonusValue: bonus,
-      bonusUnit: slotType === 'spirit' ? '' : '%',
+      bonusUnit: slotType === 'spirit'
+        ? ''
+        : '%',
       currentThreshold,
       nextThreshold,
-      soulsToNextThreshold: nextThreshold !== null ? nextThreshold - souls : null,
+      soulsToNextThreshold: nextThreshold !== null
+        ? nextThreshold - souls
+        : null,
       hitSpike4800: souls >= INVESTMENT_SPIKE_4800,
       inDeadZoneBefore4800: souls >= 3200 && souls < INVESTMENT_SPIKE_4800,
     }

@@ -1,42 +1,18 @@
+@use 'sass:meta';
 @use './fonts';
 @use './tokens';
-@use './reset';
+@layer reset, base, objects;
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+@layer reset {
+  @include meta.load-css('./reset');
 }
 
-.skip-link {
-  position: fixed;
-  top: -100px;
-  left: var(--space-md);
-  z-index: 100;
-  padding: var(--space-xs) var(--space-md);
-  background: var(--color-weapon);
-  color: var(--color-text-inverse);
-  font-weight: 600;
-  border-radius: var(--radius-sm);
-
-  &:focus {
-    top: var(--space-md);
-  }
+@layer base {
+  @include meta.load-css('./base');
 }
 
-.container {
-  width: 100%;
-  max-width: var(--container-max);
-  margin-inline: auto;
-  padding-inline: var(--space-md);
-
-  @media (min-width: 820px) {
-    padding-inline: var(--space-xl);
-  }
+@layer objects {
+  @include meta.load-css('./objects');
 }
+
+@include meta.load-css('./utilities');

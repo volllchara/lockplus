@@ -32,7 +32,9 @@ withDefaults(
           :class="{ 'ui-state__bar--short': idx === skeletonLines }"
         />
       </div>
-      <p v-if="title" class="ui-state__loading-text">{{ title }}</p>
+      <p v-if="title" class="ui-state__loading-text">
+        {{ title }}
+      </p>
     </template>
 
     <template v-else>
@@ -40,8 +42,12 @@ withDefaults(
         <slot name="icon" />
       </div>
       <div class="ui-state__body">
-        <h2 v-if="title" class="ui-state__title">{{ title }}</h2>
-        <p v-if="description" class="ui-state__desc">{{ description }}</p>
+        <h2 v-if="title" class="ui-state__title">
+          {{ title }}
+        </h2>
+        <p v-if="description" class="ui-state__desc">
+          {{ description }}
+        </p>
       </div>
       <div v-if="$slots.actions" class="ui-state__actions">
         <slot name="actions" />
@@ -53,6 +59,7 @@ withDefaults(
 <style lang="scss" scoped>
 .ui-state {
   @include deadlock-panel;
+
   padding: var(--space-lg);
   display: flex;
   flex-direction: column;
@@ -144,6 +151,7 @@ withDefaults(
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }

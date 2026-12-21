@@ -7,10 +7,10 @@
   --color-bg-inset: #080a0e;
 
   // Borders & hairlines (warm parchment tint)
-  --color-border-subtle: rgba(255, 241, 222, 0.08);
-  --color-border-default: rgba(255, 241, 222, 0.14);
-  --color-border-strong: rgba(255, 241, 222, 0.24);
-  --color-border-accent: rgba(236, 151, 25, 0.48);
+  --color-border-subtle: rgb(255, 241, 222, 0.08);
+  --color-border-default: rgb(255, 241, 222, 0.14);
+  --color-border-strong: rgb(255, 241, 222, 0.24);
+  --color-border-accent: rgb(236, 151, 25, 0.48);
 
   // Typography colors (WCAG AA compliant on dark surfaces)
   --color-text-primary: #f4ece0;
@@ -24,27 +24,27 @@
   --color-weapon-dark: #c87903;
   --color-weapon-mid: #b86c08;
   --color-weapon-deep: #2a1f08;
-  --color-weapon-soft: rgba(236, 151, 25, 0.14);
-  --color-weapon-border: rgba(236, 151, 25, 0.36);
+  --color-weapon-soft: rgb(236, 151, 25, 0.14);
+  --color-weapon-border: rgb(236, 151, 25, 0.36);
 
   --color-vitality: #7bba1d;
   --color-vitality-light: #d3fc96;
   --color-vitality-mid: #4b7810;
   --color-vitality-deep: #1b2d04;
-  --color-vitality-soft: rgba(123, 186, 29, 0.14);
-  --color-vitality-border: rgba(123, 186, 29, 0.36);
+  --color-vitality-soft: rgb(123, 186, 29, 0.14);
+  --color-vitality-border: rgb(123, 186, 29, 0.36);
 
   --color-spirit: #ce90ff;
   --color-spirit-light: #e7c8ff;
   --color-spirit-mid: #7f47ad;
   --color-spirit-deep: #2d1b3c;
-  --color-spirit-soft: rgba(206, 144, 255, 0.14);
-  --color-spirit-border: rgba(206, 144, 255, 0.36);
+  --color-spirit-soft: rgb(206, 144, 255, 0.14);
+  --color-spirit-border: rgb(206, 144, 255, 0.36);
 
   // Deadlock Souls & Factions
   --color-soul: #70f8c1;
-  --color-soul-soft: rgba(112, 248, 193, 0.12);
-  --color-soul-border: rgba(112, 248, 193, 0.34);
+  --color-soul-soft: rgb(112, 248, 193, 0.12);
+  --color-soul-border: rgb(112, 248, 193, 0.34);
 
   --color-team-amber: #d4860b;
   --color-team-amber-bright: #fbdca0;
@@ -53,20 +53,20 @@
   --color-team-sapphire-bright: #bdcbff;
 
   // Semantic feedback
-  --color-status-good-soft: rgba(123, 186, 29, 0.14);
-  --color-status-good-border: rgba(123, 186, 29, 0.36);
-  --color-status-warn-soft: rgba(236, 151, 25, 0.14);
-  --color-status-warn-border: rgba(236, 151, 25, 0.36);
+  --color-status-good-soft: rgb(123, 186, 29, 0.14);
+  --color-status-good-border: rgb(123, 186, 29, 0.36);
+  --color-status-warn-soft: rgb(236, 151, 25, 0.14);
+  --color-status-warn-border: rgb(236, 151, 25, 0.36);
   --color-status-danger: #e05252;
   --color-status-danger-light: #ffb8b8;
-  --color-status-danger-soft: rgba(224, 82, 82, 0.15);
-  --color-status-danger-border: rgba(224, 82, 82, 0.38);
+  --color-status-danger-soft: rgb(224, 82, 82, 0.15);
+  --color-status-danger-border: rgb(224, 82, 82, 0.38);
 
   // Official Deadlock Typography
-  --font-poster: 'Valve Pulp', 'Valve Oracle', 'Reaver', Georgia, serif;
-  --font-display: 'Valve Oracle', 'Reaver', Georgia, serif;
-  --font-sans: 'Radiance', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'Radiance', ui-monospace, SFMono-Regular, monospace;
+  --font-poster: 'Valve Pulp', 'Valve Oracle', 'Reaver', georgia, serif;
+  --font-display: 'Valve Oracle', 'Reaver', georgia, serif;
+  --font-sans: 'Radiance', -apple-system, blinkmacsystemfont, 'Segoe UI', sans-serif;
+  --font-mono: 'Radiance', ui-monospace, sfmono-regular, monospace;
 
   // Strict type scale
   --text-2xs: 0.6875rem;
@@ -99,8 +99,8 @@
   --radius-lg: 14px;
   --radius-pill: 999px;
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.56);
+  --shadow-card: 0 1px 2px rgb(0, 0, 0, 0.28);
+  --shadow-popover: 0 12px 32px rgb(0, 0, 0, 0.56);
   --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-weapon);
 
   // Layout & Motion

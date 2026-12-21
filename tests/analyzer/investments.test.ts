@@ -1,3 +1,4 @@
+import type { CatalogItem } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_HERO_COST_BONUSES,
@@ -6,7 +7,6 @@ import {
 } from '../../shared/analyzer/investments'
 import { computeMedianBadge, resolveBadgeInfo } from '../../shared/analyzer/ranks'
 import { areItemsInSameUpgradeChain, buildUpgradeGraph } from '../../shared/analyzer/upgrade-chains'
-import type { CatalogItem } from '../../shared/types/deadlock'
 
 function mockItem(
   id: number,
@@ -20,7 +20,13 @@ function mockItem(
     className,
     name: className,
     slotType,
-    tier: cost >= 6400 ? 4 : cost >= 3200 ? 3 : cost >= 1600 ? 2 : 1,
+    tier: cost >= 6400
+      ? 4
+      : cost >= 3200
+        ? 3
+        : cost >= 1600
+          ? 2
+          : 1,
     cost,
     isActive: false,
     shopable: true,

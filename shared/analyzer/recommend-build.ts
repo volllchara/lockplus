@@ -18,6 +18,8 @@ import type {
   TacticalTag,
   ThreatProfile,
 } from '../types/deadlock'
+import type { CandidateItem } from './optimizer'
+import type { UpgradeGraph } from './upgrade-chains'
 import {
   DEFAULT_HERO_COST_BONUSES,
   getCostBonusCurve,
@@ -27,18 +29,18 @@ import {
 import { getItemTags, getWeightedCounterTags } from './item-tags'
 import {
   buildSynergyMatrix,
+
   COUNTER_INDEX,
   COUNTER_KEYS,
   MAX_BUILD_SLOTS,
   runBuildOptimizer,
   SLOT_INDEX,
   SLOT_TYPES,
-  type CandidateItem,
 } from './optimizer'
 import { buildPurchaseOrder } from './purchase-order'
 import { DEFAULT_FALLBACK_MIN_BADGE, resolveBadgeInfo } from './ranks'
 import { buildThreatProfile, getFinalOwnedItemIds } from './threat-profile'
-import { buildUpgradeGraph, type UpgradeGraph } from './upgrade-chains'
+import { buildUpgradeGraph } from './upgrade-chains'
 
 const MAX_CANDIDATE_POOL = 44
 const MIN_MATCHES_FOR_TRUST = 35
@@ -50,7 +52,8 @@ const ONE_BIT = BigInt(1)
  * Lower bound of the Wilson score confidence interval for a binomial proportion.
  */
 export function wilsonLowerBound(wins: number, total: number, z = 1.645): number {
-  if (total <= 0) return 0.5
+  if (total <= 0)
+    return 0.5
   const p = Math.min(1, Math.max(0, wins / total))
   const z2 = z * z
   const denom = 1 + z2 / total
@@ -66,12 +69,17 @@ function classifyStageByTierOrTime(
 ): BuildStage {
   if (timeS !== null && durationS > 0) {
     const ratio = timeS / durationS
-    if (ratio <= 0.34 && tier <= 2) return 'early'
-    if (ratio <= 0.68 && tier <= 3) return 'mid'
-    if (tier >= 4 || ratio > 0.68) return 'late'
+    if (ratio <= 0.34 && tier <= 2)
+      return 'early'
+    if (ratio <= 0.68 && tier <= 3)
+      return 'mid'
+    if (tier >= 4 || ratio > 0.68)
+      return 'late'
   }
-  if (tier <= 1) return 'early'
-  if (tier <= 2) return 'mid'
+  if (tier <= 1)
+    return 'early'
+  if (tier <= 2)
+    return 'mid'
   return 'late'
 }
 
@@ -84,40 +92,56 @@ function buildThreatIntensityVector(threat: ThreatProfile): Float64Array {
   const ctx = threat.context
 
   // Defense urgency scales up when player is heavily focused or playing from behind
-  const defenseBoost =
-    (ctx.economyState === 'behind' ? 0.12 : 0) + (ctx.focusPressure >= 1.25 ? 0.14 : 0)
-  const offenseBoost = ctx.economyState === 'ahead' ? 0.1 : 0
+  const defenseBoost
+    = (ctx.economyState === 'behind'
+      ? 0.12
+      : 0) + (ctx.focusPressure >= 1.25
+      ? 0.14
+      : 0)
+  const offenseBoost = ctx.economyState === 'ahead'
+    ? 0.1
+    : 0
 
   vec[COUNTER_INDEX.spirit_defense] = clamp(
-    (threat.incomingDamage.spiritPct - 32) / 30 + (threat.incomingDamage.spiritPct >= 40 ? defenseBoost : 0),
+    (threat.incomingDamage.spiritPct - 32) / 30 + (threat.incomingDamage.spiritPct >= 40
+      ? defenseBoost
+      : 0),
     0,
     1,
   )
   vec[COUNTER_INDEX.bullet_defense] = clamp(
-    (threat.incomingDamage.bulletPct - 32) / 30 + (threat.incomingDamage.bulletPct >= 40 ? defenseBoost : 0),
+    (threat.incomingDamage.bulletPct - 32) / 30 + (threat.incomingDamage.bulletPct >= 40
+      ? defenseBoost
+      : 0),
     0,
     1,
   )
   vec[COUNTER_INDEX.melee_defense] = clamp((threat.incomingDamage.meleePct - 10) / 16, 0, 1)
   vec[COUNTER_INDEX.anti_heal] = clamp((threat.enemyHealingPerMin - 1600) / 2600, 0, 1)
   vec[COUNTER_INDEX.anti_cc] = clamp(
-    (threat.enemyCcSeconds.hardCc + threat.enemyCcSeconds.slow * 0.2 - 10) / 22 +
-      (threat.enemyCcSeconds.hardCc >= 12 ? Math.max(defenseBoost, offenseBoost) : 0),
+    (threat.enemyCcSeconds.hardCc + threat.enemyCcSeconds.slow * 0.2 - 10) / 22
+    + (threat.enemyCcSeconds.hardCc >= 12
+      ? Math.max(defenseBoost, offenseBoost)
+      : 0),
     0,
     1,
   )
 
   const enemyBulletArmor = threat.enemyDefenses.bulletResistItems
   const enemySpiritArmor = threat.enemyDefenses.spiritResistItems
-  const allyBulletSkewBoost = ctx.allyDamageSplit.skewedType === 'bullet' && enemyBulletArmor >= 2 ? 0.15 : 0
-  const allySpiritSkewBoost = ctx.allyDamageSplit.skewedType === 'spirit' && enemySpiritArmor >= 2 ? 0.15 : 0
+  const allyBulletSkewBoost = ctx.allyDamageSplit.skewedType === 'bullet' && enemyBulletArmor >= 2
+    ? 0.15
+    : 0
+  const allySpiritSkewBoost = ctx.allyDamageSplit.skewedType === 'spirit' && enemySpiritArmor >= 2
+    ? 0.15
+    : 0
 
-  vec[COUNTER_INDEX.bullet_shred] =
-    threat.outgoingDamage.dominantType === 'spirit'
+  vec[COUNTER_INDEX.bullet_shred]
+    = threat.outgoingDamage.dominantType === 'spirit'
       ? 0
       : clamp((enemyBulletArmor - 1) / 4 + offenseBoost + allyBulletSkewBoost, 0, 1)
-  vec[COUNTER_INDEX.spirit_shred] =
-    threat.outgoingDamage.dominantType === 'bullet'
+  vec[COUNTER_INDEX.spirit_shred]
+    = threat.outgoingDamage.dominantType === 'bullet'
       ? 0
       : clamp((enemySpiritArmor - 1) / 4 + offenseBoost + allySpiritSkewBoost, 0, 1)
   vec[COUNTER_INDEX.anti_mobility] = clamp((threat.enemyMobilityThreats - 1) / 3, 0, 1)
@@ -168,12 +192,15 @@ function aggregateFlowData(
   maxColumn: number,
 ): Map<number, AggregatedFlowMetric> {
   const result = new Map<number, AggregatedFlowMetric>()
-  if (!flowData || flowData.nodes.length === 0) return result
+  if (!flowData || flowData.nodes.length === 0)
+    return result
 
   for (const node of flowData.nodes) {
-    if (node.column > maxColumn) continue
+    if (node.column > maxColumn)
+      continue
     const item = catalog.items[node.itemId]
-    if (!item || !item.shopable || item.tier > maxAllowedTier || item.cost <= 0) continue
+    if (!item || !item.shopable || item.tier > maxAllowedTier || item.cost <= 0)
+      continue
 
     const colReached = flowData.reachedPerColumn[node.column] || 1
     const colWins = flowData.reachedWinsPerColumn[node.column] || 0
@@ -209,17 +236,24 @@ function computeEmpiricalCategoryShare(
   if (flowByItem.size > 0 && totalMatches > 0) {
     for (const [itemId, metric] of flowByItem) {
       const item = catalog.items[itemId]
-      if (!item) continue
+      if (!item)
+        continue
       const bs = baseMap.get(itemId)
-      const retention =
-        bs && bs.matches > 0 ? clamp(1 - bs.sold / bs.matches, 0.1, 1) : 0.55
+      const retention
+        = bs && bs.matches > 0
+          ? clamp(1 - bs.sold / bs.matches, 0.1, 1)
+          : 0.55
       gold[item.slotType] += (metric.matches / totalMatches) * item.cost * retention
     }
-  } else if (baseMap.size > 0 && totalMatches > 0) {
+  }
+  else if (baseMap.size > 0 && totalMatches > 0) {
     for (const [itemId, bs] of baseMap) {
       const item = catalog.items[itemId]
-      if (!item || !item.shopable || item.tier > 4) continue
-      const retention = bs.matches > 0 ? clamp(1 - bs.sold / bs.matches, 0.1, 1) : 0.55
+      if (!item || !item.shopable || item.tier > 4)
+        continue
+      const retention = bs.matches > 0
+        ? clamp(1 - bs.sold / bs.matches, 0.1, 1)
+        : 0.55
       gold[item.slotType] += (bs.matches / totalMatches) * item.cost * retention
     }
   }
@@ -240,8 +274,10 @@ function computeEmpiricalCategoryShare(
   let w = wMax
   const v = vMax * 0.9
   let s = sMax
-  if (threat.outgoingDamage.dominantType === 'bullet') w *= 1.35
-  else if (threat.outgoingDamage.dominantType === 'spirit') s *= 1.35
+  if (threat.outgoingDamage.dominantType === 'bullet')
+    w *= 1.35
+  else if (threat.outgoingDamage.dominantType === 'spirit')
+    s *= 1.35
   const sum = w + v + s
   return { weapon: w / sum, vitality: v / sum, spirit: s / sum }
 }
@@ -253,7 +289,7 @@ function computeEmpiricalCategoryShare(
 function computeContextualTargetShare(
   empShare: Record<ItemSlotType, number>,
   threat: ThreatProfile,
-): { targetShare: [number, number, number]; shareDeviationWeight: number } {
+): { targetShare: [number, number, number], shareDeviationWeight: number } {
   let w = empShare.weapon
   let v = empShare.vitality
   let s = empShare.spirit
@@ -266,11 +302,13 @@ function computeContextualTargetShare(
     s += 0.16
     w = Math.max(0.15, w - 0.14)
     devWeight = 1.05
-  } else if (playerArchetype === 'weapon' && empShare.weapon >= 0.18 && empShare.weapon < 0.45) {
+  }
+  else if (playerArchetype === 'weapon' && empShare.weapon >= 0.18 && empShare.weapon < 0.45) {
     w += 0.16
     s = Math.max(0.15, s - 0.14)
     devWeight = 1.05
-  } else if (playerArchetype === 'vitality' && empShare.vitality >= 0.2) {
+  }
+  else if (playerArchetype === 'vitality' && empShare.vitality >= 0.2) {
     v += 0.1
     devWeight = 1.15
   }
@@ -282,8 +320,8 @@ function computeContextualTargetShare(
 
   // Soften rigidity when allies are heavily skewed into one damage type and enemies stacked armor
   if (
-    (allyDamageSplit.skewedType === 'bullet' && threat.enemyDefenses.bulletResistItems >= 3) ||
-    (allyDamageSplit.skewedType === 'spirit' && threat.enemyDefenses.spiritResistItems >= 3)
+    (allyDamageSplit.skewedType === 'bullet' && threat.enemyDefenses.bulletResistItems >= 3)
+    || (allyDamageSplit.skewedType === 'spirit' && threat.enemyDefenses.spiritResistItems >= 3)
   ) {
     devWeight = Math.min(devWeight, 1.1)
   }
@@ -332,8 +370,10 @@ function buildCandidatePool(params: {
   const hasWpa = wpaMap.size > 0
 
   for (const item of Object.values(catalog.items)) {
-    if (!item.shopable || item.tier < 1 || item.tier > maxAllowedTier || item.cost <= 0) continue
-    if (item.tier === 4 && maxT4Count === 0 && !actualOwnedSet.has(item.id)) continue
+    if (!item.shopable || item.tier < 1 || item.tier > maxAllowedTier || item.cost <= 0)
+      continue
+    if (item.tier === 4 && maxT4Count === 0 && !actualOwnedSet.has(item.id))
+      continue
 
     const bs = baseMap.get(item.id)
     const vs = matchupMap.get(item.id)
@@ -347,15 +387,20 @@ function buildCandidatePool(params: {
     const overallPick = hasStats
       ? clamp(itemMatches / Math.max(1, baselineSampleMatches), 0, 1)
       : 0.2
-    const pickRate = hasStats ? Math.max(overallPick, fm?.phasePick ?? 0) : 0.2
-    const retention =
-      bs && bs.matches > 0 ? clamp(1 - bs.sold / bs.matches, 0.08, 1) : 0.55
+    const pickRate = hasStats
+      ? Math.max(overallPick, fm?.phasePick ?? 0)
+      : 0.2
+    const retention
+      = bs && bs.matches > 0
+        ? clamp(1 - bs.sold / bs.matches, 0.08, 1)
+        : 0.55
 
     // Calculate raw threat match BEFORE pruning so niche high-impact match counters are never discarded
     let rawCounterDrive = 0
     for (const entry of weightedTags) {
       const drive = entry.weight * threatIntensity[COUNTER_INDEX[entry.tag]]!
-      if (drive > rawCounterDrive) rawCounterDrive = drive
+      if (drive > rawCounterDrive)
+        rawCounterDrive = drive
     }
     const isCriticalCounter = rawCounterDrive >= 0.45
 
@@ -367,8 +412,10 @@ function buildCandidatePool(params: {
           : weightedTags.length > 0
             ? 0.025
             : 0.035
-      if (pickRate < minPick && !actualOwnedSet.has(item.id)) continue
-      if (budget >= 38000 && item.tier === 1 && retention < 0.3 && !isCriticalCounter) continue
+      if (pickRate < minPick && !actualOwnedSet.has(item.id))
+        continue
+      if (budget >= 38000 && item.tier === 1 && retention < 0.3 && !isCriticalCounter)
+        continue
     }
 
     const viability = hasStats
@@ -382,57 +429,61 @@ function buildCandidatePool(params: {
       tagVec[COUNTER_INDEX[entry.tag]] = entry.weight * viability
     }
 
-    const flowDelta =
-      fm && fm.matches > 0
+    const flowDelta
+      = fm && fm.matches > 0
         ? (fm.matches / (fm.matches + 300)) * clamp(fm.deltaSum / fm.matches, -0.05, 0.05)
         : bs && bs.matches > 0
-          ? (bs.matches / (bs.matches + 300)) *
-            clamp(wilsonLowerBound(bs.wins, bs.matches) - 0.5, -0.05, 0.05)
+          ? (bs.matches / (bs.matches + 300))
+          * clamp(wilsonLowerBound(bs.wins, bs.matches) - 0.5, -0.05, 0.05)
           : 0
 
     // Confound-free WPA signal (in decimal probability points, conservative lower bound `wpa_low`)
-    const wpaSignal =
-      wpa && wpa.effectivePurchases >= 20
-        ? (wpa.effectivePurchases / (wpa.effectivePurchases + 120)) *
-          clamp(wpa.wpaLow / 100, -0.04, 0.04)
+    const wpaSignal
+      = wpa && wpa.effectivePurchases >= 20
+        ? (wpa.effectivePurchases / (wpa.effectivePurchases + 120))
+        * clamp(wpa.wpaLow / 100, -0.04, 0.04)
         : 0
 
-    const vsDelta =
-      vs && bs && vs.matches >= MIN_MATCHES_FOR_TRUST
-        ? (vs.matches / (vs.matches + 300)) *
-          clamp(
-            wilsonLowerBound(vs.wins, vs.matches) - wilsonLowerBound(bs.wins, bs.matches),
-            -0.04,
-            0.04,
-          )
+    const vsDelta
+      = vs && bs && vs.matches >= MIN_MATCHES_FOR_TRUST
+        ? (vs.matches / (vs.matches + 300))
+        * clamp(
+          wilsonLowerBound(vs.wins, vs.matches) - wilsonLowerBound(bs.wins, bs.matches),
+          -0.04,
+          0.04,
+        )
         : 0
 
-    const laneDelta =
-      ls && bs && item.tier <= 2 && ls.matches >= MIN_LANE_MATCHES_FOR_TRUST
-        ? (ls.matches / (ls.matches + 120)) *
-          clamp(
-            wilsonLowerBound(ls.wins, ls.matches) - wilsonLowerBound(bs.wins, bs.matches),
-            -0.035,
-            0.035,
-          )
+    const laneDelta
+      = ls && bs && item.tier <= 2 && ls.matches >= MIN_LANE_MATCHES_FOR_TRUST
+        ? (ls.matches / (ls.matches + 120))
+        * clamp(
+          wilsonLowerBound(ls.wins, ls.matches) - wilsonLowerBound(bs.wins, bs.matches),
+          -0.035,
+          0.035,
+        )
         : 0
 
-    const effectivePick =
-      budget < 28000 && fm ? Math.max(fm.phasePick, overallPick * retention) : pickRate * retention
+    const effectivePick
+      = budget < 28000 && fm
+        ? Math.max(fm.phasePick, overallPick * retention)
+        : pickRate * retention
     const corePrior = Math.log(1 + 30 * effectivePick) / Math.log(31)
     const tierFit = -0.15 * Math.abs(Math.log2(item.cost / Math.max(800, avgBudgetPerSlot)))
 
     // When WPA is available, use it as the primary confound-free quality term alongside flow & matchup signals
-    const qualityTerm =
-      hasWpa && wpa && wpa.effectivePurchases >= 20
+    const qualityTerm
+      = hasWpa && wpa && wpa.effectivePurchases >= 20
         ? 5.0 * wpaSignal + 2.4 * flowDelta
         : 4.5 * flowDelta
     const intrinsicValue = qualityTerm + 3.6 * vsDelta + 2.5 * laneDelta + 0.48 * corePrior + tierFit
 
-    const metaWinRate =
-      bs && bs.matches > 0 ? Number(((bs.wins / bs.matches) * 100).toFixed(1)) : null
-    const matchupWinRate =
-      vs && vs.matches >= MIN_MATCHES_FOR_TRUST
+    const metaWinRate
+      = bs && bs.matches > 0
+        ? Number(((bs.wins / bs.matches) * 100).toFixed(1))
+        : null
+    const matchupWinRate
+      = vs && vs.matches >= MIN_MATCHES_FOR_TRUST
         ? Number(((vs.wins / vs.matches) * 100).toFixed(1))
         : null
 
@@ -442,15 +493,23 @@ function buildCandidatePool(params: {
       overallPick,
       pickRate,
       retention,
-      flowDelta: fm && fm.matches > 0 ? Number(((fm.deltaSum / fm.matches) * 100).toFixed(2)) : null,
-      wpaLow: wpa && wpa.effectivePurchases >= 20 ? Number(wpa.wpaLow.toFixed(2)) : null,
-      wpaGrade: wpa && wpa.effectivePurchases >= 20 ? wpa.grade : null,
+      flowDelta: fm && fm.matches > 0
+        ? Number(((fm.deltaSum / fm.matches) * 100).toFixed(2))
+        : null,
+      wpaLow: wpa && wpa.effectivePurchases >= 20
+        ? Number(wpa.wpaLow.toFixed(2))
+        : null,
+      wpaGrade: wpa && wpa.effectivePurchases >= 20
+        ? wpa.grade
+        : null,
       vsDelta,
       laneDelta,
       metaWinRate,
       matchupWinRate,
       sampleSize: vs?.matches ?? bs?.matches ?? fm?.matches ?? 0,
-      avgBuyTimeS: bs && bs.avgBuyTimeS > 0 ? Math.round(bs.avgBuyTimeS) : null,
+      avgBuyTimeS: bs && bs.avgBuyTimeS > 0
+        ? Math.round(bs.avgBuyTimeS)
+        : null,
       avgNetWorthAtBuy:
         fm && fm.matches > 0 && fm.avgNetWorthSum > 0
           ? Math.round(fm.avgNetWorthSum / fm.matches)
@@ -458,7 +517,9 @@ function buildCandidatePool(params: {
       intrinsicValue,
       tagVec,
       rawTags,
-      wr: bs && bs.matches > 0 ? bs.wins / bs.matches : 0.5,
+      wr: bs && bs.matches > 0
+        ? bs.wins / bs.matches
+        : 0.5,
     })
   }
 
@@ -468,7 +529,8 @@ function buildCandidatePool(params: {
   const selected: CandidateItem[] = []
   const pickedToPool = new Set<number>()
   const pushUnique = (cand: CandidateItem) => {
-    if (selected.length >= MAX_CANDIDATE_POOL || pickedToPool.has(cand.item.id)) return
+    if (selected.length >= MAX_CANDIDATE_POOL || pickedToPool.has(cand.item.id))
+      return
     selected.push(cand)
     pickedToPool.add(cand.item.id)
   }
@@ -479,11 +541,12 @@ function buildCandidatePool(params: {
       let maxDrive = 0
       for (let t = 0; t < COUNTER_KEYS.length; t++) {
         const d = cand.tagVec[t]! * threatIntensity[t]!
-        if (d > maxDrive) maxDrive = d
+        if (d > maxDrive)
+          maxDrive = d
       }
       return { cand, maxDrive }
     })
-    .filter((entry) => entry.maxDrive >= 0.35)
+    .filter(entry => entry.maxDrive >= 0.35)
     .sort((a, b) => b.maxDrive - a.maxDrive)
 
   for (const entry of counterRanked.slice(0, 8)) {
@@ -502,7 +565,8 @@ function buildCandidatePool(params: {
       if (cand.item.tier === tier && !pickedToPool.has(cand.item.id)) {
         pushUnique(cand)
         addedForTier += 1
-        if (addedForTier >= quota) break
+        if (addedForTier >= quota)
+          break
       }
     }
   }
@@ -514,7 +578,8 @@ function buildCandidatePool(params: {
     }
   }
   for (const cand of candidatePool) {
-    if (selected.length >= MAX_CANDIDATE_POOL) break
+    if (selected.length >= MAX_CANDIDATE_POOL)
+      break
     pushUnique(cand)
   }
 
@@ -536,7 +601,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     minBadgeUsed = match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE,
   } = input
 
-  const targetPlayer = match.players.find((p) => p.accountId === targetAccountId)
+  const targetPlayer = match.players.find(p => p.accountId === targetAccountId)
   if (!targetPlayer) {
     throw new Error(`Player ${targetAccountId} not found in match ${match.matchId}`)
   }
@@ -546,10 +611,10 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   const threatIntensity = buildThreatIntensityVector(threatProfile)
   const upgradeGraph = buildUpgradeGraph(catalog.items)
 
-  const baseMap = new Map(baselineItemStats.map((s) => [s.itemId, s]))
-  const matchupMap = new Map(matchupItemStats.map((s) => [s.itemId, s]))
-  const laneMap = new Map(laneItemStats.map((s) => [s.itemId, s]))
-  const wpaMap = new Map(wpaStats.map((w) => [w.itemId, w]))
+  const baseMap = new Map(baselineItemStats.map(s => [s.itemId, s]))
+  const matchupMap = new Map(matchupItemStats.map(s => [s.itemId, s]))
+  const laneMap = new Map(laneItemStats.map(s => [s.itemId, s]))
+  const wpaMap = new Map(wpaStats.map(w => [w.itemId, w]))
 
   const baselineSampleMatches = Math.max(
     flowData?.totalMatches ?? 0,
@@ -560,12 +625,18 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   const usedFlowStats = Boolean(flowData && flowData.nodes.length > 0)
   const usedSynergyStats = pairStats.length > 0
   const usedWpaStats = wpaStats.length > 0
-  const usedLaneStats = laneItemStats.some((s) => s.matches >= MIN_LANE_MATCHES_FOR_TRUST)
+  const usedLaneStats = laneItemStats.some(s => s.matches >= MIN_LANE_MATCHES_FOR_TRUST)
 
   const isStreetBrawl = match.gameMode === 4
   const maxAllowedTier = isStreetBrawl ? 5 : 4
-  const matchMaxColumn =
-    match.durationS < 600 ? 0 : match.durationS < 1260 ? 1 : match.durationS < 1860 ? 2 : 3
+  const matchMaxColumn
+    = match.durationS < 600
+      ? 0
+      : match.durationS < 1260
+        ? 1
+        : match.durationS < 1860
+          ? 2
+          : 3
 
   const flowByItem = aggregateFlowData(flowData, catalog, maxAllowedTier, matchMaxColumn)
   const empShare = computeEmpiricalCategoryShare(
@@ -586,7 +657,8 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
 
   for (const entry of targetPlayer.items) {
     const catItem = catalog.items[entry.itemId]
-    if (!catItem || !catItem.shopable) continue
+    if (!catItem || !catItem.shopable)
+      continue
     if (!actualBuyTimeMap.has(entry.itemId)) {
       actualBuyTimeMap.set(entry.itemId, entry.gameTimeS)
     }
@@ -595,7 +667,8 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
         actualOwnedSet.add(entry.itemId)
         actualInventoryCost += catItem.cost
       }
-    } else if (entry.soldTimeS - entry.gameTimeS >= 360) {
+    }
+    else if (entry.soldTimeS - entry.gameTimeS >= 360) {
       for (const tag of getItemTags(catItem.className, catItem.shopFilters)) {
         soldMidGameTags.add(tag)
       }
@@ -609,8 +682,14 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   const budget = Math.max(6400, realisticInventoryBudget)
   const hasStats = baselineSampleMatches > 0
 
-  const expectedByDuration =
-    match.durationS < 720 ? 9 : match.durationS < 1200 ? 10 : match.durationS < 1680 ? 11 : 12
+  const expectedByDuration
+    = match.durationS < 720
+      ? 9
+      : match.durationS < 1200
+        ? 10
+        : match.durationS < 1680
+          ? 11
+          : 12
   const unlockedByObjectives = match.unlockedSlotsByTeam?.[targetPlayer.team] ?? expectedByDuration
   const maxAffordableSlots = Math.max(4, Math.floor((budget + 800) / 800))
   const targetSlots = Math.min(
@@ -642,12 +721,13 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   const M = C.length
 
   // Precompute O(1) ancestor/descendant conflict bitmasks
-  const conflictMask: bigint[] = Array.from({ length: M }, () => ZERO_MASK)
+  const conflictMask: bigint[] = Array.from<bigint>({ length: M }).fill(ZERO_MASK)
   for (let i = 0; i < M; i++) {
     const idI = C[i]!.item.id
     const ancI = upgradeGraph.ancestorsById.get(idI)
     for (let j = 0; j < M; j++) {
-      if (i === j) continue
+      if (i === j)
+        continue
       const idJ = C[j]!.item.id
       const ancJ = upgradeGraph.ancestorsById.get(idJ)
       if (ancI?.has(idJ) || ancJ?.has(idI)) {
@@ -657,11 +737,13 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   }
 
   const synergyMatrix = buildSynergyMatrix(C, conflictMask, pairStats, baselineSampleMatches)
-  const curves = SLOT_TYPES.map((st) => getCostBonusCurve(playerHero.costBonuses, st))
-  const maxVitalitySlots =
-    targetShare[1] >= 0.34 || threatProfile.context.economyState === 'behind' ? 6 : 4
-  const counterWeightMultiplier =
-    threatProfile.context.economyState === 'behind' || threatProfile.context.focusPressure >= 1.25
+  const curves = SLOT_TYPES.map(st => getCostBonusCurve(playerHero.costBonuses, st))
+  const maxVitalitySlots
+    = targetShare[1] >= 0.34 || threatProfile.context.economyState === 'behind'
+      ? 6
+      : 4
+  const counterWeightMultiplier
+    = threatProfile.context.economyState === 'behind' || threatProfile.context.focusPressure >= 1.25
       ? 1.18
       : 1.0
 
@@ -683,17 +765,19 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   })
 
   const optimizerRuntimeMs = Number((performance.now() - tStart).toFixed(2))
-  const selectedCandidates = optResult.selectedIndices.map((idx) => C[idx]!)
-  const selectedIds = new Set(selectedCandidates.map((c) => c.item.id))
+  const selectedCandidates = optResult.selectedIndices.map(idx => C[idx]!)
+  const selectedIds = new Set(selectedCandidates.map(c => c.item.id))
 
   // Compute investment summaries for recommended vs actual builds
-  const recommendedItemsList = selectedCandidates.map((c) => c.item)
+  const recommendedItemsList = selectedCandidates.map(c => c.item)
   const actualOwnedItemsList: CatalogItem[] = []
   const seenActualIds = new Set<number>()
   for (const entry of targetPlayer.items) {
-    if (entry.soldTimeS !== 0 || seenActualIds.has(entry.itemId)) continue
+    if (entry.soldTimeS !== 0 || seenActualIds.has(entry.itemId))
+      continue
     const item = catalog.items[entry.itemId]
-    if (!item || !item.shopable) continue
+    if (!item || !item.shopable)
+      continue
     seenActualIds.add(entry.itemId)
     actualOwnedItemsList.push(item)
   }
@@ -709,7 +793,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     const role = classifySlotRole(cand, threatIntensity, investments.recommended)
     const reasons = buildItemReasons(cand, role, threatProfile, investments.recommended)
     const upgradesFrom = (upgradeGraph.directComponentsById.get(cand.item.id) ?? []).map(
-      (comp) => comp.name,
+      comp => comp.name,
     )
     const stage = classifyStageByTierOrTime(cand.item.tier, cand.avgBuyTimeS, match.durationS)
 
@@ -718,7 +802,9 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
       stage,
       role,
       score: Number(cand.intrinsicValue.toFixed(3)),
-      pickRatePct: hasStats ? Number((cand.pickRate * 100).toFixed(1)) : null,
+      pickRatePct: hasStats
+        ? Number((cand.pickRate * 100).toFixed(1))
+        : null,
       metaWinRate: cand.metaWinRate,
       flowWinRateDelta: cand.flowDelta,
       wpaLow: cand.wpaLow,
@@ -737,9 +823,9 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   const stageOrder: Record<BuildStage, number> = { early: 0, mid: 1, late: 2 }
   recommendedBuild.sort(
     (a, b) =>
-      stageOrder[a.stage] - stageOrder[b.stage] ||
-      a.item.cost - b.item.cost ||
-      b.score - a.score,
+      stageOrder[a.stage] - stageOrder[b.stage]
+      || a.item.cost - b.item.cost
+      || b.score - a.score,
   )
 
   // Step 4: Synthesize step-by-step purchase order from 800-soul lane items -> upgrades -> final slots
@@ -758,7 +844,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
 
   // Step 5: Evaluate player's actual build using local Leave-One-Out marginal impact + context
   const actualLooImpacts = optResult.computeLeaveOneOutImpacts(
-    actualOwnedItemsList.map((i) => i.id),
+    actualOwnedItemsList.map(i => i.id),
   )
 
   const actualBuild = evaluateActualBuild({
@@ -775,7 +861,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   })
 
   const missedHighImpactItems = recommendedBuild
-    .filter((rec) => !rec.wasBought)
+    .filter(rec => !rec.wasBought)
     .sort((a, b) => {
       const rolePriority: Record<SlotRole, number> = { counter: 0, investment: 1, core: 2 }
       return rolePriority[a.role] - rolePriority[b.role] || b.score - a.score
@@ -798,12 +884,14 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     soldMidGameTags,
   )
 
-  const matchRank = match.averageBadge ? resolveBadgeInfo(match.averageBadge, catalog.ranks) : null
+  const matchRank = match.averageBadge
+    ? resolveBadgeInfo(match.averageBadge, catalog.ranks)
+    : null
   const statsFilterRank = resolveBadgeInfo(minBadgeUsed, catalog.ranks)
 
   const allies = match.players
-    .filter((p) => p.team === targetPlayer.team && p.accountId !== targetPlayer.accountId)
-    .map((p) => ({
+    .filter(p => p.team === targetPlayer.team && p.accountId !== targetPlayer.accountId)
+    .map(p => ({
       accountId: p.accountId,
       personaName: p.personaName,
       hero: catalog.heroes[p.heroId] ?? buildFallbackHero(p.heroId),
@@ -811,10 +899,10 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     }))
 
   const enemies = match.players
-    .filter((p) => p.team !== targetPlayer.team)
+    .filter(p => p.team !== targetPlayer.team)
     .map((p) => {
       const ownedItems = getFinalOwnedItemIds(p)
-        .map((id) => catalog.items[id])
+        .map(id => catalog.items[id])
         .filter((it): it is CatalogItem => Boolean(it && it.shopable))
         .sort((a, b) => b.cost - a.cost)
         .slice(0, 4)
@@ -881,7 +969,8 @@ function classifySlotRole(
   let maxCounterDrive = 0
   for (let t = 0; t < COUNTER_KEYS.length; t++) {
     const drive = cand.tagVec[t]! * threatIntensity[t]!
-    if (drive > maxCounterDrive) maxCounterDrive = drive
+    if (drive > maxCounterDrive)
+      maxCounterDrive = drive
   }
 
   if (cand.pickRate >= 0.45 && maxCounterDrive < 0.65) {
@@ -893,9 +982,9 @@ function classifySlotRole(
 
   const slotInv = recInvestments[cand.item.slotType]
   if (
-    slotInv.hitSpike4800 &&
-    slotInv.souls <= 9600 &&
-    slotInv.souls - cand.item.cost < INVESTMENT_SPIKE_4800
+    slotInv.hitSpike4800
+    && slotInv.souls <= 9600
+    && slotInv.souls - cand.item.cost < INVESTMENT_SPIKE_4800
   ) {
     return 'investment'
   }
@@ -942,19 +1031,23 @@ function buildItemReasons(
 
   if (cand.wpaLow !== null && cand.wpaLow >= 0.4) {
     reasons.push(`+${cand.wpaLow.toFixed(1)} pp WPA (чистый вклад)`)
-  } else if (
-    cand.matchupWinRate !== null &&
-    cand.metaWinRate !== null &&
-    cand.matchupWinRate - cand.metaWinRate >= 1.2
+  }
+  else if (
+    cand.matchupWinRate !== null
+    && cand.metaWinRate !== null
+    && cand.matchupWinRate - cand.metaWinRate >= 1.2
   ) {
     reasons.push(`+${(cand.matchupWinRate - cand.metaWinRate).toFixed(1)}% WR против пика`)
-  } else if (cand.flowDelta !== null && cand.flowDelta >= 1.0) {
+  }
+  else if (cand.flowDelta !== null && cand.flowDelta >= 1.0) {
     reasons.push(`+${cand.flowDelta.toFixed(1)}% к винрейту`)
   }
 
   if (reasons.length === 0) {
     const pickPct = Math.round(cand.pickRate * 100)
-    reasons.push(pickPct >= 30 ? `Кор-слот (${pickPct}% пик)` : 'Усиливает основную ветку')
+    reasons.push(pickPct >= 30
+      ? `Кор-слот (${pickPct}% пик)`
+      : 'Усиливает основную ветку')
   }
 
   return reasons
@@ -990,21 +1083,25 @@ function evaluateActualBuild(params: {
   const sorted = [...targetPlayerItems].sort((a, b) => a.gameTimeS - b.gameTimeS)
 
   for (const entry of sorted) {
-    if (entry.soldTimeS !== 0 || seen.has(entry.itemId)) continue
+    if (entry.soldTimeS !== 0 || seen.has(entry.itemId))
+      continue
     const item = catalog.items[entry.itemId]
-    if (!item || !item.shopable) continue
+    if (!item || !item.shopable)
+      continue
     seen.add(entry.itemId)
 
     const bs = baseMap.get(item.id)
-    const metaWinRate =
-      bs && bs.matches > 0 ? Number(((bs.wins / bs.matches) * 100).toFixed(1)) : null
-    const pickRatePct =
-      bs && baselineSampleMatches > 0
+    const metaWinRate
+      = bs && bs.matches > 0
+        ? Number(((bs.wins / bs.matches) * 100).toFixed(1))
+        : null
+    const pickRatePct
+      = bs && baselineSampleMatches > 0
         ? Number(clamp((bs.matches / baselineSampleMatches) * 100, 0, 100).toFixed(1))
         : null
 
     const inRecommended = selectedIds.has(item.id)
-    const isComponentOfRecommended = [...selectedIds].some((recId) =>
+    const isComponentOfRecommended = [...selectedIds].some(recId =>
       upgradeGraph.ancestorsById.get(recId)?.has(item.id),
     )
     const marginalImpact = actualLooImpacts.get(item.id) ?? null
@@ -1021,25 +1118,32 @@ function evaluateActualBuild(params: {
     if (inRecommended) {
       status = 'keep'
       note = 'Хороший выбор под этот матч'
-    } else if (isComponentOfRecommended) {
+    }
+    else if (isComponentOfRecommended) {
       status = 'replace'
       note = 'Стоило догрейдить до старшего тира'
-    } else if (counterDrive >= 0.48 && (marginalImpact === null || marginalImpact >= 0.15)) {
+    }
+    else if (counterDrive >= 0.48 && (marginalImpact === null || marginalImpact >= 0.15)) {
       status = 'keep'
       note = 'Оправданный ситуативный контр-слот'
-    } else if (item.tier === 1 && durationS >= 1800 && netWorth >= 34000) {
+    }
+    else if (item.tier === 1 && durationS >= 1800 && netWorth >= 34000) {
       status = 'replace'
       note = 'T1 слот остался до лейта'
-    } else if (marginalImpact !== null && marginalImpact < -0.1) {
+    }
+    else if (marginalImpact !== null && marginalImpact < -0.1) {
       status = 'replace'
       note = 'Ослаблял синергию и баланс билда'
-    } else if (pickRatePct !== null && pickRatePct < 4) {
+    }
+    else if (pickRatePct !== null && pickRatePct < 4) {
       status = 'replace'
       note = `Редкий предмет на герое (${pickRatePct}% пик)`
-    } else if (metaWinRate !== null && metaWinRate < 47.5) {
+    }
+    else if (metaWinRate !== null && metaWinRate < 47.5) {
       status = 'replace'
       note = `Слабый винрейт (${metaWinRate}%)`
-    } else {
+    }
+    else {
       status = 'replace'
       note = 'Лучше заменить на кор или контр'
     }
@@ -1066,12 +1170,12 @@ function computeAlignmentScore(
   investments: InvestmentComparisonSummary,
   threatIntensity: Float64Array,
 ): number {
-  const recIds = new Set(recommendedBuild.map((r) => r.item.id))
+  const recIds = new Set(recommendedBuild.map(r => r.item.id))
   const exactOverlap = actualBuild.filter(
-    (a) => recIds.has(a.item.id) || a.status === 'keep',
+    a => recIds.has(a.item.id) || a.status === 'keep',
   ).length
-  const slotOverlapRatio =
-    exactOverlap / Math.max(1, Math.min(actualBuild.length || 1, recommendedBuild.length || 1))
+  const slotOverlapRatio
+    = exactOverlap / Math.max(1, Math.min(actualBuild.length || 1, recommendedBuild.length || 1))
 
   const actualTotal = Math.max(
     1,
@@ -1079,27 +1183,30 @@ function computeAlignmentScore(
   )
   const recTotal = Math.max(
     1,
-    investments.recommended.weapon.souls +
-      investments.recommended.vitality.souls +
-      investments.recommended.spirit.souls,
+    investments.recommended.weapon.souls
+    + investments.recommended.vitality.souls
+    + investments.recommended.spirit.souls,
   )
-  const l1Dist =
-    Math.abs(investments.actual.weapon.souls / actualTotal - investments.recommended.weapon.souls / recTotal) +
-    Math.abs(investments.actual.vitality.souls / actualTotal - investments.recommended.vitality.souls / recTotal) +
-    Math.abs(investments.actual.spirit.souls / actualTotal - investments.recommended.spirit.souls / recTotal)
+  const l1Dist
+    = Math.abs(investments.actual.weapon.souls / actualTotal - investments.recommended.weapon.souls / recTotal)
+      + Math.abs(investments.actual.vitality.souls / actualTotal - investments.recommended.vitality.souls / recTotal)
+      + Math.abs(investments.actual.spirit.souls / actualTotal - investments.recommended.spirit.souls / recTotal)
   const investAlignment = clamp(1 - l1Dist / 1.4, 0, 1)
 
   let activeThreats = 0
   let coveredThreats = 0
   for (let t = 0; t < COUNTER_KEYS.length; t++) {
-    if (threatIntensity[t]! < 0.55) continue
+    if (threatIntensity[t]! < 0.55)
+      continue
     activeThreats += 1
     const key = COUNTER_KEYS[t]!
-    if (actualBuild.some((a) => getItemTags(a.item.className, a.item.shopFilters).includes(key))) {
+    if (actualBuild.some(a => getItemTags(a.item.className, a.item.shopFilters).includes(key))) {
       coveredThreats += 1
     }
   }
-  const threatCoverage = activeThreats > 0 ? coveredThreats / activeThreats : 1
+  const threatCoverage = activeThreats > 0
+    ? coveredThreats / activeThreats
+    : 1
 
   return Math.round(clamp((slotOverlapRatio * 0.45 + investAlignment * 0.35 + threatCoverage * 0.2) * 100, 12, 100))
 }
@@ -1114,12 +1221,12 @@ function buildInsights(
 ): BuildInsight[] {
   const insights: BuildInsight[] = []
   const hasTag = (tag: TacticalTag) =>
-    actualBuild.some((i) => getItemTags(i.item.className, i.item.shopFilters).includes(tag))
+    actualBuild.some(i => getItemTags(i.item.className, i.item.shopFilters).includes(tag))
   const hadTagInMidGame = (tag: TacticalTag) => soldMidGameTags.has(tag)
   const pickSuggested = (tag: TacticalTag) =>
     recommendedBuild
-      .filter((r) => r.tags.includes(tag))
-      .map((r) => r.item)
+      .filter(r => r.tags.includes(tag))
+      .map(r => r.item)
       .slice(0, 3)
 
   // 1. Investment Dead-Zone / Missed 4,800 Spike Insight
@@ -1137,8 +1244,8 @@ function buildInsights(
         title: `Не хватило ${missing.toLocaleString('ru-RU')} до спайка 4.8k ${slot.toUpperCase()}`,
         detail: `У тебя ${act.souls.toLocaleString('ru-RU')} (+${act.bonusValue}${act.bonusUnit}). Спайк 4,800 дал бы +${rec.bonusValue}${rec.bonusUnit} (+${gain}${rec.bonusUnit}).`,
         suggestedItems: recommendedBuild
-          .filter((r) => r.item.slotType === slot && !r.wasBought)
-          .map((r) => r.item)
+          .filter(r => r.item.slotType === slot && !r.wasBought)
+          .map(r => r.item)
           .slice(0, 2),
       })
       break
@@ -1147,8 +1254,8 @@ function buildInsights(
 
   // 2. High Focus Pressure / Playing From Behind Context Insight
   if (threat.context.focusPressure >= 1.3 && threat.context.economyState === 'behind') {
-    const dominantDefenseTag: TacticalTag =
-      threat.incomingDamage.spiritPct >= threat.incomingDamage.bulletPct
+    const dominantDefenseTag: TacticalTag
+      = threat.incomingDamage.spiritPct >= threat.incomingDamage.bulletPct
         ? 'spirit_defense'
         : 'bullet_defense'
     if (!hasTag(dominantDefenseTag)) {
@@ -1156,7 +1263,9 @@ function buildInsights(
         id: 'focus-behind',
         severity: 'high',
         category: 'defense',
-        iconKey: dominantDefenseTag === 'spirit_defense' ? 'spiritResist' : 'bulletResist',
+        iconKey: dominantDefenseTag === 'spirit_defense'
+          ? 'spiritResist'
+          : 'bulletResist',
         title: `Под фокусом (${threat.context.focusPressure}x) при отставании ${threat.context.netWorthDiffPct}%`,
         detail: 'Враги фокусили тебя чаще команды. В такой экономике дешевый защитный слот дает больше ценности, чем жадный T4.',
         suggestedItems: pickSuggested(dominantDefenseTag),
@@ -1166,7 +1275,9 @@ function buildInsights(
 
   // 3. Primary Category Under-investment Insight
   const dominantRecSlot = SLOT_TYPES.reduce((best, s) =>
-    investments.recommended[s].souls > investments.recommended[best].souls ? s : best,
+    investments.recommended[s].souls > investments.recommended[best].souls
+      ? s
+      : best,
   )
   const actPrimary = investments.actual[dominantRecSlot]
   const recPrimary = investments.recommended[dominantRecSlot]
@@ -1179,8 +1290,8 @@ function buildInsights(
       title: `Мало вложено в ${dominantRecSlot.toUpperCase()} на ${heroName}`,
       detail: `У тебя ${actPrimary.souls.toLocaleString('ru-RU')} (+${actPrimary.bonusValue}${actPrimary.bonusUnit}) против ${recPrimary.souls.toLocaleString('ru-RU')} (+${recPrimary.bonusValue}${recPrimary.bonusUnit}).`,
       suggestedItems: recommendedBuild
-        .filter((r) => r.item.slotType === dominantRecSlot && !r.wasBought)
-        .map((r) => r.item)
+        .filter(r => r.item.slotType === dominantRecSlot && !r.wasBought)
+        .map(r => r.item)
         .slice(0, 3),
     })
   }
@@ -1199,9 +1310,12 @@ function buildInsights(
       detail: covered
         ? `Урон от способностей (${threat.incomingDamage.spiritPct}%) закрыт защитным слотом.`
         : `Получено ${threat.incomingDamage.spirit.toLocaleString('ru-RU')} Spirit-урона без профильного резиста.`,
-      suggestedItems: covered ? [] : pickSuggested('spirit_defense'),
+      suggestedItems: covered
+        ? []
+        : pickSuggested('spirit_defense'),
     })
-  } else if (threat.incomingDamage.bulletPct >= 50) {
+  }
+  else if (threat.incomingDamage.bulletPct >= 50) {
     const covered = hasTag('bullet_defense')
     insights.push({
       id: 'bullet-defense',
@@ -1214,7 +1328,9 @@ function buildInsights(
       detail: covered
         ? `Пулевой урон (${threat.incomingDamage.bulletPct}%) закрыт защитным слотом.`
         : `Получено ${threat.incomingDamage.bullet.toLocaleString('ru-RU')} пулевого урона без брони.`,
-      suggestedItems: covered ? [] : pickSuggested('bullet_defense'),
+      suggestedItems: covered
+        ? []
+        : pickSuggested('bullet_defense'),
     })
   }
 
@@ -1224,7 +1340,9 @@ function buildInsights(
     const hadEarlier = !covered && hadTagInMidGame('anti_heal')
     insights.push({
       id: 'anti-heal',
-      severity: covered || hadEarlier ? 'low' : threat.severities.healThreat,
+      severity: covered || hadEarlier
+        ? 'low'
+        : threat.severities.healThreat,
       category: 'counter',
       iconKey: 'antiHeal',
       title: covered
@@ -1237,7 +1355,9 @@ function buildInsights(
         : hadEarlier
           ? `Ты брал антихил по ходу матча, но против ${threat.enemyHealingPerMin.toLocaleString('ru-RU')} HP/мин его стоило оставить в финальном слоте.`
           : `Вражеская команда нахилила ${threat.enemyHealingTotal.toLocaleString('ru-RU')} HP.`,
-      suggestedItems: covered ? [] : pickSuggested('anti_heal'),
+      suggestedItems: covered
+        ? []
+        : pickSuggested('anti_heal'),
     })
   }
 
@@ -1246,7 +1366,7 @@ function buildInsights(
     const covered = hasTag('anti_cc')
     const topCcText = threat.enemyCcSeconds.topTypes
       .slice(0, 2)
-      .map((t) => `${t.label}: ${t.seconds}с`)
+      .map(t => `${t.label}: ${t.seconds}с`)
       .join(', ')
 
     insights.push({
@@ -1260,22 +1380,26 @@ function buildInsights(
       detail: covered
         ? `Контроль (${topCcText || `${threat.enemyCcSeconds.hardCc} с`}) закрыт защитным слотом.`
         : `Основной контроль: ${topCcText || 'оглушения и сайленс'}. Нужен снятие или иммунитет к CC.`,
-      suggestedItems: covered ? [] : pickSuggested('anti_cc'),
+      suggestedItems: covered
+        ? []
+        : pickSuggested('anti_cc'),
     })
   }
 
   // 7. Armor Shred Insight (enhanced with ally damage skew context)
   if (threat.severities.armorShredNeed !== 'low') {
-    const shredTag: TacticalTag =
-      threat.outgoingDamage.dominantType === 'spirit' ? 'spirit_shred' : 'bullet_shred'
+    const shredTag: TacticalTag
+      = threat.outgoingDamage.dominantType === 'spirit'
+        ? 'spirit_shred'
+        : 'bullet_shred'
     const covered = hasTag(shredTag)
-    const count =
-      shredTag === 'spirit_shred'
+    const count
+      = shredTag === 'spirit_shred'
         ? threat.enemyDefenses.spiritResistItems
         : threat.enemyDefenses.bulletResistItems
-    const allySkewNote =
-      (shredTag === 'bullet_shred' && threat.context.allyDamageSplit.skewedType === 'bullet') ||
-      (shredTag === 'spirit_shred' && threat.context.allyDamageSplit.skewedType === 'spirit')
+    const allySkewNote
+      = (shredTag === 'bullet_shred' && threat.context.allyDamageSplit.skewedType === 'bullet')
+        || (shredTag === 'spirit_shred' && threat.context.allyDamageSplit.skewedType === 'spirit')
         ? ' Союзники тоже бьют этим типом урона, поэтому враги массово собрали резисты.'
         : ''
 
@@ -1283,14 +1407,18 @@ function buildInsights(
       id: 'armor-shred',
       severity: covered ? 'low' : threat.severities.armorShredNeed,
       category: 'offense',
-      iconKey: shredTag === 'spirit_shred' ? 'spiritDamage' : 'bulletDamage',
+      iconKey: shredTag === 'spirit_shred'
+        ? 'spiritDamage'
+        : 'bulletDamage',
       title: covered
         ? 'Пробитие брони на месте'
         : `У врагов ${count} слота защиты от твоего урона`,
       detail: covered
         ? `Пробитие сохранило урон против ${count} слотов брони.`
         : `Стоило добавить слот пробития резистов.${allySkewNote}`,
-      suggestedItems: covered ? [] : pickSuggested(shredTag),
+      suggestedItems: covered
+        ? []
+        : pickSuggested(shredTag),
     })
   }
 
@@ -1303,8 +1431,8 @@ function buildInsights(
       title: 'Ровный матч без перекосов',
       detail: 'Оптимально держаться кор-билда и закрывать пороги инвестов 4.8k / 16k+.',
       suggestedItems: recommendedBuild
-        .filter((r) => !r.wasBought)
-        .map((r) => r.item)
+        .filter(r => !r.wasBought)
+        .map(r => r.item)
         .slice(0, 3),
     })
   }

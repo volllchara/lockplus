@@ -8,19 +8,25 @@ const props = defineProps<{
 
 const economyLabel = computed(() => {
   const diff = props.threat.context.netWorthDiffPct
-  const sign = diff > 0 ? '+' : ''
-  if (props.threat.context.economyState === 'ahead') return `Впереди (${sign}${diff}%)`
-  if (props.threat.context.economyState === 'behind') return `Отставание (${diff}%)`
+  const sign = diff > 0
+    ? '+'
+    : ''
+  if (props.threat.context.economyState === 'ahead')
+    return `Впереди (${sign}${diff}%)`
+  if (props.threat.context.economyState === 'behind')
+    return `Отставание (${diff}%)`
   return `Ровно (${sign}${diff}%)`
 })
 
 const laneOpponentsLabel = computed(() =>
-  props.threat.context.laneOpponents.map((o) => o.heroName).join(', '),
+  props.threat.context.laneOpponents.map(o => o.heroName).join(', '),
 )
 
 function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
-  if (severity === 'high') return 'danger'
-  if (severity === 'medium') return 'warn'
+  if (severity === 'high')
+    return 'danger'
+  if (severity === 'medium')
+    return 'warn'
   return 'good'
 }
 </script>
@@ -99,7 +105,9 @@ function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
           <CategoryIcon name="spiritResist" :size="16" />
           Spirit-угроза
         </dt>
-        <dd class="threat-metric__value">{{ threat.incomingDamage.spiritPct }}%</dd>
+        <dd class="threat-metric__value">
+          {{ threat.incomingDamage.spiritPct }}%
+        </dd>
         <dd class="threat-metric__meta">
           <UiBadge :tone="severityTone(threat.severities.spiritThreat)">
             {{ formatSeverityLabel(threat.severities.spiritThreat) }}
@@ -112,7 +120,9 @@ function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
           <CategoryIcon name="bulletResist" :size="16" />
           Bullet-угроза
         </dt>
-        <dd class="threat-metric__value">{{ threat.incomingDamage.bulletPct }}%</dd>
+        <dd class="threat-metric__value">
+          {{ threat.incomingDamage.bulletPct }}%
+        </dd>
         <dd class="threat-metric__meta">
           <UiBadge :tone="severityTone(threat.severities.bulletThreat)">
             {{ formatSeverityLabel(threat.severities.bulletThreat) }}
@@ -215,6 +225,7 @@ function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
 
   &__total {
     @include tabular-nums;
+
     font-size: var(--text-xs);
     color: var(--color-text-muted);
   }
@@ -267,6 +278,7 @@ function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
 
     dd {
       @include tabular-nums;
+
       color: var(--color-text-primary);
 
       span {
@@ -315,6 +327,7 @@ function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
 
   &__value {
     @include tabular-nums;
+
     font-size: var(--text-xl);
     font-weight: 700;
     color: var(--color-text-primary);
@@ -359,6 +372,7 @@ function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
 
     dd {
       @include tabular-nums;
+
       font-weight: 600;
       color: var(--color-text-primary);
     }

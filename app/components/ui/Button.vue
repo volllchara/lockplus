@@ -50,11 +50,13 @@ const classes = computed(() => [
   line-height: 1;
   text-align: center;
   white-space: nowrap;
+
   @include optical-text;
 
   > span {
     @include optical-text;
   }
+
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   transition:
@@ -62,6 +64,7 @@ const classes = computed(() => [
     border-color var(--transition-fast),
     color var(--transition-fast),
     filter var(--transition-fast);
+
   @include focus-ring;
 
   &:disabled {

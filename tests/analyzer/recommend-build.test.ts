@@ -1,6 +1,3 @@
-import { describe, expect, it } from 'vitest'
-import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
-import { analyzeMatchBuild, wilsonLowerBound } from '../../shared/analyzer/recommend-build'
 import type {
   CatalogItem,
   DeadlockCatalog,
@@ -9,6 +6,9 @@ import type {
   ItemStatEntry,
   NormalizedMatch,
 } from '../../shared/types/deadlock'
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
+import { analyzeMatchBuild, wilsonLowerBound } from '../../shared/analyzer/recommend-build'
 
 function item(
   id: number,
@@ -99,7 +99,7 @@ function buildVindictaCatalog(): DeadlockCatalog {
         costBonuses: DEFAULT_HERO_COST_BONUSES,
       },
     },
-    items: Object.fromEntries(itemsList.map((i) => [i.id, i])),
+    items: Object.fromEntries(itemsList.map(i => [i.id, i])),
     ranks: {
       8: {
         tier: 8,
@@ -171,12 +171,48 @@ function buildVindictaStats(): {
   }
 
   const pairStats: ItemPairStat[] = [
-    { itemA: 2, itemB: 3, wins: 3400, losses: 2800, matches: 6200 },
-    { itemA: 2, itemB: 21, wins: 3900, losses: 3500, matches: 7400 },
-    { itemA: 3, itemB: 4, wins: 3300, losses: 2900, matches: 6200 },
-    { itemA: 3, itemB: 5, wins: 2500, losses: 2000, matches: 4500 },
-    { itemA: 7, itemB: 21, wins: 1300, losses: 950, matches: 2250 },
-    { itemA: 30, itemB: 21, wins: 3400, losses: 3100, matches: 6500 },
+    {
+      itemA: 2,
+      itemB: 3,
+      wins: 3400,
+      losses: 2800,
+      matches: 6200,
+    },
+    {
+      itemA: 2,
+      itemB: 21,
+      wins: 3900,
+      losses: 3500,
+      matches: 7400,
+    },
+    {
+      itemA: 3,
+      itemB: 4,
+      wins: 3300,
+      losses: 2900,
+      matches: 6200,
+    },
+    {
+      itemA: 3,
+      itemB: 5,
+      wins: 2500,
+      losses: 2000,
+      matches: 4500,
+    },
+    {
+      itemA: 7,
+      itemB: 21,
+      wins: 1300,
+      losses: 950,
+      matches: 2250,
+    },
+    {
+      itemA: 30,
+      itemB: 21,
+      wins: 3400,
+      losses: 3100,
+      matches: 6500,
+    },
   ]
 
   return { baseStats, flowData, pairStats }
@@ -247,7 +283,9 @@ function createVindictaMatch(scenario: 'spirit_heal_cc' | 'bullet_armor'): Norma
         level: 27,
         rankBadge: 86,
         items: isSpirit
-          ? [{ itemId: 37, gameTimeS: 1200, soldTimeS: 0 }]
+          ? [
+              { itemId: 37, gameTimeS: 1200, soldTimeS: 0 },
+            ]
           : [
               { itemId: 36, gameTimeS: 1100, soldTimeS: 0 },
               { itemId: 31, gameTimeS: 700, soldTimeS: 0 },
@@ -310,24 +348,62 @@ function createVindictaMatch(scenario: 'spirit_heal_cc' | 'bullet_armor'): Norma
         dealerSlot: 7,
         sources: isSpirit
           ? [
-              { statType: 0, sourceName: 'Ability', targets: [{ targetSlot: 1, finalValue: 33000 }] },
-              { statType: 0, sourceName: 'Bullet', targets: [{ targetSlot: 1, finalValue: 10000 }] },
+              {
+                statType: 0,
+                sourceName: 'Ability',
+                targets: [
+                  { targetSlot: 1, finalValue: 33000 },
+                ],
+              },
+              {
+                statType: 0,
+                sourceName: 'Bullet',
+                targets: [
+                  { targetSlot: 1, finalValue: 10000 },
+                ],
+              },
               {
                 statType: 6,
                 sourceName: 'Citadel_Graph_CrowdControl_Stun',
-                targets: [{ targetSlot: 1, finalValue: 36000 }],
+                targets: [
+                  { targetSlot: 1, finalValue: 36000 },
+                ],
               },
             ]
           : [
-              { statType: 0, sourceName: 'Bullet', targets: [{ targetSlot: 1, finalValue: 34000 }] },
-              { statType: 0, sourceName: 'Ability', targets: [{ targetSlot: 1, finalValue: 9000 }] },
+              {
+                statType: 0,
+                sourceName: 'Bullet',
+                targets: [
+                  { targetSlot: 1, finalValue: 34000 },
+                ],
+              },
+              {
+                statType: 0,
+                sourceName: 'Ability',
+                targets: [
+                  { targetSlot: 1, finalValue: 9000 },
+                ],
+              },
             ],
       },
       {
         dealerSlot: 1,
         sources: [
-          { statType: 0, sourceName: 'Bullet', targets: [{ targetSlot: 7, finalValue: 28000 }] },
-          { statType: 0, sourceName: 'Ability', targets: [{ targetSlot: 7, finalValue: 9000 }] },
+          {
+            statType: 0,
+            sourceName: 'Bullet',
+            targets: [
+              { targetSlot: 7, finalValue: 28000 },
+            ],
+          },
+          {
+            statType: 0,
+            sourceName: 'Ability',
+            targets: [
+              { targetSlot: 7, finalValue: 9000 },
+            ],
+          },
         ],
       },
     ],
@@ -359,7 +435,7 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
       minBadgeUsed: 85,
     })
 
-    const recIds = result.recommendedBuild.map((r) => r.item.id)
+    const recIds = result.recommendedBuild.map(r => r.item.id)
 
     // Excludes T5 Street Brawl item
     expect(recIds).not.toContain(99)
@@ -414,8 +490,8 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
       minBadgeUsed: 85,
     })
 
-    const idsSpirit = new Set(resSpirit.recommendedBuild.map((r) => r.item.id))
-    const idsBullet = new Set(resBullet.recommendedBuild.map((r) => r.item.id))
+    const idsSpirit = new Set(resSpirit.recommendedBuild.map(r => r.item.id))
+    const idsBullet = new Set(resBullet.recommendedBuild.map(r => r.item.id))
 
     // Spirit+Heal+CC match must include anti-heal (Toxic Bullets or Healbane) & anti-CC (Indomitable or Counterspell)
     expect(idsSpirit.has(9) || idsSpirit.has(32)).toBe(true)
@@ -425,7 +501,7 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
     expect(idsBullet.has(8) || idsBullet.has(36) || idsBullet.has(31)).toBe(true)
 
     // The two builds must genuinely differ in situational slots while sharing core
-    const sharedCount = [...idsSpirit].filter((id) => idsBullet.has(id)).length
+    const sharedCount = [...idsSpirit].filter(id => idsBullet.has(id)).length
     expect(sharedCount).toBeGreaterThanOrEqual(7)
     expect(sharedCount).toBeLessThan(idsSpirit.size)
   })
@@ -450,7 +526,7 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
     ]
 
     // Ensure flowData has column 1 entries so mid-game phase ceiling matches
-    flowData.nodes = flowData.nodes.map((n) => ({ ...n, column: 1 }))
+    flowData.nodes = flowData.nodes.map(n => ({ ...n, column: 1 }))
 
     const result = analyzeMatchBuild({
       match,
@@ -468,7 +544,7 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
     const totalCost = result.recommendedBuild.reduce((s, r) => s + r.item.cost, 0)
     expect(totalCost).toBeLessThanOrEqual(21000)
     // Must not waste the entire 20k budget on multiple 6,400 T4 items
-    const t4Count = result.recommendedBuild.filter((r) => r.item.tier === 4).length
+    const t4Count = result.recommendedBuild.filter(r => r.item.tier === 4).length
     expect(t4Count).toBeLessThanOrEqual(1)
   })
 
@@ -496,11 +572,11 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
       minBadgeUsed: 85,
     })
 
-    const activeCount = result.recommendedBuild.filter((r) => r.item.isActive).length
+    const activeCount = result.recommendedBuild.filter(r => r.item.isActive).length
     expect(activeCount).toBeLessThanOrEqual(4)
     expect(result.recommendedBuild.length).toBeLessThanOrEqual(11)
 
-    const antiHealInsight = result.insights.find((ins) => ins.id === 'anti-heal')
+    const antiHealInsight = result.insights.find(ins => ins.id === 'anti-heal')
     expect(antiHealInsight?.title).toContain('продан')
   })
 
@@ -511,7 +587,7 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
 
     // Give a critical anti-heal counter (Healbane, id 32) a tiny 1.5% hero average pickrate
     // to verify high-threat situational counters are NOT pruned by average-hero pickrate
-    const healbaneStat = baseStats.find((s) => s.itemId === 32)
+    const healbaneStat = baseStats.find(s => s.itemId === 32)
     if (healbaneStat) {
       healbaneStat.matches = 220 // 220 / 15000 = 1.46%
       healbaneStat.wins = 115
@@ -544,11 +620,11 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
     expect(result.purchaseOrder.length).toBeGreaterThanOrEqual(result.recommendedBuild.length)
     expect(result.purchaseOrder[0]!.step).toBe(1)
 
-    const spellbreaker = result.recommendedBuild.find((r) => r.item.id === 33)
+    const spellbreaker = result.recommendedBuild.find(r => r.item.id === 33)
     expect(spellbreaker?.wpaLow).toBe(1.9)
     expect(spellbreaker?.wpaGrade).toBe('clearly_better')
 
     // Local Leave-One-Out marginal impact should be computed for actual build items
-    expect(result.actualBuild.some((a) => a.marginalImpact !== null)).toBe(true)
+    expect(result.actualBuild.some(a => a.marginalImpact !== null)).toBe(true)
   })
 })

@@ -46,5 +46,7 @@ export function formatSeverityLabel(severity: ThreatSeverity): string {
 }
 
 export function formatTeamName(team: 0 | 1): string {
-  return team === 0 ? 'Amber Hand' : 'Sapphire Flame'
+  return team === 0
+    ? 'Amber Hand'
+    : 'Sapphire Flame'
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, Search } from 'lucide-vue-next'
+import { ArrowRight, Search } from '@lucide/vue'
 
 const props = withDefaults(
   defineProps<{
@@ -23,7 +23,8 @@ watch(
 )
 
 watch(matchIdInput, () => {
-  if (validationError.value) validationError.value = ''
+  if (validationError.value)
+    validationError.value = ''
 })
 
 async function handleSubmit() {

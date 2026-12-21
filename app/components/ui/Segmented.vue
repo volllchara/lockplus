@@ -21,20 +21,28 @@ const props = withDefaults(
 const model = defineModel<string>({ required: true })
 
 function onKeydown(event: KeyboardEvent, index: number) {
-  if (props.variant !== 'tabs') return
+  if (props.variant !== 'tabs')
+    return
   const count = props.options.length
-  if (count < 2) return
+  if (count < 2)
+    return
 
   let nextIdx: number | null = null
-  if (event.key === 'ArrowRight') nextIdx = (index + 1) % count
-  else if (event.key === 'ArrowLeft') nextIdx = (index - 1 + count) % count
-  else if (event.key === 'Home') nextIdx = 0
-  else if (event.key === 'End') nextIdx = count - 1
+  if (event.key === 'ArrowRight')
+    nextIdx = (index + 1) % count
+  else if (event.key === 'ArrowLeft')
+    nextIdx = (index - 1 + count) % count
+  else if (event.key === 'Home')
+    nextIdx = 0
+  else if (event.key === 'End')
+    nextIdx = count - 1
 
-  if (nextIdx === null) return
+  if (nextIdx === null)
+    return
   event.preventDefault()
   const target = props.options[nextIdx]
-  if (target) model.value = target.value
+  if (target)
+    model.value = target.value
 }
 </script>
 
@@ -64,7 +72,9 @@ function onKeydown(event: KeyboardEvent, index: number) {
   </div>
 
   <fieldset v-else class="ui-segmented" :class="`ui-segmented--${size}`">
-    <legend class="sr-only">{{ legend }}</legend>
+    <legend class="sr-only">
+      {{ legend }}
+    </legend>
     <button
       v-for="opt in options"
       :key="opt.value"
@@ -104,21 +114,21 @@ function onKeydown(event: KeyboardEvent, index: number) {
       height: var(--control-md);
       padding: 0 var(--space-sm);
       border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+    }
 
-      &--active {
-        background: transparent;
-        box-shadow: none;
-        color: var(--color-text-primary);
+    .ui-segmented__btn--active {
+      background: transparent;
+      box-shadow: none;
+      color: var(--color-text-primary);
 
-        &::after {
-          content: '';
-          position: absolute;
-          left: 0;
-          right: 0;
-          bottom: -1px;
-          height: 2px;
-          background: var(--color-weapon);
-        }
+      &::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 2px;
+        background: var(--color-weapon);
       }
     }
   }
@@ -138,14 +148,17 @@ function onKeydown(event: KeyboardEvent, index: number) {
     border: 0;
     border-radius: var(--radius-xs);
     white-space: nowrap;
+
     @include optical-text;
 
     > span {
       @include optical-text;
     }
+
     transition:
       color var(--transition-fast),
       background-color var(--transition-fast);
+
     @include focus-ring;
 
     &:hover {
@@ -167,6 +180,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
 
   &__badge {
     @include tabular-nums;
+
     padding: 1px 6px;
     font-size: var(--text-2xs);
     font-weight: 600;

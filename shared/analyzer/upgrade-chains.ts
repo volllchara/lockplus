@@ -18,11 +18,13 @@ export function buildUpgradeGraph(items: Record<number, CatalogItem>): UpgradeGr
 
   const directComponentsById = new Map<number, CatalogItem[]>()
   for (const item of Object.values(items)) {
-    if (item.componentClasses.length === 0) continue
+    if (item.componentClasses.length === 0)
+      continue
     const comps: CatalogItem[] = []
     for (const cn of item.componentClasses) {
       const comp = byClass.get(cn)
-      if (comp) comps.push(comp)
+      if (comp)
+        comps.push(comp)
     }
     if (comps.length > 0) {
       directComponentsById.set(item.id, comps)
@@ -33,10 +35,12 @@ export function buildUpgradeGraph(items: Record<number, CatalogItem>): UpgradeGr
 
   function collectAncestors(id: number, stack = new Set<number>()): Set<number> {
     const cached = ancestorsById.get(id)
-    if (cached) return cached
+    if (cached)
+      return cached
 
     const result = new Set<number>()
-    if (stack.has(id)) return result
+    if (stack.has(id))
+      return result
     stack.add(id)
 
     const direct = directComponentsById.get(id) ?? []
@@ -65,9 +69,11 @@ export function areItemsInSameUpgradeChain(
   itemA: number,
   itemB: number,
 ): boolean {
-  if (itemA === itemB) return true
+  if (itemA === itemB)
+    return true
   const ancA = graph.ancestorsById.get(itemA)
-  if (ancA?.has(itemB)) return true
+  if (ancA?.has(itemB))
+    return true
   const ancB = graph.ancestorsById.get(itemB)
   return Boolean(ancB?.has(itemA))
 }

@@ -1,9 +1,9 @@
-import manifestData from '../generated/local-assets.json'
 import type { DeadlockSemanticIcons } from '../types/deadlock'
+import manifestData from '../generated/local-assets.json'
 
 interface LocalAssetsManifest {
   icons: Partial<Record<keyof DeadlockSemanticIcons, string>>
-  heroes: Record<string, { small?: string; card?: string }>
+  heroes: Record<string, { small?: string, card?: string }>
   items: Record<string, string>
   ranks: Record<string, Record<string, string>>
 }
@@ -31,7 +31,8 @@ export function mergeLocalRankImages(
   remoteImages: Record<string, string>,
 ): Record<string, string> {
   const localTier = localAssets.ranks[String(tier)]
-  if (!localTier) return remoteImages
+  if (!localTier)
+    return remoteImages
 
   const merged: Record<string, string> = { ...remoteImages }
   if (localTier.large) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowUpRight, Info } from 'lucide-vue-next'
 import type { CatalogItem, RecommendationStatus, SlotRole } from '~~/shared/types/deadlock'
+import { ArrowUpRight, Info } from '@lucide/vue'
 import { formatDuration, formatSoulsExact } from '~/utils/formatters'
 
 const props = withDefaults(
@@ -36,20 +36,31 @@ const props = withDefaults(
 )
 
 const tierRoman = computed(() => {
-  const map: Record<number, string> = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' }
+  const map: Record<number, string> = {
+    1: 'I',
+    2: 'II',
+    3: 'III',
+    4: 'IV',
+    5: 'V',
+  }
   return map[props.item.tier] ?? String(props.item.tier)
 })
 
 const statusMeta = computed(() => {
-  if (!props.status) return null
-  if (props.status === 'keep') return { label: 'В билде', tone: 'good' as const }
-  if (props.status === 'replace') return { label: 'Заменить', tone: 'danger' as const }
+  if (!props.status)
+    return null
+  if (props.status === 'keep')
+    return { label: 'В билде', tone: 'good' as const }
+  if (props.status === 'replace')
+    return { label: 'Заменить', tone: 'danger' as const }
   return { label: 'Добрать', tone: 'warn' as const }
 })
 
 const roleMeta = computed(() => {
-  if (!props.role || props.role === 'core') return null
-  if (props.role === 'counter') return { label: 'Контр', tone: 'spirit' as const }
+  if (!props.role || props.role === 'core')
+    return null
+  if (props.role === 'counter')
+    return { label: 'Контр', tone: 'spirit' as const }
   return { label: '4.8k', tone: 'soul' as const }
 })
 </script>
@@ -85,7 +96,9 @@ const roleMeta = computed(() => {
 
     <div class="item-card__body">
       <div class="item-card__top">
-        <component :is="headingTag" class="item-card__name">{{ item.name }}</component>
+        <component :is="headingTag" class="item-card__name">
+          {{ item.name }}
+        </component>
 
         <div class="item-card__right">
           <UiBadge v-if="roleMeta" :tone="roleMeta.tone">
@@ -111,7 +124,9 @@ const roleMeta = computed(() => {
 
       <dl class="item-card__meta">
         <div class="item-card__meta-pair">
-          <dt class="sr-only">Стоимость</dt>
+          <dt class="sr-only">
+            Стоимость
+          </dt>
           <dd class="item-card__cost">
             <SoulIcon :size="11" />
             {{ formatSoulsExact(item.cost) }}
@@ -122,7 +137,9 @@ const roleMeta = computed(() => {
           v-if="wpaLow !== null && wpaLow !== undefined && Math.abs(wpaLow) >= 0.2"
           class="item-card__meta-pair"
         >
-          <dt class="sr-only">Чистый вклад в вероятность победы (WPA)</dt>
+          <dt class="sr-only">
+            Чистый вклад в вероятность победы (WPA)
+          </dt>
           <dd
             class="item-card__wr"
             :class="wpaLow > 0 ? 'item-card__wr--pos' : 'item-card__wr--neg'"
@@ -134,7 +151,9 @@ const roleMeta = computed(() => {
           v-else-if="flowWinRateDelta !== null && flowWinRateDelta !== undefined && Math.abs(flowWinRateDelta) >= 0.2"
           class="item-card__meta-pair"
         >
-          <dt class="sr-only">Влияние на винрейт</dt>
+          <dt class="sr-only">
+            Влияние на винрейт
+          </dt>
           <dd
             class="item-card__wr"
             :class="flowWinRateDelta > 0 ? 'item-card__wr--pos' : 'item-card__wr--neg'"
@@ -143,23 +162,35 @@ const roleMeta = computed(() => {
           </dd>
         </div>
         <div v-else-if="matchupWinRate !== null && matchupWinRate !== undefined" class="item-card__meta-pair">
-          <dt class="sr-only">Винрейт против пика</dt>
+          <dt class="sr-only">
+            Винрейт против пика
+          </dt>
           <dd class="item-card__wr item-card__wr--pos">
             {{ matchupWinRate.toFixed(1) }}% vs пик
           </dd>
         </div>
         <div v-else-if="winRate !== null && winRate !== undefined" class="item-card__meta-pair">
-          <dt class="sr-only">Средний винрейт</dt>
-          <dd class="item-card__wr">{{ winRate.toFixed(1) }}% WR</dd>
+          <dt class="sr-only">
+            Средний винрейт
+          </dt>
+          <dd class="item-card__wr">
+            {{ winRate.toFixed(1) }}% WR
+          </dd>
         </div>
 
         <div v-if="pickRatePct !== null && pickRatePct !== undefined" class="item-card__meta-pair">
-          <dt class="sr-only">Пикрейт на ранге</dt>
-          <dd class="item-card__muted">{{ Math.round(pickRatePct) }}% pick</dd>
+          <dt class="sr-only">
+            Пикрейт на ранге
+          </dt>
+          <dd class="item-card__muted">
+            {{ Math.round(pickRatePct) }}% pick
+          </dd>
         </div>
 
         <div v-if="timeS !== null && timeS !== undefined" class="item-card__meta-pair">
-          <dt class="sr-only">{{ timeLabel || 'Время покупки' }}</dt>
+          <dt class="sr-only">
+            {{ timeLabel || 'Время покупки' }}
+          </dt>
           <dd class="item-card__muted">
             <time :datetime="`PT${Math.round(timeS)}S`">
               {{ timeLabel ? `${timeLabel} ` : '' }}{{ formatDuration(timeS) }}
@@ -173,7 +204,9 @@ const roleMeta = computed(() => {
         Из: {{ upgradesFrom.join(' + ') }}
       </p>
 
-      <p v-if="note" class="item-card__note">{{ note }}</p>
+      <p v-if="note" class="item-card__note">
+        {{ note }}
+      </p>
     </div>
   </article>
 </template>
@@ -261,7 +294,7 @@ const roleMeta = computed(() => {
     font-weight: 700;
     line-height: 1.3;
     color: var(--color-text-primary);
-    background: rgba(8, 10, 14, 0.88);
+    background: rgb(8, 10, 14, 0.88);
     border-radius: 2px;
   }
 
@@ -318,6 +351,7 @@ const roleMeta = computed(() => {
     color: var(--color-text-muted);
     border-radius: var(--radius-xs);
     cursor: help;
+
     @include focus-ring;
 
     &:hover,
@@ -381,13 +415,16 @@ const roleMeta = computed(() => {
     display: inline-flex;
     align-items: center;
     gap: 3px;
+
     @include tabular-nums;
+
     font-weight: 600;
     color: var(--color-soul);
   }
 
   &__wr {
     @include tabular-nums;
+
     color: var(--color-text-secondary);
 
     &--pos {
@@ -402,6 +439,7 @@ const roleMeta = computed(() => {
 
   &__muted {
     @include tabular-nums;
+
     color: var(--color-text-muted);
   }
 
