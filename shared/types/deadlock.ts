@@ -397,6 +397,10 @@ export interface ItemStatEntry {
   avgSellTimeS: number
 }
 
+export interface EnemyHeroItemStatEntry extends ItemStatEntry {
+  enemyHeroId: number
+}
+
 interface ItemFlowNode {
   column: number
   itemId: number
@@ -440,6 +444,11 @@ export interface ItemWpaEntry {
   grade: WpaGradeLabel
   purchases: number
   effectivePurchases: number
+}
+
+export interface ItemWpaStateEntry extends ItemWpaEntry {
+  bucket: number
+  standardError: number
 }
 
 export interface ItemPairStat {
@@ -651,6 +660,16 @@ export interface BuildInsight {
   suggestedItems: CatalogItem[]
 }
 
+export interface BuildEfficiencyBreakdown {
+  overallScore: number
+  utilityRatioPct: number
+  investmentEfficiencyPct: number
+  threatCoveragePct: number
+  ehpEfficiencyPct: number
+  actualEhp: number
+  recommendedEhp: number
+}
+
 export interface MatchBuildAnalysis {
   matchId: number
   durationS: number
@@ -683,6 +702,7 @@ export interface MatchBuildAnalysis {
   threatProfile: ThreatProfile
   investments: InvestmentComparisonSummary
   buildAlignmentScore: number
+  efficiencyBreakdown?: BuildEfficiencyBreakdown
   actualBuild: ActualBuildItem[]
   recommendedBuild: RecommendedItem[]
   purchaseOrder: PurchaseStep[]
@@ -692,9 +712,11 @@ export interface MatchBuildAnalysis {
     baselineSampleMatches: number
     matchupSampleMatches: number
     usedMatchupStats: boolean
+    usedBucketedEnemyStats?: boolean
     usedFlowStats: boolean
     usedSynergyStats: boolean
     usedWpaStats: boolean
+    usedStateWpaStats?: boolean
     usedLaneStats: boolean
     minBadgeUsed: number
     optimizerRuntimeMs: number

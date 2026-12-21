@@ -147,10 +147,12 @@ export default defineEventHandler(async (event) => {
       catalog,
       baselineItemStats,
       matchupItemStats: analytics.matchupStats,
+      enemyBucketStats: analytics.enemyBucketStats,
       laneItemStats: analytics.laneStats,
       flowData: analytics.flowData,
       pairStats: analytics.pairStats,
       wpaStats: analytics.wpaStats,
+      stateWpaStats: analytics.stateWpaStats,
       minBadgeUsed: analytics.effectiveMinBadge,
     })
 

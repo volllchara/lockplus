@@ -627,4 +627,100 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
     // Local Leave-One-Out marginal impact should be computed for actual build items
     expect(result.actualBuild.some(a => a.marginalImpact !== null)).toBe(true)
   })
+
+  it('integrates bucketed enemy_hero Empirical Bayes lift, state-conditioned WPA, and archetype-aware Build Efficiency Score', () => {
+    const catalog = buildVindictaCatalog()
+    const { baseStats, flowData, pairStats } = buildVindictaStats()
+    const match = createVindictaMatch('spirit_heal_cc')
+    // Player is behind in economy -> stateWpa behind buckets should boost Spellbreaker (35)
+    match.players[0]!.netWorth = 34000
+
+    const result = analyzeMatchBuild({
+      match,
+      targetAccountId: 42,
+      catalog,
+      baselineItemStats: baseStats,
+      matchupItemStats: [],
+      enemyBucketStats: [
+        {
+          enemyHeroId: 2, // Seven
+          itemId: 35, // Spellbreaker
+          wins: 590,
+          losses: 410,
+          matches: 1000,
+          sold: 20,
+          avgBuyTimeS: 1400,
+          avgSellTimeS: 0,
+        },
+      ],
+      flowData,
+      pairStats,
+      wpaStats: [
+        {
+          itemId: 35,
+          wpa: 1.8,
+          wpaLow: 1.1,
+          wpaHigh: 2.5,
+          grade: 'better',
+          purchases: 800,
+          effectivePurchases: 600,
+        },
+      ],
+      stateWpaStats: [
+        {
+          itemId: 35,
+          bucket: 20,
+          standardError: 0.5,
+          wpa: 3.4,
+          wpaLow: 2.1,
+          wpaHigh: 4.7,
+          grade: 'clearly_better',
+          purchases: 320,
+          effectivePurchases: 240,
+        },
+        {
+          itemId: 35,
+          bucket: 30,
+          standardError: 0.5,
+          wpa: 3.2,
+          wpaLow: 1.9,
+          wpaHigh: 4.5,
+          grade: 'clearly_better',
+          purchases: 340,
+          effectivePurchases: 260,
+        },
+      ],
+      minBadgeUsed: 85,
+    })
+
+    expect(result.statsMeta.usedBucketedEnemyStats).toBe(true)
+    expect(result.statsMeta.usedStateWpaStats).toBe(true)
+    expect(result.efficiencyBreakdown).toBeDefined()
+    expect(result.efficiencyBreakdown?.overallScore).toBe(result.buildAlignmentScore)
+
+    const spellbreaker = result.recommendedBuild.find(r => r.item.id === 35)
+    expect(spellbreaker).toBeDefined()
+    expect(spellbreaker?.reasons.some(r => r.includes('Seven'))).toBe(true)
+
+    // Verify exact copy of recommended build achieves 100% utility ratio and high overall efficiency
+    const perfectMatch = createVindictaMatch('spirit_heal_cc')
+    perfectMatch.players[0]!.netWorth = 34000
+    perfectMatch.players[0]!.items = result.recommendedBuild.map((rec, idx) => ({
+      itemId: rec.item.id,
+      gameTimeS: 180 + idx * 140,
+      soldTimeS: 0,
+    }))
+    const perfectRes = analyzeMatchBuild({
+      match: perfectMatch,
+      targetAccountId: 42,
+      catalog,
+      baselineItemStats: baseStats,
+      matchupItemStats: [],
+      flowData,
+      pairStats,
+      minBadgeUsed: 85,
+    })
+    expect(perfectRes.efficiencyBreakdown?.utilityRatioPct).toBeGreaterThanOrEqual(90)
+    expect(perfectRes.buildAlignmentScore).toBeGreaterThan(result.buildAlignmentScore)
+  })
 })

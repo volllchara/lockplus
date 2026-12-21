@@ -17,12 +17,14 @@ import type {
   CostBonusStep,
   DeadlockCatalog,
   DeadlockSemanticIcons,
+  EnemyHeroItemStatEntry,
   HeroCostBonuses,
   ItemFlowData,
   ItemPairStat,
   ItemSlotType,
   ItemStatEntry,
   ItemWpaEntry,
+  ItemWpaStateEntry,
   MatchPlayer,
   NormalizedMatch,
   RankTierInfo,
@@ -392,9 +394,11 @@ const MAX_CACHED_SCOPED_STATS = 128
 
 interface HeroCoreAnalyticsBundle {
   baselineStats: ItemStatEntry[]
+  enemyBucketStats: EnemyHeroItemStatEntry[]
   flowData: ItemFlowData | null
   pairStats: ItemPairStat[]
   wpaStats: ItemWpaEntry[]
+  stateWpaStats: ItemWpaStateEntry[]
 }
 
 let catalogCache: { data: DeadlockCatalog, expiresAt: number } | null = null
@@ -887,9 +891,38 @@ function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
   }))
 }
 
+function mapEnemyBucketItemStats(rows: ItemStats[]): EnemyHeroItemStatEntry[] {
+  return rows
+    .filter(row => row.bucket > 0)
+    .map(row => ({
+      enemyHeroId: row.bucket,
+      itemId: row.item_id,
+      wins: row.wins,
+      losses: row.losses,
+      matches: row.matches,
+      sold: row.sold ?? 0,
+      avgBuyTimeS: row.avg_buy_time_s ?? 0,
+      avgSellTimeS: row.avg_sell_time_s ?? 0,
+    }))
+}
+
 function mapWpaStats(rows: ItemWpaStats[]): ItemWpaEntry[] {
   return rows.map(row => ({
     itemId: row.item_id,
+    wpa: row.wpa,
+    wpaLow: row.wpa_low,
+    wpaHigh: row.wpa_high,
+    grade: row.grade,
+    purchases: row.purchases,
+    effectivePurchases: row.effective_purchases,
+  }))
+}
+
+function mapStateWpaStats(rows: ItemWpaStats[]): ItemWpaStateEntry[] {
+  return rows.map(row => ({
+    itemId: row.item_id,
+    bucket: row.bucket,
+    standardError: row.standard_error,
     wpa: row.wpa,
     wpaLow: row.wpa_low,
     wpaHigh: row.wpa_high,
@@ -926,7 +959,7 @@ async function fetchHeroCoreAnalytics(
   const promise = (async (): Promise<HeroCoreAnalyticsBundle> => {
     const clients = createApiClients()
 
-    const [rawStats, rawFlow, rawPairs, rawWpa] = await Promise.all([
+    const [rawStats, rawEnemyBuckets, rawFlow, rawPairs, rawWpa, rawStateWpa] = await Promise.all([
       withClickhouseSlot(() =>
         runApiCall(() =>
           clients.analytics.itemStats({
@@ -934,6 +967,18 @@ async function fetchHeroCoreAnalytics(
             gameMode: apiGameMode,
             minAverageBadge: tierBadge,
             minMatches: 35,
+            minUnixTimestamp,
+          }),
+        ),
+      ).catch(() => [] as ItemStats[]),
+      withClickhouseSlot(() =>
+        runApiCall(() =>
+          clients.analytics.itemStats({
+            heroId,
+            bucket: 'enemy_hero',
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 25,
             minUnixTimestamp,
           }),
         ),
@@ -973,9 +1018,23 @@ async function fetchHeroCoreAnalytics(
             ),
           ).catch(() => [] as ItemWpaStats[])
         : Promise.resolve([] as ItemWpaStats[]),
+      apiGameMode === 'normal'
+        ? withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.itemWpaStats({
+                heroIds: String(heroId),
+                bucket: 'win_probability',
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+                minPurchases: 20,
+              }),
+            ),
+          ).catch(() => [] as ItemWpaStats[])
+        : Promise.resolve([] as ItemWpaStats[]),
     ])
 
     const baselineStats = mapItemStats(rawStats)
+    const enemyBucketStats = mapEnemyBucketItemStats(rawEnemyBuckets)
 
     const flowData: ItemFlowData | null
       = rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
@@ -1017,12 +1076,15 @@ async function fetchHeroCoreAnalytics(
       }))
 
     const wpaStats = mapWpaStats(rawWpa)
+    const stateWpaStats = mapStateWpaStats(rawStateWpa)
 
     const bundle: HeroCoreAnalyticsBundle = {
       baselineStats,
+      enemyBucketStats,
       flowData,
       pairStats,
       wpaStats,
+      stateWpaStats,
     }
 
     // Prevent cache poisoning: never cache completely empty bundles caused by transient 503/429 failures
@@ -1138,10 +1200,12 @@ export async function fetchRankFilteredHeroAnalytics(params: {
   effectiveMinBadge: number
   baselineStats: ItemStatEntry[]
   matchupStats: ItemStatEntry[]
+  enemyBucketStats: EnemyHeroItemStatEntry[]
   laneStats: ItemStatEntry[]
   flowData: ItemFlowData | null
   pairStats: ItemPairStat[]
   wpaStats: ItemWpaEntry[]
+  stateWpaStats: ItemWpaStateEntry[]
 }> {
   const {
     heroId,
@@ -1185,18 +1249,23 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs)
   }
 
+  const enemySet = new Set(enemyHeroIds)
+  const matchEnemyBuckets = core.enemyBucketStats.filter(row => enemySet.has(row.enemyHeroId))
+
   const [matchupStats, laneStats] = await Promise.all([
-    fetchScopedEnemyItemStats({
-      heroId,
-      enemyHeroIds,
-      sameLaneFilter: false,
-      tierBadge: effectiveMinBadge,
-      apiGameMode,
-      minUnixTimestamp: activeMinTs,
-      minMatches: 25,
-      ttlMs: MATCHUP_ANALYTICS_TTL_MS,
-      signal,
-    }),
+    matchEnemyBuckets.length > 0
+      ? Promise.resolve([] as ItemStatEntry[])
+      : fetchScopedEnemyItemStats({
+          heroId,
+          enemyHeroIds,
+          sameLaneFilter: false,
+          tierBadge: effectiveMinBadge,
+          apiGameMode,
+          minUnixTimestamp: activeMinTs,
+          minMatches: 25,
+          ttlMs: MATCHUP_ANALYTICS_TTL_MS,
+          signal,
+        }),
     fetchScopedEnemyItemStats({
       heroId,
       enemyHeroIds: laneEnemyHeroIds,
@@ -1214,10 +1283,12 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     effectiveMinBadge,
     baselineStats: core.baselineStats,
     matchupStats,
+    enemyBucketStats: matchEnemyBuckets,
     laneStats,
     flowData: core.flowData,
     pairStats: core.pairStats,
     wpaStats: core.wpaStats,
+    stateWpaStats: core.stateWpaStats,
   }
 }
 
