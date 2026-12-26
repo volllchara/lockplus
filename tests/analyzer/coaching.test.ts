@@ -375,7 +375,7 @@ describe('buildMatchCoachingReport', () => {
 
     const performanceCurve: PerformanceCurvePoint[] = [
       {
-        gameTimePct: 30,
+        gameTimeS: 540,
         netWorthAvg: 8800,
         netWorthStd: 1400,
         creepKillsAvg: 50,
@@ -392,7 +392,7 @@ describe('buildMatchCoachingReport', () => {
         samples: 2000,
       },
       {
-        gameTimePct: 100,
+        gameTimeS: 1800,
         netWorthAvg: 37000,
         netWorthStd: 6000,
         creepKillsAvg: 160,
@@ -509,5 +509,119 @@ describe('buildMatchCoachingReport', () => {
     expect(report.economy.avgUnspentSouls).toBe(1700)
     expect(report.abilities.avgUnspentAp).toBe(1.2)
     expect(report.topActions.some(a => a.id === 'action-unspent-gold')).toBe(false)
+  })
+
+  it('interpolates absolute-time performance curves accurately on short and long matches', () => {
+    const catalog = createCoachingCatalog()
+    const absoluteCurve: PerformanceCurvePoint[] = [
+      {
+        gameTimeS: 540,
+        netWorthAvg: 8400,
+        netWorthStd: 1200,
+        creepKillsAvg: 48,
+        neutralKillsAvg: 4,
+        deniesAvg: 5,
+        playerDamageAvg: 6500,
+        bossDamageAvg: 1000,
+        deathsAvg: 1.0,
+        goldLaneCreepAvg: 5000,
+        goldNeutralCreepAvg: 800,
+        goldBreakableAvg: 500,
+        goldBossAvg: 400,
+        permanentBuffsAvg: 2,
+        samples: 1500,
+      },
+      {
+        gameTimeS: 1080,
+        netWorthAvg: 19800,
+        netWorthStd: 3000,
+        creepKillsAvg: 95,
+        neutralKillsAvg: 18,
+        deniesAvg: 7,
+        playerDamageAvg: 18000,
+        bossDamageAvg: 4500,
+        deathsAvg: 2.5,
+        goldLaneCreepAvg: 9000,
+        goldNeutralCreepAvg: 3000,
+        goldBreakableAvg: 1200,
+        goldBossAvg: 1500,
+        permanentBuffsAvg: 5,
+        samples: 1200,
+      },
+      {
+        gameTimeS: 2700,
+        netWorthAvg: 54000,
+        netWorthStd: 7000,
+        creepKillsAvg: 220,
+        neutralKillsAvg: 65,
+        deniesAvg: 11,
+        playerDamageAvg: 58000,
+        bossDamageAvg: 18000,
+        deathsAvg: 6.4,
+        goldLaneCreepAvg: 19000,
+        goldNeutralCreepAvg: 11000,
+        goldBreakableAvg: 3500,
+        goldBossAvg: 6000,
+        permanentBuffsAvg: 15,
+        samples: 400,
+      },
+      {
+        gameTimeS: 4200,
+        netWorthAvg: 120000,
+        netWorthStd: 500,
+        creepKillsAvg: 400,
+        neutralKillsAvg: 120,
+        deniesAvg: 15,
+        playerDamageAvg: 120000,
+        bossDamageAvg: 35000,
+        deathsAvg: 14,
+        goldLaneCreepAvg: 30000,
+        goldNeutralCreepAvg: 20000,
+        goldBreakableAvg: 5000,
+        goldBossAvg: 10000,
+        permanentBuffsAvg: 20,
+        samples: 2, // noisy low-sample tail should be ignored
+      },
+    ]
+
+    const shortMatch = createRichMatch()
+    shortMatch.durationS = 1080 // 18 min
+    shortMatch.players[0]!.netWorth = 19800
+    const shortTarget = shortMatch.players[0]!
+    const shortReport = buildMatchCoachingReport({
+      match: shortMatch,
+      targetPlayer: shortTarget,
+      catalog,
+      threatProfile: buildThreatProfile(shortMatch, shortTarget, catalog),
+      insights: [],
+      buildAlignmentScore: 80,
+      performanceCurve: absoluteCurve,
+    })
+
+    // 19800 / 18m = 1100 souls/min; 9:00 benchmark stays at 540s (8400), not shifted to 50% of avg match
+    expect(shortReport.laning.benchNetWorthAt9m).toBe(8400)
+    expect(shortReport.economy.benchSoulsPerMin).toBe(1100)
+    expect(shortReport.economy.netWorthZScore).toBe(0)
+    expect(shortReport.positioning.benchDeaths).toBe(2.5)
+
+    const longMatch = createRichMatch()
+    longMatch.durationS = 2700 // 45 min
+    longMatch.players[0]!.netWorth = 54000
+    const longTarget = longMatch.players[0]!
+    const longReport = buildMatchCoachingReport({
+      match: longMatch,
+      targetPlayer: longTarget,
+      catalog,
+      threatProfile: buildThreatProfile(longMatch, longTarget, catalog),
+      insights: [],
+      buildAlignmentScore: 80,
+      performanceCurve: absoluteCurve,
+    })
+
+    // 54000 / 45m = 1200 souls/min; positioning benchDeaths interpolates at 2700s (6.4)
+    expect(longReport.laning.benchNetWorthAt9m).toBe(8400)
+    expect(longReport.economy.benchSoulsPerMin).toBe(1200)
+    expect(longReport.economy.netWorthZScore).toBe(0)
+    expect(longReport.positioning.benchDeaths).toBe(6.4)
   })
 })

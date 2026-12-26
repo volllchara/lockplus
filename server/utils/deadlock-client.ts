@@ -166,6 +166,34 @@ export function isAbortError(err: unknown): boolean {
   return e.code === 'ERR_CANCELED' || e.name === 'CanceledError' || e.name === 'AbortError'
 }
 
+function createAbortError(): Error {
+  const cancel = new Error('Aborted')
+  cancel.name = 'AbortError'
+  return cancel
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal)
+    return promise
+  if (signal.aborted)
+    return Promise.reject(createAbortError())
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(createAbortError())
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(err)
+      },
+    )
+  })
+}
+
 function extractHttpErrorInfo(err: unknown): { status: number, retryAfter: string | null } {
   if (typeof err === 'object' && err !== null) {
     if ('response' in err) {
@@ -416,6 +444,9 @@ const scopedItemStatsCache = new Map<string, { data: ItemStatEntry[], expiresAt:
 
 const inFlightHeroAnalytics = new Map<string, Promise<HeroCoreAnalyticsBundle>>()
 const inFlightScopedStats = new Map<string, Promise<ItemStatEntry[]>>()
+const inFlightMatches = new Map<string, Promise<NormalizedMatch>>()
+let inFlightCatalog: Promise<DeadlockCatalog> | null = null
+let inFlightIcons: Promise<DeadlockSemanticIcons> | null = null
 
 function setBoundedCache<V>(
   map: Map<string, { data: V, expiresAt: number }>,
@@ -450,32 +481,41 @@ export async function fetchDeadlockIcons(): Promise<DeadlockSemanticIcons> {
   if (iconsCache && iconsCache.expiresAt > Date.now()) {
     return iconsCache.data
   }
-
-  const clients = createApiClients()
-  const [iconsTree, imagesTree] = await Promise.all([
-    runApiCall(() => clients.assetsBucket.icons()).catch(() => ({})),
-    runApiCall(() => clients.assetsBucket.images()).catch(() => ({})),
-  ])
-
-  const urls: string[] = []
-  collectLeafUrls(iconsTree, urls)
-  collectLeafUrls(imagesTree, urls)
-
-  const resolved = {} as DeadlockSemanticIcons
-  let resolvedCount = 0
-  for (const [key, suffix] of Object.entries(ICON_ASSET_SUFFIXES) as Array<
-    [keyof DeadlockSemanticIcons, string]
-  >) {
-    const found = urls.find(url => url.endsWith(`/${suffix}`) || url.endsWith(suffix)) ?? ''
-    resolved[key] = found
-    if (found)
-      resolvedCount += 1
+  if (inFlightIcons) {
+    return inFlightIcons
   }
 
-  if (resolvedCount > 0) {
-    iconsCache = { data: resolved, expiresAt: Date.now() + ICONS_TTL_MS }
-  }
-  return resolved
+  inFlightIcons = (async (): Promise<DeadlockSemanticIcons> => {
+    const clients = createApiClients()
+    const [iconsTree, imagesTree] = await Promise.all([
+      runApiCall(() => clients.assetsBucket.icons()).catch(() => ({})),
+      runApiCall(() => clients.assetsBucket.images()).catch(() => ({})),
+    ])
+
+    const urls: string[] = []
+    collectLeafUrls(iconsTree, urls)
+    collectLeafUrls(imagesTree, urls)
+
+    const resolved = {} as DeadlockSemanticIcons
+    let resolvedCount = 0
+    for (const [key, suffix] of Object.entries(ICON_ASSET_SUFFIXES) as Array<
+      [keyof DeadlockSemanticIcons, string]
+    >) {
+      const found = urls.find(url => url.endsWith(`/${suffix}`) || url.endsWith(suffix)) ?? ''
+      resolved[key] = found
+      if (found)
+        resolvedCount += 1
+    }
+
+    if (resolvedCount > 0) {
+      iconsCache = { data: resolved, expiresAt: Date.now() + ICONS_TTL_MS }
+    }
+    return resolved
+  })().finally(() => {
+    inFlightIcons = null
+  })
+
+  return inFlightIcons
 }
 
 function buildCatalogAbilities(rawAbilities: Item[]): {
@@ -629,70 +669,79 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
   if (catalogCache && catalogCache.expiresAt > Date.now()) {
     return catalogCache.data
   }
+  if (inFlightCatalog) {
+    return inFlightCatalog
+  }
 
-  const clients = createApiClients()
-  const [rawHeroes, rawItems, rawItemsRu, rawRanks, rawAbilities, rawGeneric, rawMisc, rawPatchDays, rawMap]
-    = await Promise.all([
-      runApiCall(() => clients.heroes.listHeroes()),
-      runApiCall(() => clients.items.getItemsByType({ type: 'upgrade' })),
-      runApiCall(() => clients.items.getItemsByType({ type: 'upgrade', language: 'russian' })).catch(
-        () => [] as Item[],
-      ),
-      runApiCall(() => clients.ranks.listRanks()).catch(() => [] as Rank[]),
-      runApiCall(() => clients.items.getItemsByType({ type: 'ability' })).catch(() => [] as Item[]),
-      runApiCall(() => clients.genericData.getGenericData({ language: 'russian' })).catch(
-        () => null as GenericData | null,
-      ),
-      runApiCall(() => clients.miscEntities.listMiscEntities({ language: 'russian' })).catch(
-        () => [] as MiscEntity[],
-      ),
-      runApiCall(() => clients.patches.bigPatchDays()).catch(() => [] as string[]),
-      runApiCall(() => clients.map.getMap()).catch(() => null as MapData | null),
-    ])
+  inFlightCatalog = (async (): Promise<DeadlockCatalog> => {
+    const clients = createApiClients()
+    const [rawHeroes, rawItems, rawItemsRu, rawRanks, rawAbilities, rawGeneric, rawMisc, rawPatchDays, rawMap]
+      = await Promise.all([
+        runApiCall(() => clients.heroes.listHeroes()),
+        runApiCall(() => clients.items.getItemsByType({ type: 'upgrade' })),
+        runApiCall(() => clients.items.getItemsByType({ type: 'upgrade', language: 'russian' })).catch(
+          () => [] as Item[],
+        ),
+        runApiCall(() => clients.ranks.listRanks()).catch(() => [] as Rank[]),
+        runApiCall(() => clients.items.getItemsByType({ type: 'ability' })).catch(() => [] as Item[]),
+        runApiCall(() => clients.genericData.getGenericData({ language: 'russian' })).catch(
+          () => null as GenericData | null,
+        ),
+        runApiCall(() => clients.miscEntities.listMiscEntities({ language: 'russian' })).catch(
+          () => [] as MiscEntity[],
+        ),
+        runApiCall(() => clients.patches.bigPatchDays()).catch(() => [] as string[]),
+        runApiCall(() => clients.map.getMap()).catch(() => null as MapData | null),
+      ])
 
-  const ruItemSummaryById = new Map<number, string>()
-  for (const it of rawItemsRu) {
-    if (!isUpgradeItem(it))
-      continue
-    const ruSummary
-      = stripMarkup(it.description?.desc)
-        || stripMarkup(it.description?.active)
-        || stripMarkup(it.description?.passive)
-    if (ruSummary) {
-      ruItemSummaryById.set(it.id, ruSummary)
+    const ruItemSummaryById = new Map<number, string>()
+    for (const it of rawItemsRu) {
+      if (!isUpgradeItem(it))
+        continue
+      const ruSummary
+        = stripMarkup(it.description?.desc)
+          || stripMarkup(it.description?.active)
+          || stripMarkup(it.description?.passive)
+      if (ruSummary) {
+        ruItemSummaryById.set(it.id, ruSummary)
+      }
     }
-  }
 
-  const { abilities, abilitiesByClass, rawByClass } = buildCatalogAbilities(rawAbilities)
-  const heroes = buildCatalogHeroes(rawHeroes, rawByClass)
-  const items = buildCatalogItems(rawItems, ruItemSummaryById)
-  const permanentBuffs = buildCatalogPermanentBuffs(rawMisc)
-  const lanes = buildCatalogLanes(rawGeneric)
-  const latestBigPatchTs = parseLatestBigPatchTimestamp(rawPatchDays)
+    const { abilities, abilitiesByClass, rawByClass } = buildCatalogAbilities(rawAbilities)
+    const heroes = buildCatalogHeroes(rawHeroes, rawByClass)
+    const items = buildCatalogItems(rawItems, ruItemSummaryById)
+    const permanentBuffs = buildCatalogPermanentBuffs(rawMisc)
+    const lanes = buildCatalogLanes(rawGeneric)
+    const latestBigPatchTs = parseLatestBigPatchTimestamp(rawPatchDays)
 
-  const ranks: Record<number, RankTierInfo> = {}
-  for (const r of rawRanks) {
-    ranks[r.tier] = {
-      tier: r.tier,
-      name: r.name,
-      color: r.color || DEFAULT_RANK_COLOR,
-      images: mergeLocalRankImages(r.tier, normalizeRankImages(r.images)),
+    const ranks: Record<number, RankTierInfo> = {}
+    for (const r of rawRanks) {
+      ranks[r.tier] = {
+        tier: r.tier,
+        name: r.name,
+        color: r.color || DEFAULT_RANK_COLOR,
+        images: mergeLocalRankImages(r.tier, normalizeRankImages(r.images)),
+      }
     }
-  }
 
-  const data: DeadlockCatalog = {
-    heroes,
-    items,
-    ranks,
-    abilities,
-    abilitiesByClass,
-    permanentBuffs,
-    lanes,
-    map: buildCatalogMap(rawMap),
-    latestBigPatchTs,
-  }
-  catalogCache = { data, expiresAt: Date.now() + CATALOG_TTL_MS }
-  return data
+    const data: DeadlockCatalog = {
+      heroes,
+      items,
+      ranks,
+      abilities,
+      abilitiesByClass,
+      permanentBuffs,
+      lanes,
+      map: buildCatalogMap(rawMap),
+      latestBigPatchTs,
+    }
+    catalogCache = { data, expiresAt: Date.now() + CATALOG_TTL_MS }
+    return data
+  })().finally(() => {
+    inFlightCatalog = null
+  })
+
+  return inFlightCatalog
 }
 
 async function fetchSteamProfilesSafe(
@@ -837,65 +886,79 @@ export async function fetchNormalizedMatch(
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data
   }
+  if (signal?.aborted) {
+    throw createAbortError()
+  }
 
-  const clients = createApiClients()
-  const payload = (await runApiCall(() =>
-    clients.matches.metadata({ matchId: numericId }, { signal }),
-  )) as MatchMetadataPayload
+  let promise = inFlightMatches.get(cacheKey)
+  if (!promise) {
+    promise = (async (): Promise<NormalizedMatch> => {
+      const clients = createApiClients()
+      const payload = (await runApiCall(() =>
+        clients.matches.metadata({ matchId: numericId }),
+      )) as MatchMetadataPayload
 
-  const info = payload.match_info
-  if (!info || !Array.isArray(info.players) || info.players.length === 0) {
-    throw createError({
-      statusCode: 404,
-      statusMessage: 'Метаданные матча не содержат списка игроков.',
+      const info = payload.match_info
+      if (!info || !Array.isArray(info.players) || info.players.length === 0) {
+        throw createError({
+          statusCode: 404,
+          statusMessage: 'Метаданные матча не содержат списка игроков.',
+        })
+      }
+
+      const accountIds = info.players.map(p => p.account_id).filter(id => id > 0)
+      const profileMap = await fetchSteamProfilesSafe(accountIds)
+      const customStatNames = buildCustomStatNameMap(info.custom_user_stats)
+      const players = info.players.map((p, index) =>
+        normalizeMatchPlayer(p, index, profileMap, customStatNames),
+      )
+
+      const averageBadge = resolveMatchAverageBadge(info, players)
+      const { objectives, unlockedSlotsByTeam, walkerUnlockTimesByTeam }
+        = normalizeObjectivesAndFlexSlots(info.objectives)
+      const midBoss = normalizeMidBossEvents(info.mid_boss)
+      const sampleTimesS = Array.isArray(info.damage_matrix?.sample_time_s)
+        ? info.damage_matrix.sample_time_s
+        : undefined
+      const bannedHeroIds = Array.isArray(info.banned_hero_ids) && info.banned_hero_ids.length > 0
+        ? info.banned_hero_ids
+        : undefined
+
+      const normalized: NormalizedMatch = {
+        matchId: info.match_id || numericId,
+        durationS: info.duration_s ?? 1800,
+        startTime: info.start_time ?? 0,
+        winningTeam: info.winning_team === 1
+          ? 1
+          : 0,
+        gameMode: info.game_mode ?? 1,
+        matchMode: info.match_mode ?? 1,
+        averageBadge,
+        unlockedSlotsByTeam,
+        walkerUnlockTimesByTeam,
+        objectives: objectives.length > 0
+          ? objectives
+          : undefined,
+        midBoss: midBoss.length > 0
+          ? midBoss
+          : undefined,
+        sampleTimesS,
+        bannedHeroIds,
+        heroBuildIds: extractHeroBuildIds(info.players),
+        players,
+        damageMatrix: normalizeDamageMatrix(info.damage_matrix),
+      }
+
+      setBoundedCache(matchCache, cacheKey, normalized, MATCH_TTL_MS, MAX_CACHED_MATCHES)
+      return normalized
+    })().finally(() => {
+      inFlightMatches.delete(cacheKey)
     })
+
+    inFlightMatches.set(cacheKey, promise)
   }
 
-  const accountIds = info.players.map(p => p.account_id).filter(id => id > 0)
-  const profileMap = await fetchSteamProfilesSafe(accountIds, signal)
-  const customStatNames = buildCustomStatNameMap(info.custom_user_stats)
-  const players = info.players.map((p, index) =>
-    normalizeMatchPlayer(p, index, profileMap, customStatNames),
-  )
-
-  const averageBadge = resolveMatchAverageBadge(info, players)
-  const { objectives, unlockedSlotsByTeam, walkerUnlockTimesByTeam }
-    = normalizeObjectivesAndFlexSlots(info.objectives)
-  const midBoss = normalizeMidBossEvents(info.mid_boss)
-  const sampleTimesS = Array.isArray(info.damage_matrix?.sample_time_s)
-    ? info.damage_matrix.sample_time_s
-    : undefined
-  const bannedHeroIds = Array.isArray(info.banned_hero_ids) && info.banned_hero_ids.length > 0
-    ? info.banned_hero_ids
-    : undefined
-
-  const normalized: NormalizedMatch = {
-    matchId: info.match_id || numericId,
-    durationS: info.duration_s ?? 1800,
-    startTime: info.start_time ?? 0,
-    winningTeam: info.winning_team === 1
-      ? 1
-      : 0,
-    gameMode: info.game_mode ?? 1,
-    matchMode: info.match_mode ?? 1,
-    averageBadge,
-    unlockedSlotsByTeam,
-    walkerUnlockTimesByTeam,
-    objectives: objectives.length > 0
-      ? objectives
-      : undefined,
-    midBoss: midBoss.length > 0
-      ? midBoss
-      : undefined,
-    sampleTimesS,
-    bannedHeroIds,
-    heroBuildIds: extractHeroBuildIds(info.players),
-    players,
-    damageMatrix: normalizeDamageMatrix(info.damage_matrix),
-  }
-
-  setBoundedCache(matchCache, cacheKey, normalized, MATCH_TTL_MS, MAX_CACHED_MATCHES)
-  return normalized
+  return raceWithAbort(promise, signal)
 }
 
 function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
@@ -953,7 +1016,7 @@ function mapStateWpaStats(rows: ItemWpaStats[]): ItemWpaStateEntry[] {
 
 function mapPerformanceCurve(rows: PlayerPerformanceCurvePoint[]): PerformanceCurvePoint[] {
   return rows.map(pt => ({
-    gameTimePct: pt.game_time,
+    gameTimeS: pt.game_time,
     netWorthAvg: pt.net_worth_avg,
     netWorthStd: pt.net_worth_std,
     creepKillsAvg: pt.creep_kills_avg,
@@ -1085,7 +1148,7 @@ async function fetchHeroCoreAnalytics(
           runApiCall(() =>
             clients.analytics.playerPerformanceCurve({
               heroIds: String(heroId),
-              resolution: 10,
+              resolution: 0,
               gameMode: apiGameMode,
               minAverageBadge: tierBadge,
               minUnixTimestamp,
@@ -1223,16 +1286,12 @@ async function fetchScopedEnemyItemStats(params: {
     return cached.data
   }
 
-  const existing = inFlightScopedStats.get(cacheKey)
-  if (existing) {
-    return existing
-  }
-
-  const promise = withClickhouseSlot(async () => {
-    const clients = createApiClients()
-    const rows = await runApiCall(() =>
-      clients.analytics.itemStats(
-        {
+  let promise = inFlightScopedStats.get(cacheKey)
+  if (!promise) {
+    promise = withClickhouseSlot(async () => {
+      const clients = createApiClients()
+      const rows = await runApiCall(() =>
+        clients.analytics.itemStats({
           heroId,
           enemyHeroIds: sortedIds.join(','),
           enemyHeroIdsAllMatch: false,
@@ -1241,27 +1300,23 @@ async function fetchScopedEnemyItemStats(params: {
           minAverageBadge: tierBadge,
           minMatches,
           minUnixTimestamp,
-        },
-        { signal },
-      ),
-    )
-    const mapped = mapItemStats(rows)
-    if (mapped.length > 0) {
-      setBoundedCache(scopedItemStatsCache, cacheKey, mapped, ttlMs, MAX_CACHED_SCOPED_STATS)
-    }
-    return mapped
-  }, signal)
-    .catch((err: unknown) => {
-      if (isAbortError(err))
-        throw err
-      return [] as ItemStatEntry[]
+        }),
+      )
+      const mapped = mapItemStats(rows)
+      if (mapped.length > 0) {
+        setBoundedCache(scopedItemStatsCache, cacheKey, mapped, ttlMs, MAX_CACHED_SCOPED_STATS)
+      }
+      return mapped
     })
-    .finally(() => {
-      inFlightScopedStats.delete(cacheKey)
-    })
+      .catch(() => [] as ItemStatEntry[])
+      .finally(() => {
+        inFlightScopedStats.delete(cacheKey)
+      })
 
-  inFlightScopedStats.set(cacheKey, promise)
-  return promise
+    inFlightScopedStats.set(cacheKey, promise)
+  }
+
+  return raceWithAbort(promise, signal)
 }
 
 export async function fetchRankFilteredHeroAnalytics(params: {

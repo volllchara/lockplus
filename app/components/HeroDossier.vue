@@ -75,7 +75,7 @@ withDefaults(
       </div>
 
       <div class="hero-dossier__score-block">
-        <div class="hero-dossier__score" aria-label="Эффективность билда">
+        <div class="hero-dossier__score">
           <span class="hero-dossier__score-val">{{ analysis.buildAlignmentScore }}%</span>
           <span class="hero-dossier__score-lbl">Эффективность билда</span>
         </div>

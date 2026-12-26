@@ -69,6 +69,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Не указан Match ID.' })
   }
 
+  const numericMatchId = Number(id)
+  if (!Number.isInteger(numericMatchId) || numericMatchId <= 0) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
+    })
+  }
+
   const targetAccountId = Number(playerParam)
   if (!Number.isInteger(targetAccountId) || targetAccountId <= 0) {
     throw createError({
@@ -84,7 +92,7 @@ export default defineEventHandler(async (event) => {
       : null
 
   // Fast-path cache check before abort listener / upstream work
-  const preKey = `${id}:${targetAccountId}:${explicitBadge
+  const preKey = `${numericMatchId}:${targetAccountId}:${explicitBadge
     ? quantizeBadgeToTier(explicitBadge)
     : 'auto'}`
   const preCached = analysisCache.get(preKey)

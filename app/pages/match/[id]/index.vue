@@ -16,15 +16,6 @@ onMounted(() => {
     record(matchIdParam.value)
 })
 
-const {
-  data: roster,
-  status: rosterStatus,
-  error: rosterError,
-  refresh: refreshRoster,
-} = await useFetch<MatchRosterResponse>(() => `/api/match/${matchIdParam.value}`, {
-  watch: [matchIdParam],
-})
-
 const selectedAccountId = computed<number | null>(() => {
   const fromQuery = Number(route.query.player)
   if (Number.isInteger(fromQuery) && fromQuery > 0)
@@ -38,6 +29,44 @@ const selectedMinBadge = computed<number | null>(() => {
     return fromQuery
   return null
 })
+
+const rosterPromise = useFetch<MatchRosterResponse>(
+  () => `/api/match/${encodeURIComponent(matchIdParam.value)}`,
+  {
+    watch: [matchIdParam],
+  },
+)
+
+const initialAnalysisKey = computed(() =>
+  `analysis-ssr-${matchIdParam.value}-${selectedAccountId.value ?? 'none'}-${selectedMinBadge.value ?? 'auto'}`,
+)
+
+const initialAnalysisPromise = matchIdParam.value && selectedAccountId.value
+  ? useAsyncData<MatchBuildAnalysis | null>(
+      initialAnalysisKey.value,
+      async () => {
+        if (!matchIdParam.value || !selectedAccountId.value)
+          return null
+        const query: Record<string, string | number> = { player: selectedAccountId.value }
+        if (selectedMinBadge.value)
+          query.minBadge = selectedMinBadge.value
+        return await $fetch<MatchBuildAnalysis>(
+          `/api/match/${encodeURIComponent(matchIdParam.value)}/analyze`,
+          { query },
+        )
+      },
+    )
+  : Promise.resolve(null)
+
+const [
+  {
+    data: roster,
+    status: rosterStatus,
+    error: rosterError,
+    refresh: refreshRoster,
+  },
+  initialAnalysisResult,
+] = await Promise.all([rosterPromise, initialAnalysisPromise])
 
 const rankFilterModel = computed({
   get: () => (selectedMinBadge.value
@@ -166,10 +195,13 @@ async function fetchAnalysisNow(matchId: string, accountId: number, minBadge: nu
     if (minBadge)
       query.minBadge = minBadge
 
-    const result = await $fetch<MatchBuildAnalysis>(`/api/match/${matchId}/analyze`, {
-      query,
-      signal: controller.signal,
-    })
+    const result = await $fetch<MatchBuildAnalysis>(
+      `/api/match/${encodeURIComponent(matchId)}/analyze`,
+      {
+        query,
+        signal: controller.signal,
+      },
+    )
 
     if (seq !== requestSeq)
       return
@@ -189,26 +221,21 @@ async function fetchAnalysisNow(matchId: string, accountId: number, minBadge: nu
   }
 }
 
-if (matchIdParam.value && selectedAccountId.value) {
-  const initialKey = `analysis-ssr-${matchIdParam.value}-${selectedAccountId.value}-${selectedMinBadge.value ?? 'auto'}`
-  const { data: initialData, error: initialErr } = await useAsyncData<MatchBuildAnalysis | null>(
-    initialKey,
-    async () => {
-      if (!matchIdParam.value || !selectedAccountId.value)
-        return null
-      const query: Record<string, string | number> = { player: selectedAccountId.value }
-      if (selectedMinBadge.value)
-        query.minBadge = selectedMinBadge.value
-      return await $fetch<MatchBuildAnalysis>(`/api/match/${matchIdParam.value}/analyze`, { query })
-    },
-  )
-  if (initialData.value) {
+function retryAnalysis() {
+  if (!matchIdParam.value || !selectedAccountId.value)
+    return
+  cancelPendingAnalysis()
+  void fetchAnalysisNow(matchIdParam.value, selectedAccountId.value, selectedMinBadge.value)
+}
+
+if (initialAnalysisResult) {
+  if (initialAnalysisResult.data.value && selectedAccountId.value) {
     const cacheKey = `${matchIdParam.value}:${selectedAccountId.value}:${selectedMinBadge.value ?? 'auto'}`
-    analysisCache.set(cacheKey, initialData.value)
-    analysis.value = initialData.value
+    analysisCache.set(cacheKey, initialAnalysisResult.data.value)
+    analysis.value = initialAnalysisResult.data.value
   }
-  else if (initialErr.value) {
-    analysisError.value = extractAnalysisError(initialErr.value)
+  else if (initialAnalysisResult.error.value && !rosterError.value) {
+    analysisError.value = extractAnalysisError(initialAnalysisResult.error.value)
   }
 }
 
@@ -363,7 +390,6 @@ useHead(() => ({
     <div
       v-else-if="roster"
       class="workspace"
-      aria-live="polite"
       :aria-busy="analysisLoading"
     >
       <aside class="workspace__rail" aria-label="Досье героя и выбор игрока">
@@ -416,7 +442,14 @@ useHead(() => ({
           kind="error"
           title="Ошибка анализа"
           :description="analysisError"
-        />
+        >
+          <template #actions>
+            <UiButton variant="secondary" size="sm" @click="retryAnalysis">
+              <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
+              Повторить
+            </UiButton>
+          </template>
+        </UiState>
 
         <div v-else-if="analysis" class="workspace__stack">
           <UiSegmented

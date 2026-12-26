@@ -11,6 +11,7 @@ const props = withDefaults(
 
 const isOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
+const triggerEl = ref<HTMLButtonElement | null>(null)
 const panelId = useId()
 
 function toggle() {
@@ -33,23 +34,35 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && isOpen.value) {
     event.stopPropagation()
     close()
+    triggerEl.value?.focus()
   }
 }
 
-onMounted(() => {
+function onFocusOut(event: FocusEvent) {
+  if (!isOpen.value || !rootEl.value)
+    return
+  const nextTarget = event.relatedTarget as Node | null
+  if (nextTarget && !rootEl.value.contains(nextTarget)) {
+    close()
+  }
+}
+
+watch(isOpen, (open) => {
+  if (!open || !import.meta.client)
+    return
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocumentClick)
-  document.removeEventListener('keydown', onKeydown)
+  onWatcherCleanup(() => {
+    document.removeEventListener('click', onDocumentClick)
+    document.removeEventListener('keydown', onKeydown)
+  })
 })
 </script>
 
 <template>
-  <span ref="rootEl" class="ui-popover">
+  <span ref="rootEl" class="ui-popover" @focusout="onFocusOut">
     <button
+      ref="triggerEl"
       type="button"
       class="ui-popover__trigger"
       :aria-label="props.label"

@@ -459,7 +459,7 @@ export interface ItemWpaStateEntry extends ItemWpaEntry {
 }
 
 export interface PerformanceCurvePoint {
-  gameTimePct: number
+  gameTimeS: number
   netWorthAvg: number
   netWorthStd: number
   creepKillsAvg: number

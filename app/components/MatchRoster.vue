@@ -198,25 +198,25 @@ function handleSelect(accountId: number) {
                   <span class="player-card__persona">{{ player.personaName }}</span>
                 </span>
 
-                <dl class="player-card__stats">
-                  <div class="player-card__stat">
-                    <dt class="sr-only">
+                <span class="player-card__stats">
+                  <span class="player-card__stat">
+                    <span class="sr-only">
                       K/D/A
-                    </dt>
-                    <dd class="player-card__kda">
+                    </span>
+                    <span class="player-card__kda">
                       {{ player.kills }} / {{ player.deaths }} / {{ player.assists }}
-                    </dd>
-                  </div>
-                  <div class="player-card__stat">
-                    <dt class="sr-only">
+                    </span>
+                  </span>
+                  <span class="player-card__stat">
+                    <span class="sr-only">
                       Души
-                    </dt>
-                    <dd class="player-card__souls">
+                    </span>
+                    <span class="player-card__souls">
                       <SoulIcon :size="12" />
                       {{ formatSouls(player.netWorth) }}
-                    </dd>
-                  </div>
-                </dl>
+                    </span>
+                  </span>
+                </span>
               </button>
             </li>
           </ul>

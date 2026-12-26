@@ -42,7 +42,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
       <svg
         class="death-map__svg"
         viewBox="0 0 240 240"
-        role="img"
+        role="group"
         :aria-label="`Карта смертей: ${deathPoints.length} точек`"
       >
         <g

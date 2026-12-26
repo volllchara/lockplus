@@ -51,12 +51,13 @@
 - **Finding Type**: Confirmed Defect
 - **Confidence**: High
 - **Category**: C03 Regression / C04 Code Quality
-- **File & Location**: `server/utils/deadlock-client.ts:1076-1084`, `shared/analyzer/coaching.ts:163-168, 195-215, 291-298`
+- **File & Location**: `server/utils/deadlock-client.ts:1076-1084`, `shared/analyzer/coaching.ts:188-194, 228-250, 323-330, 523`
 - **Evidence**:
   - OpenAPI-схема `deadlock_api_client` (`node_modules/deadlock_api_client/dist/models/player-performance-curve-point.d.ts:74`): `If resolution (default 10) is > 0, this is a percentage (0, 10, ..., 100). If resolution is 0, this is the match time in seconds.`
   - `server/utils/deadlock-client.ts:1079` запрашивает `playerPerformanceCurve` с `resolution: 10` без фильтрации по длительности матча.
-  - `shared/analyzer/coaching.ts:293-295`: `const endBench = interpolateCurvePoint(curve, 100); const benchSoulsPerMin = endBench ? Math.round(endBench.netWorthAvg / durationMin) : null`
-  - `shared/analyzer/coaching.ts:163-167`: `const pctAt9m = match.durationS > 0 ? clamp((LANE_PHASE_CUTOFF_S / match.durationS) * 100, 10, 100) : 30; const bench9m = interpolateCurvePoint(curve, pctAt9m)`
+  - `shared/analyzer/coaching.ts:326-329`: `const endBench = interpolateCurvePoint(curve, 100); const benchSoulsPerMin = endBench ? Math.round(endBench.netWorthAvg / durationMin) : null`
+  - `shared/analyzer/coaching.ts:188-194`: `const pctAt9m = match.durationS > 0 ? clamp((LANE_PHASE_CUTOFF_S / match.durationS) * 100, 10, 100) : 30; const bench9m = interpolateCurvePoint(curve, pctAt9m)`
+  - `shared/analyzer/coaching.ts:523`: `const endBench = interpolateCurvePoint(curve, 100)` (`benchDeaths` в `buildPositioningSection`).
 - **Explanation**: `endBench.netWorthAvg` представляет собой средний нетворс в конце матча средней длительности (~30-35 мин), а не в конце матча длительностью `match.durationS`. Деление этого числа на `durationMin` текущего матча и проекция фиксированной отметки `9:00` в процент от `match.durationS` систематически смещают бенчмарк.
 - **Impact**: В коротком матче (~18 мин) `benchSoulsPerMin` завышается почти вдвое (~2 000+ душ/мин), `netWorthZScore` падает в ложное отставание (например, `-2.8σ`), а норма к `9:00` берется из 50% среднего матча (~16-й минуты). В длинном матче (45+ мин) возникает обратная ошибка: слабый фарм отображается как опережение нормы ранга.
 - **Recommendation**: Переключить запрос `playerPerformanceCurve` на `resolution: 0` (абсолютные секунды матча), передавая и интерполируя `gameTimeS` напрямую для `540s` (9:00), каждого снэпшота `snap.timeStampS` и финальной точки `match.durationS`.
@@ -73,8 +74,8 @@
     return existing
   }
   const promise = withClickhouseSlot(async () => {
-    ...
-    clients.analytics.itemStats({ ... }, { signal })
+    // ...
+    clients.analytics.itemStats({ /* ... */ }, { signal })
   }, signal)
     .catch((err: unknown) => {
       if (isAbortError(err))
@@ -112,13 +113,17 @@
   ```ts
   export function useRecentMatches() {
     const recentMatches = ref<string[]>([])
-    ...
+    // ...
     function record(matchId: string) {
-      const next = [matchId, ...recentMatches.value.filter(id => id !== matchId)].slice(0, MAX_RECENT)
-      ...
+      const next = [
+        matchId,
+        ...recentMatches.value.filter(id => id !== matchId),
+      ].slice(0, MAX_RECENT)
+      // ...
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
     }
     onMounted(load)
+  }
   ```
 - **Explanation**: Каждый вызов `useRecentMatches()` создает отдельный локальный `ref`. На странице `/match/:id` дочерний `MatchSearchForm` монтируется раньше родительского `match/[id]/index.vue` и загружает из `localStorage` старый список до того, как родитель вызовет `record(matchIdParam)`. При последующем поиске нового матча через форму в шапке `MatchSearchForm` перезаписывает `localStorage` на основе устаревшего массива, стирая текущий матч.
 - **Impact**: Матч, открытый по прямой ссылке, бесследно исчезает из "Недавние матчи" сразу после ввода другого Match ID в форме поиска.
@@ -158,7 +163,7 @@
 - **Finding Type**: Confirmed Defect
 - **Confidence**: High
 - **Category**: C13 Performance / C02 Consistency
-- **File & Location**: `app/pages/match/[id]/index.vue:20-26, 181-202`, `server/utils/deadlock-client.ts:532, 699, 822`
+- **File & Location**: `app/pages/match/[id]/index.vue:20-26, 181-202`, `server/utils/deadlock-client.ts:449, 628, 823`
 - **Evidence**:
   - `app/pages/match/[id]/index.vue:20-26`: `await useFetch('/api/match/...')` завершается до того, как в строках `181-193` стартует `await useAsyncData(...)` для `/api/match/:id/analyze`.
   - В `deadlock-client.ts` есть `inFlightHeroAnalytics` и `inFlightScopedStats`, но отсутствуют `inFlightCatalog` (9 параллельных API-вызовов в `fetchDeadlockCatalog()`), `inFlightMatches` (`fetchNormalizedMatch`) и `inFlightIcons` (`fetchDeadlockIcons`), а в `analyze.get.ts` нет `inFlightAnalysis`.
@@ -270,7 +275,7 @@
 - **Finding Type**: Potential Risk
 - **Confidence**: Medium
 - **Category**: C13 Performance / C04 Code Quality
-- **File & Location**: `server/utils/deadlock-client.ts:508-520, 971-1164`, `server/api/match/[id]/analyze.get.ts:159-167`
+- **File & Location**: `server/utils/deadlock-client.ts:420-432, 971-1164`, `server/api/match/[id]/analyze.get.ts:159-167`
 - **Evidence**:
   - `fetchHeroCoreAnalytics` ставит 8 запросов (и до 24 при fallback-расширении окна/ранга в `fetchRankFilteredHeroAnalytics`) в глобальный семафор `MAX_CONCURRENT_CLICKHOUSE = 2` без механизма отмены невостребованных задач в очереди.
   - `setBoundedCache` удаляет первый ключ вставки (`map.keys().next().value`) без проверки истекших записей и без обновления порядка при cache hit (FIFO вместо LRU).

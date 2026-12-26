@@ -61,7 +61,7 @@ export default defineNuxtConfig({
         },
         {
           rel: 'preload',
-          href: '/fonts/ibm-plex-mono-500-latin.woff2',
+          href: '/fonts/ibm-plex-mono-600-latin.woff2',
           as: 'font',
           type: 'font/woff2',
           crossorigin: 'anonymous',

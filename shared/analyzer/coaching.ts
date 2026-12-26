@@ -26,36 +26,42 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val))
 }
 
+const MIN_CURVE_POINT_SAMPLES = 10
+
 function interpolateCurvePoint(
   curve: PerformanceCurvePoint[],
-  targetPct: number,
+  targetTimeS: number,
 ): PerformanceCurvePoint | null {
   if (curve.length === 0)
     return null
-  const sorted = [...curve].sort((a, b) => a.gameTimePct - b.gameTimePct)
-  const clampedPct = clamp(targetPct, sorted[0]!.gameTimePct, sorted.at(-1)!.gameTimePct)
+  const reliable = curve.filter(pt => pt.samples >= MIN_CURVE_POINT_SAMPLES)
+  const source = reliable.length > 0
+    ? reliable
+    : curve
+  const sorted = [...source].sort((a, b) => a.gameTimeS - b.gameTimeS)
+  const clampedTimeS = clamp(targetTimeS, sorted[0]!.gameTimeS, sorted.at(-1)!.gameTimeS)
 
   let lower = sorted[0]!
   let upper = sorted.at(-1)!
   for (const pt of sorted) {
-    if (pt.gameTimePct <= clampedPct)
+    if (pt.gameTimeS <= clampedTimeS)
       lower = pt
-    if (pt.gameTimePct >= clampedPct) {
+    if (pt.gameTimeS >= clampedTimeS) {
       upper = pt
       break
     }
   }
-  if (lower.gameTimePct === upper.gameTimePct)
+  if (lower.gameTimeS === upper.gameTimeS)
     return lower
 
-  const t = (clampedPct - lower.gameTimePct) / (upper.gameTimePct - lower.gameTimePct)
+  const t = (clampedTimeS - lower.gameTimeS) / (upper.gameTimeS - lower.gameTimeS)
   const lerp = (a: number, b: number) => a + (b - a) * t
   const permBuffs = lower.permanentBuffsAvg !== null && upper.permanentBuffsAvg !== null
     ? lerp(lower.permanentBuffsAvg, upper.permanentBuffsAvg)
     : upper.permanentBuffsAvg ?? lower.permanentBuffsAvg
 
   return {
-    gameTimePct: clampedPct,
+    gameTimeS: clampedTimeS,
     netWorthAvg: lerp(lower.netWorthAvg, upper.netWorthAvg),
     netWorthStd: lerp(lower.netWorthStd, upper.netWorthStd),
     creepKillsAvg: lerp(lower.creepKillsAvg, upper.creepKillsAvg),
@@ -185,10 +191,7 @@ function buildLaningSection(
     ? Math.round(netWorthAt9m - computeMedian(enemy9mValues))
     : null
 
-  const pctAt9m = match.durationS > 0
-    ? clamp((LANE_PHASE_CUTOFF_S / match.durationS) * 100, 10, 100)
-    : 30
-  const bench9m = interpolateCurvePoint(curve, pctAt9m)
+  const bench9m = interpolateCurvePoint(curve, LANE_PHASE_CUTOFF_S)
   const benchNetWorthAt9m = bench9m
     ? Math.round(bench9m.netWorthAvg)
     : null
@@ -234,8 +237,7 @@ function buildEconomyCurve(
   if (!snapshots || snapshots.length === 0 || durationS <= 0)
     return []
   return snapshots.map((snap) => {
-    const pct = clamp((snap.timeStampS / durationS) * 100, 0, 100)
-    const bench = interpolateCurvePoint(curve, pct)
+    const bench = interpolateCurvePoint(curve, snap.timeStampS)
     const benchNw = bench
       ? Math.round(bench.netWorthAvg)
       : null
@@ -323,7 +325,7 @@ function buildEconomySection(
 ): { section: EconomyCoachingSection, score: number } {
   const durationMin = Math.max(1, match.durationS / 60)
   const soulsPerMin = Math.round(player.netWorth / durationMin)
-  const endBench = interpolateCurvePoint(curve, 100)
+  const endBench = interpolateCurvePoint(curve, match.durationS)
   const benchSoulsPerMin = endBench
     ? Math.round(endBench.netWorthAvg / durationMin)
     : null
@@ -520,7 +522,7 @@ function buildPositioningSection(
 ): { section: PositioningCoachingSection, score: number } {
   const deaths = player.deathDetails ?? []
   const totalDeaths = Math.max(player.deaths, deaths.length)
-  const endBench = interpolateCurvePoint(curve, 100)
+  const endBench = interpolateCurvePoint(curve, match.durationS)
   const benchDeaths = endBench
     ? Number(endBench.deathsAvg.toFixed(1))
     : null

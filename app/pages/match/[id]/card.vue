@@ -32,13 +32,16 @@ const {
   data: analysis,
   status,
   error,
-} = await useFetch<MatchBuildAnalysis>(() => `/api/match/${matchId.value}/analyze`, {
-  query: computed(() => ({
-    player: playerId.value ?? undefined,
-    minBadge: minBadge.value ?? undefined,
-  })),
-  immediate: Boolean(playerId.value),
-})
+} = await useFetch<MatchBuildAnalysis>(
+  () => `/api/match/${encodeURIComponent(matchId.value)}/analyze`,
+  {
+    query: computed(() => ({
+      player: playerId.value ?? undefined,
+      minBadge: minBadge.value ?? undefined,
+    })),
+    immediate: Boolean(playerId.value),
+  },
+)
 
 const backUrl = computed(() => {
   const params = new URLSearchParams()

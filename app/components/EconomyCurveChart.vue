@@ -167,7 +167,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
       <div class="delta-chart__head">
         <span class="delta-chart__title">Отрыв от нормы ранга ({{ heroName }})</span>
 
-        <p v-if="activePoint" class="delta-chart__readout">
+        <p v-if="activePoint" class="delta-chart__readout" aria-live="polite">
           <span class="delta-chart__min">{{ activePoint.minute }}м</span>
           <strong
             class="delta-chart__delta"
@@ -184,7 +184,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
       <svg
         class="delta-chart__svg"
         :viewBox="`0 0 ${chart.width} ${chart.height}`"
-        role="img"
+        role="group"
         aria-label="График отрыва душ от нормы ранга по минутам"
       >
         <defs>
@@ -442,6 +442,17 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     fill: transparent;
     cursor: pointer;
     outline: none;
+
+    &:focus-visible {
+      stroke: var(--color-text-primary);
+      stroke-width: 1.5;
+      stroke-dasharray: 2 2;
+    }
+
+    &:focus-visible + .delta-chart__dot {
+      stroke: var(--color-text-primary);
+      stroke-width: 2.2;
+    }
   }
 
   &__dot {
