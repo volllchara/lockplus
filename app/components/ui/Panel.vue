@@ -131,7 +131,7 @@ withDefaults(
   &__titles {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 

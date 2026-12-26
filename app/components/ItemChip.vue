@@ -23,7 +23,8 @@ withDefaults(
       v-if="item.shopImage || item.image"
       class="item-chip__img"
       :src="item.shopImage || item.image"
-      :alt="item.name"
+      alt=""
+      aria-hidden="true"
       width="20"
       height="20"
       loading="lazy"
@@ -41,9 +42,9 @@ withDefaults(
 .item-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2xs);
   min-height: 26px;
-  padding: 2px 8px 2px 4px;
+  padding: var(--space-3xs) var(--space-xs) var(--space-3xs) var(--space-2xs);
   font-size: var(--text-xs);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
@@ -68,7 +69,7 @@ withDefaults(
   &__cost {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-3xs);
 
     @include tabular-nums;
 

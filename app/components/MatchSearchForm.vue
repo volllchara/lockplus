@@ -5,21 +5,35 @@ const props = withDefaults(
   defineProps<{
     initialMatchId?: string
     compact?: boolean
+    loading?: boolean
   }>(),
   {
     initialMatchId: '',
     compact: false,
+    loading: false,
   },
 )
 
+const route = useRoute()
 const matchIdInput = ref(props.initialMatchId)
 const validationError = ref('')
+const isNavigating = ref(false)
+const inputId = useId()
 const { record } = useRecentMatches()
+
+const isBusy = computed(() => isNavigating.value || props.loading)
 
 watch(
   () => props.initialMatchId,
   (val) => {
     matchIdInput.value = val
+  },
+)
+
+watch(
+  () => route.fullPath,
+  () => {
+    isNavigating.value = false
   },
 )
 
@@ -29,6 +43,9 @@ watch(matchIdInput, () => {
 })
 
 async function handleSubmit() {
+  if (isBusy.value)
+    return
+
   const cleaned = matchIdInput.value.trim()
   if (!cleaned) {
     validationError.value = 'Введите числовой ID матча Deadlock (например, 157785345).'
@@ -42,7 +59,18 @@ async function handleSubmit() {
 
   validationError.value = ''
   record(cleaned)
-  await navigateTo(`/match/${cleaned}`)
+
+  const targetPath = `/match/${cleaned}`
+  if (route.path === targetPath && !route.query.player)
+    return
+
+  isNavigating.value = true
+  try {
+    await navigateTo(targetPath)
+  }
+  finally {
+    isNavigating.value = false
+  }
 }
 </script>
 
@@ -53,15 +81,25 @@ async function handleSubmit() {
     novalidate
     @submit.prevent="handleSubmit"
   >
+    <label
+      v-if="!compact"
+      class="match-search__label"
+      :for="inputId"
+    >
+      ID матча Deadlock
+    </label>
+
     <div class="match-search__row">
       <UiInput
+        :id="inputId"
         v-model="matchIdInput"
-        label="ID матча Deadlock"
+        :label="compact ? 'ID матча Deadlock' : undefined"
         :hide-label="compact"
         placeholder="Например, 157785345"
         inputmode="numeric"
         :size="compact ? 'md' : 'lg'"
         :error="validationError"
+        :disabled="isBusy"
         tabular
       >
         <template #leading>
@@ -74,9 +112,10 @@ async function handleSubmit() {
         type="submit"
         variant="primary"
         :size="compact ? 'md' : 'lg'"
+        :loading="isBusy"
       >
-        <span>{{ compact ? 'Открыть' : 'Разобрать' }}</span>
-        <ArrowRight :size="15" :stroke-width="2" aria-hidden="true" />
+        <span>{{ isBusy ? 'Загрузка...' : compact ? 'Открыть' : 'Разобрать' }}</span>
+        <ArrowRight v-if="!isBusy" :size="15" :stroke-width="2" aria-hidden="true" />
       </UiButton>
     </div>
   </form>
@@ -84,7 +123,14 @@ async function handleSubmit() {
 
 <style lang="scss" scoped>
 .match-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
   width: 100%;
+
+  &__label {
+    @include eyebrow-label;
+  }
 
   &__row {
     display: flex;
@@ -93,7 +139,7 @@ async function handleSubmit() {
 
     @include bp-sm {
       flex-direction: row;
-      align-items: flex-end;
+      align-items: flex-start;
     }
   }
 

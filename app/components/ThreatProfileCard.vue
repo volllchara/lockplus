@@ -231,7 +231,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           Контроль (CC)
         </dt>
         <dd class="threat-metric__value">
-          {{ threat.enemyCcSeconds.hardCc }}<span>с</span>
+          {{ threat.enemyCcSeconds.hardCc }}<span> с</span>
         </dd>
         <dd class="threat-metric__meta">
           <UiBadge :tone="severityTone(threat.severities.ccThreat)">
@@ -241,7 +241,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
             <template v-if="threat.enemyCcSeconds.hardCcPerMin !== undefined">
               {{ threat.enemyCcSeconds.hardCcPerMin }} с/мин ·
             </template>
-            +{{ threat.enemyCcSeconds.slow }}с замедл.
+            +{{ threat.enemyCcSeconds.slow }} с замедл.
           </span>
         </dd>
       </div>
@@ -300,9 +300,9 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       />
       <UiStat
         v-if="threat.playerCombatEhp"
-        label="Твой боевой EHP"
+        label="Финальный EHP"
         :value="threat.playerCombatEhp.weightedEhp.toLocaleString('ru-RU')"
-        :sub="`(${threat.playerCombatEhp.bulletResistPct}% B / ${threat.playerCombatEhp.spiritResistPct}% S)`"
+        :sub="`(${Math.round(threat.playerCombatEhp.bulletResistPct)}% B / ${Math.round(threat.playerCombatEhp.spiritResistPct)}% S)`"
         tone="soul"
         size="sm"
       />
@@ -371,7 +371,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     dt {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: var(--space-2xs);
       font-weight: 600;
     }
 
@@ -381,7 +381,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       color: var(--color-text-primary);
 
       span {
-        margin-left: 4px;
+        margin-left: var(--space-2xs);
         color: var(--color-text-muted);
       }
     }
@@ -401,7 +401,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 .phase-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--space-2xs);
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
@@ -441,7 +441,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm);
 
-  @include bp-md {
+  @container workspace-main (min-width: 780px) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
@@ -449,7 +449,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 .threat-metric {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
@@ -471,7 +471,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   &__label {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-text-secondary);
@@ -480,7 +480,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   &__value {
     @include tabular-nums;
 
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     font-size: var(--text-xl);
     line-height: 1.05;
     color: var(--color-text-primary);
@@ -490,7 +490,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       font-size: var(--text-2xs);
       font-weight: 500;
       color: var(--color-text-muted);
-      margin-left: 2px;
+      margin-left: var(--space-3xs);
     }
   }
 
@@ -498,7 +498,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   &__hint {
@@ -528,9 +528,9 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   &__list {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 6px;
+    gap: var(--space-xs);
 
-    @include bp-md {
+    @container workspace-main (min-width: 660px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -540,7 +540,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
-    padding: 6px var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
     background: var(--color-bg-inset);
     border: 1px solid var(--color-border-subtle);
     border-left-width: 2px;
@@ -605,7 +605,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   padding-top: var(--space-sm);
   border-top: 1px solid var(--color-border-subtle);
 
-  @include bp-md {
+  @container workspace-main (min-width: 780px) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

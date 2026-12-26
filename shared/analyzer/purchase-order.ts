@@ -209,7 +209,7 @@ export function buildPurchaseOrder(params: BuildPurchaseOrderParams): PurchaseSt
           laneUrgency: link.item.tier === 1
             ? 1
             : 0,
-          reason: `Старт за ${link.item.cost} -> апгрейд в ${rec.item.name}`,
+          reason: `Старт за ${link.item.cost} → апгрейд в ${rec.item.name}`,
         })
       }
       if (!prereqOf.has(link.child.id)) {
@@ -361,6 +361,9 @@ export function buildPurchaseOrder(params: BuildPurchaseOrderParams): PurchaseSt
   let activeSlotCount = 0
   const tempQueue: CatalogItem[] = []
 
+  const stageOrder: PurchaseStepStage[] = ['lane', 'early_mid', 'mid', 'late']
+  let maxStageIdx = 0
+
   for (let i = 0; i < ordered.length; i++) {
     const d = ordered[i]!
     const incrementalCost
@@ -386,7 +389,12 @@ export function buildPurchaseOrder(params: BuildPurchaseOrderParams): PurchaseSt
     }
 
     cumulativeSouls += incrementalCost
-    const stage = classifyStepStage(d.item, d.action, cumulativeSouls)
+    const rawStage = classifyStepStage(d.item, d.action, cumulativeSouls)
+    const rawStageIdx = stageOrder.indexOf(rawStage)
+    // Keep stage progression monotonic so step numbers (#1..#N) never jump backwards between stage panels
+    const stageIdx = Math.max(maxStageIdx, rawStageIdx)
+    maxStageIdx = stageIdx
+    const stage = stageOrder[stageIdx]!
     const boughtAtS = actualBuyTimeMap.get(d.item.id) ?? null
 
     steps.push({

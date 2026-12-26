@@ -9,6 +9,7 @@ const props = withDefaults(
     inputmode?: 'text' | 'numeric' | 'decimal' | 'search' | 'email' | 'url'
     autocomplete?: string
     error?: string
+    disabled?: boolean
     size?: 'md' | 'lg'
     tabular?: boolean
   }>(),
@@ -21,6 +22,7 @@ const props = withDefaults(
     inputmode: 'text',
     autocomplete: 'off',
     error: '',
+    disabled: false,
     size: 'md',
     tabular: false,
   },
@@ -34,7 +36,7 @@ const errorId = computed(() => `${inputId.value}-error`)
 </script>
 
 <template>
-  <div class="ui-input" :class="`ui-input--${size}`">
+  <div class="ui-input" :class="[`ui-input--${size}`, { 'ui-input--disabled': disabled }]">
     <label
       v-if="label"
       class="ui-input__label"
@@ -63,6 +65,7 @@ const errorId = computed(() => `${inputId.value}-error`)
         :inputmode="inputmode"
         :autocomplete="autocomplete"
         :placeholder="placeholder"
+        :disabled="disabled"
         :aria-invalid="Boolean(error)"
         :aria-describedby="error ? errorId : undefined"
       >
@@ -78,8 +81,14 @@ const errorId = computed(() => `${inputId.value}-error`)
 .ui-input {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--space-2xs);
   width: 100%;
+
+  &--disabled {
+    opacity: 0.65;
+  }
 
   &__label {
     @include eyebrow-label;
@@ -89,6 +98,8 @@ const errorId = computed(() => `${inputId.value}-error`)
     position: relative;
     display: flex;
     align-items: center;
+    min-width: 0;
+    height: var(--control-md);
     background: var(--color-bg-inset);
     border: 1px solid var(--color-border-default);
     border-radius: var(--radius-sm);
@@ -108,6 +119,10 @@ const errorId = computed(() => `${inputId.value}-error`)
     }
   }
 
+  &--lg .ui-input__wrap {
+    height: var(--control-lg);
+  }
+
   &__leading {
     display: inline-flex;
     align-items: center;
@@ -118,7 +133,8 @@ const errorId = computed(() => `${inputId.value}-error`)
 
   &__control {
     width: 100%;
-    height: var(--control-md);
+    min-width: 0;
+    height: 100%;
     padding: 0 var(--space-sm);
     background: transparent;
     border: 0;
@@ -127,6 +143,10 @@ const errorId = computed(() => `${inputId.value}-error`)
 
     &:focus {
       outline: none;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
     }
 
     &::placeholder {
@@ -140,7 +160,6 @@ const errorId = computed(() => `${inputId.value}-error`)
   }
 
   &--lg .ui-input__control {
-    height: var(--control-lg);
     padding: 0 var(--space-md);
     font-size: var(--text-base);
   }

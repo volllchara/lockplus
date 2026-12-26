@@ -18,6 +18,7 @@ import type {
   PositioningCoachingSection,
   ThreatProfile,
 } from '../types/deadlock'
+import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from './match-normalizer'
 
 const DEFAULT_MAP_RADIUS = 10752
@@ -137,7 +138,7 @@ function formatLaningSummary(
       ? ` (${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00)`
       : ''
     const deathsText = earlyDeaths >= 2
-      ? `, ${earlyDeaths} ранних смертей`
+      ? `, ${formatCountRu(earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
       : ''
     return `Сложная стадия линии${diffText}${deathsText}. Важно снизить риск на волнах и добрать защитный T1.`
   }
@@ -290,7 +291,7 @@ function formatEconomySummary(soulsPerMin: number, benchSoulsPerMin: number | nu
   if (delta >= 60)
     return `Сильный темп фарма: ${soulsPerMin.toLocaleString('ru-RU')} душ/мин (+${delta} к среднему на ранге).`
   if (delta <= -60)
-    return `Темп фарма отстает на ${Math.abs(delta)} душ/мин от среднего на ранге (${benchSoulsPerMin.toLocaleString('ru-RU')}/мин).`
+    return `Темп фарма отстаёт на ${Math.abs(delta)} душ/мин от среднего на ранге (${benchSoulsPerMin.toLocaleString('ru-RU')}/мин).`
   return `Темп фарма на уровне ранга (${soulsPerMin.toLocaleString('ru-RU')} душ/мин).`
 }
 
@@ -586,12 +587,12 @@ function buildPositioningSection(
   score = Math.round(clamp(score, 15, 100))
 
   const summary = burstDeaths >= 3
-    ? `${burstDeaths} из ${totalDeaths} смертей за <= 3.5с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.`
+    ? `${burstDeaths} из ${totalDeaths} ${pluralizeRu(totalDeaths, 'смерти', 'смертей', 'смертей')} быстрее 3.5 с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.`
     : totalDeaths <= (benchDeaths ?? 5)
-      ? `Хорошая выживаемость: ${totalDeaths} смертей${avgTimeToKillS !== null
-        ? `, средний TTK ${avgTimeToKillS}с`
+      ? `Хорошая выживаемость: ${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')}${avgTimeToKillS !== null
+        ? `, средний TTK ${avgTimeToKillS} с`
         : ''}.`
-      : `${totalDeaths} смертей (${deadTimeSharePct}% матча в таверне). Важно сократить перерастяжения в мид/лейтгейме.`
+      : `${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')} (${deadTimeSharePct}% матча в таверне). Важно сократить лишние выходы без команды в мид/лейтгейме.`
 
   return {
     section: {
@@ -631,7 +632,7 @@ function collectLaningActions(laning: LaningCoachingSection, out: CandidateActio
       evidence: `${laning.laneDiffAt9m !== null
         ? `${laning.laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`
         : 'Просадка по темпу'}${laning.earlyDeaths > 0
-        ? `, ${laning.earlyDeaths} ранних смертей`
+        ? `, ${formatCountRu(laning.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
         : ''}.`,
       recommendation: 'Не форсировать размены без кулдаунов, взять защитный/сустейн T1 слот за 800 и фокусироваться на добивании сфер.',
       impactLabel: 'Темп мидгейма',
@@ -680,7 +681,7 @@ function collectEconomyActions(economy: EconomyCoachingSection, out: CandidateAc
       dimension: 'economy',
       priority: 'medium',
       title: `Собирать больше статуй и ящиков (${economy.permanentBuffsCount} против ${economy.benchPermanentBuffs})`,
-      evidence: `На твоем ранге на этом герое собирают в среднем ${economy.benchPermanentBuffs} постоянных баффов за матч.`,
+      evidence: `На твоём ранге на этом герое собирают в среднем ${economy.benchPermanentBuffs} постоянных баффов за матч.`,
       recommendation: 'Ломать золотые статуи и ящики по пути между линиями и лагерями - это бесплатные +1.5-3k душ в статах.',
       impactLabel: 'Бесплатные статы',
       rankScore: 66 + (economy.benchPermanentBuffs - economy.permanentBuffsCount) * 2.5,
@@ -692,7 +693,7 @@ function collectEconomyActions(economy: EconomyCoachingSection, out: CandidateAc
       dimension: 'economy',
       priority: 'high',
       title: `Ускорить фарм (${economy.soulsPerMin.toLocaleString('ru-RU')} против ${economy.benchSoulsPerMin?.toLocaleString('ru-RU')}/мин)`,
-      evidence: `Отставание по экономике на ${Math.abs(economy.netWorthZScore)} sigma от среднего по герою на этом ранге.`,
+      evidence: `Отставание по экономике от среднего по герою на этом ранге (${economy.netWorthZScore}σ).`,
       recommendation: 'Добавлять зачистку нейтралов и урны между волнами, не застревать в пустых стычках без объективов.',
       impactLabel: '+1 слот к 20:00',
       rankScore: 84 + Math.abs(economy.netWorthZScore) * 10,
@@ -716,7 +717,7 @@ function collectAbilityAndPositionActions(
           ? 'high'
           : 'medium',
         title: `Максить первой "${abilities.metaBestMaxFirst.name}" (+${gap}% WR)`,
-        evidence: `"${playerChoice.name}" дает ${playerChoice.winRatePct}% WR, а "${abilities.metaBestMaxFirst.name}" - ${abilities.metaBestMaxFirst.winRatePct}% WR.`,
+        evidence: `"${playerChoice.name}" даёт ${playerChoice.winRatePct}% WR, а "${abilities.metaBestMaxFirst.name}" - ${abilities.metaBestMaxFirst.winRatePct}% WR.`,
         recommendation: `Вкладывать первые очки AP в T3 "${abilities.metaBestMaxFirst.name}" для более сильного мидгейм-спайка.`,
         impactLabel: `+${gap}% винрейт`,
         rankScore: 72 + gap * 4,
@@ -729,8 +730,8 @@ function collectAbilityAndPositionActions(
       id: 'action-burst-deaths',
       dimension: 'positioning',
       priority: 'high',
-      title: `Сократить мгновенные смерти (${positioning.burstDeaths} за <= 3.5с)`,
-      evidence: `Средний TTK ${positioning.avgTimeToKillS ?? 0}с, в таверне проведено ${positioning.deadTimeSharePct}% матча.`,
+      title: `Сократить мгновенные смерти (${positioning.burstDeaths} быстрее 3.5 с)`,
+      evidence: `Средний TTK ${positioning.avgTimeToKillS ?? 0} с, в таверне проведено ${positioning.deadTimeSharePct}% матча.`,
       recommendation: 'Держать дистанцию до инициаторов, выходить в драку после ключевых CC врага и раньше закрывать защитный слот.',
       impactLabel: 'Выживаемость в файтах',
       rankScore: 88 + positioning.burstDeaths * 4,

@@ -168,7 +168,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         <span class="delta-chart__title">Отрыв от нормы ранга ({{ heroName }})</span>
 
         <p v-if="activePoint" class="delta-chart__readout" aria-live="polite">
-          <span class="delta-chart__min">{{ activePoint.minute }}м</span>
+          <span class="delta-chart__min">{{ activePoint.minute }} мин</span>
           <strong
             class="delta-chart__delta"
             :class="activePoint.delta >= 0 ? 'delta-chart__delta--pos' : 'delta-chart__delta--neg'"
@@ -330,7 +330,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 .delta-chart {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
@@ -338,10 +338,9 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
   &__head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-xs);
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3xs);
     font-size: var(--text-2xs);
   }
 
@@ -354,9 +353,12 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     @include tabular-nums;
 
     display: inline-flex;
-    flex-wrap: wrap;
     align-items: baseline;
-    gap: 5px;
+    gap: var(--space-2xs);
+    min-height: 1.4em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__min {
@@ -410,8 +412,8 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
   &__axis {
     fill: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: 9px;
+    font-family: var(--font-sans);
+    font-size: 10px;
   }
 
   &__area {
@@ -473,14 +475,14 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 .gold-breakdown {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-xs);
 
   &__legend {
     @include tabular-nums;
 
     display: flex;
     flex-wrap: wrap;
-    gap: 4px var(--space-sm);
+    gap: var(--space-2xs) var(--space-sm);
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
   }
@@ -488,7 +490,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   &__item {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-2xs);
   }
 
   &__dot {

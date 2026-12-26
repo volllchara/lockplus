@@ -301,5 +301,16 @@ describe('purchase-order (step-by-step from 800 souls)', () => {
     const tempStep = steps.find(s => s.item.id === 3)
     expect(tempStep?.action).toBe('temporary')
     expect(steps.some(s => s.replacesTempItem === 'Restorative Shot')).toBe(true)
+
+    // Stage progression must be monotonically non-decreasing so step numbers never jump backwards
+    const stageRank = {
+      lane: 0,
+      early_mid: 1,
+      mid: 2,
+      late: 3,
+    } as const
+    for (let i = 1; i < steps.length; i++) {
+      expect(stageRank[steps[i]!.stage]).toBeGreaterThanOrEqual(stageRank[steps[i - 1]!.stage])
+    }
   })
 })

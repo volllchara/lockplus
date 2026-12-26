@@ -2,19 +2,39 @@
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { formatDuration, formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     analysis: MatchBuildAnalysis
     layout?: 'rail' | 'banner'
     headingTag?: 'h1' | 'h2'
     headingId?: string
+    loading?: boolean
+    requestedRankLabel?: string | null
   }>(),
   {
     layout: 'rail',
     headingTag: 'h2',
     headingId: undefined,
+    loading: false,
+    requestedRankLabel: null,
   },
 )
+
+const rankSampleSub = computed(() => {
+  const matches = props.analysis.statsMeta.baselineSampleMatches
+  const matchesText = matches > 0
+    ? `${matches.toLocaleString('ru-RU')} игр`
+    : ''
+  const expanded = Boolean(
+    props.requestedRankLabel
+    && props.requestedRankLabel !== props.analysis.statsFilterRank.label,
+  )
+  if (expanded && matchesText)
+    return `${matchesText} · авто-расширение`
+  if (expanded)
+    return 'авто-расширение выборки'
+  return matchesText || undefined
+})
 </script>
 
 <template>
@@ -23,16 +43,18 @@ withDefaults(
     :class="[
       `hero-dossier--${layout}`,
       analysis.player.team === 0 ? 'hero-dossier--amber' : 'hero-dossier--sapphire',
+      { 'hero-dossier--loading': loading },
     ]"
     :aria-labelledby="headingId"
+    :aria-busy="loading ? 'true' : undefined"
   >
-    <img
-      v-if="analysis.player.hero.backgroundImage"
-      class="hero-dossier__bg"
-      :src="analysis.player.hero.backgroundImage"
-      alt=""
-      aria-hidden="true"
-    >
+    <div v-if="analysis.player.hero.backgroundImage" class="hero-dossier__backdrop" aria-hidden="true">
+      <img
+        class="hero-dossier__bg"
+        :src="analysis.player.hero.backgroundImage"
+        alt=""
+      >
+    </div>
 
     <div class="hero-dossier__inner">
       <div class="hero-dossier__identity">
@@ -40,7 +62,8 @@ withDefaults(
           <img
             v-if="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
             :src="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
-            :alt="analysis.player.hero.name"
+            alt=""
+            aria-hidden="true"
             width="64"
             height="80"
           >
@@ -59,7 +82,7 @@ withDefaults(
             {{ analysis.player.hero.name }}
           </component>
 
-          <p class="hero-dossier__persona">
+          <p class="hero-dossier__persona" :title="analysis.player.personaName">
             {{ analysis.player.personaName }}
           </p>
 
@@ -101,7 +124,7 @@ withDefaults(
           />
           <UiStat
             v-if="analysis.efficiencyBreakdown.recommendedEhp > 0"
-            label="Боевой EHP"
+            label="EHP билда"
             :value="analysis.efficiencyBreakdown.actualEhp.toLocaleString('ru-RU')"
             :sub="`/ ${analysis.efficiencyBreakdown.recommendedEhp.toLocaleString('ru-RU')}`"
             layout="inline"
@@ -122,15 +145,14 @@ withDefaults(
         </UiStat>
         <UiStat
           label="Выборка ранга"
-          :sub="analysis.statsMeta.baselineSampleMatches > 0
-            ? `(${analysis.statsMeta.baselineSampleMatches.toLocaleString('ru-RU')})`
-            : undefined"
+          :sub="rankSampleSub"
           boxed
         >
           <img
             v-if="analysis.statsFilterRank.imageUrl"
             :src="analysis.statsFilterRank.imageUrl"
-            :alt="analysis.statsFilterRank.label"
+            alt=""
+            aria-hidden="true"
             width="14"
             height="14"
           >
@@ -148,11 +170,15 @@ withDefaults(
 <style lang="scss" scoped>
 .hero-dossier {
   position: relative;
-  overflow: hidden;
 
   @include dossier-surface;
 
   border-top: 3px solid var(--color-weapon);
+  transition: opacity var(--transition-base);
+
+  &--loading {
+    opacity: 0.65;
+  }
 
   &--amber {
     border-top-color: var(--color-team-amber);
@@ -162,15 +188,20 @@ withDefaults(
     border-top-color: var(--color-team-sapphire);
   }
 
-  &__bg {
+  &__backdrop {
     position: absolute;
     inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  &__bg {
     width: 100%;
     height: 100%;
     object-fit: cover;
     opacity: 0.1;
     filter: saturate(0.6);
-    pointer-events: none;
   }
 
   &__inner {
@@ -179,6 +210,7 @@ withDefaults(
     flex-direction: column;
     gap: var(--space-md);
     padding: var(--space-md);
+    border-radius: inherit;
     background: linear-gradient(180deg, var(--color-scrim-mid), var(--color-scrim-strong));
   }
 
@@ -218,7 +250,7 @@ withDefaults(
   &__titles {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2xs);
     min-width: 0;
   }
 
@@ -228,28 +260,28 @@ withDefaults(
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     font-size: var(--text-2xs);
     color: var(--color-text-secondary);
   }
 
   &__brand {
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     letter-spacing: 0.1em;
     color: var(--color-text-primary);
 
     span {
-      color: var(--color-soul);
+      color: var(--color-weapon);
     }
   }
 
   &__hero {
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     font-size: var(--text-2xl);
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    line-height: 1.02;
+    line-height: 1.05;
     color: var(--color-text-primary);
   }
 
@@ -263,8 +295,8 @@ withDefaults(
   &__badges {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
-    margin-top: 2px;
+    gap: var(--space-2xs);
+    margin-top: var(--space-3xs);
   }
 
   &__score-block {
@@ -280,7 +312,7 @@ withDefaults(
 
   &__score {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-xs);
     padding-bottom: var(--space-xs);
@@ -290,7 +322,7 @@ withDefaults(
   &__score-val {
     @include tabular-nums;
 
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     font-size: var(--text-2xl);
     line-height: 1;
     color: var(--color-soul);
@@ -298,12 +330,14 @@ withDefaults(
 
   &__score-lbl {
     @include eyebrow-label;
+
+    text-align: right;
   }
 
   &__breakdown {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2xs);
   }
 
   &__kpis {

@@ -181,7 +181,7 @@ const laningVerdictMeta = computed(() => {
           />
           <UiStat
             v-if="coaching.laning.deniesAt9m !== null"
-            label="Денаи (0-9м)"
+            label="Денаи (0-9 мин)"
             :value="coaching.laning.deniesAt9m"
             boxed
           />
@@ -210,7 +210,7 @@ const laningVerdictMeta = computed(() => {
 
         <EconomyCurveChart :economy="coaching.economy" :hero-name="heroName" />
 
-        <dl class="dim-kpis">
+        <dl class="dim-kpis dim-kpis--economy">
           <UiStat
             label="Душ / мин"
             :value="coaching.economy.soulsPerMin.toLocaleString('ru-RU')"
@@ -257,7 +257,8 @@ const laningVerdictMeta = computed(() => {
               <img
                 v-if="ab.image"
                 :src="ab.image"
-                :alt="ab.name"
+                alt=""
+                aria-hidden="true"
                 width="18"
                 height="18"
                 loading="lazy"
@@ -312,46 +313,61 @@ const laningVerdictMeta = computed(() => {
             :map-image="coaching.positioning.mapImage"
           />
 
-          <dl class="dim-kpis dim-kpis--vertical">
+          <dl class="pos-kpis">
             <UiStat
               label="Смерти"
               :value="coaching.positioning.totalDeaths"
               :sub="coaching.positioning.benchDeaths !== null ? `/ ${coaching.positioning.benchDeaths} норма` : undefined"
+              layout="inline"
+              size="sm"
               boxed
             />
             <UiStat
               v-if="coaching.positioning.avgTimeToKillS !== null"
               label="Средний TTK"
               :value="`${coaching.positioning.avgTimeToKillS} с`"
+              layout="inline"
+              size="sm"
               boxed
             />
             <UiStat
               label="Время в таверне"
               :value="`${coaching.positioning.deadTimeSharePct}% матча`"
+              layout="inline"
+              size="sm"
               boxed
             />
             <UiStat
               label="По фазам"
               :value="`${coaching.positioning.deathsByPhase.lane}Л / ${coaching.positioning.deathsByPhase.mid}М / ${coaching.positioning.deathsByPhase.late}Лт`"
+              layout="inline"
+              size="sm"
               boxed
             />
             <UiStat
               v-if="coaching.positioning.parrySuccess + coaching.positioning.parryMiss > 0"
               label="Парирования"
+              layout="inline"
+              size="sm"
               boxed
             >
-              <Flame :size="12" aria-hidden="true" />
-              {{ coaching.positioning.parrySuccess }} усп. / {{ coaching.positioning.parryMiss }} пром.
+              <span class="dim-inline-val">
+                <Flame :size="12" aria-hidden="true" />
+                <span>{{ coaching.positioning.parrySuccess }} усп. / {{ coaching.positioning.parryMiss }} пром.</span>
+              </span>
             </UiStat>
             <UiStat
               v-if="coaching.positioning.heroHitRatePct !== null"
               label="Точность / Крит"
+              layout="inline"
+              size="sm"
               boxed
             >
-              <Crosshair :size="12" aria-hidden="true" />
-              {{ coaching.positioning.heroHitRatePct }}%
-              <span v-if="coaching.positioning.headshotRatePct !== null">
-                / {{ coaching.positioning.headshotRatePct }}% HS
+              <span class="dim-inline-val">
+                <Crosshair :size="12" aria-hidden="true" />
+                <span>
+                  {{ coaching.positioning.heroHitRatePct }}%<template v-if="coaching.positioning.headshotRatePct !== null"> / {{ coaching.positioning.headshotRatePct }}% HS</template>
+                </span>
               </span>
             </UiStat>
           </dl>
@@ -373,7 +389,7 @@ const laningVerdictMeta = computed(() => {
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @include bp-md {
+  @container workspace-main (min-width: 720px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -381,7 +397,7 @@ const laningVerdictMeta = computed(() => {
 .action-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
@@ -410,7 +426,7 @@ const laningVerdictMeta = computed(() => {
   &__num {
     @include tabular-nums;
 
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     font-size: var(--text-lg);
     line-height: 1;
     color: var(--color-weapon-light);
@@ -419,7 +435,8 @@ const laningVerdictMeta = computed(() => {
   &__badges {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 4px;
+    justify-content: flex-end;
+    gap: var(--space-2xs);
   }
 
   &__title {
@@ -436,7 +453,7 @@ const laningVerdictMeta = computed(() => {
 
   &__rec {
     margin-top: auto;
-    padding-top: 6px;
+    padding-top: var(--space-xs);
     border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
@@ -449,11 +466,11 @@ const laningVerdictMeta = computed(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
 
-  @include bp-sm {
+  @container workspace-main (min-width: 480px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  @include bp-md {
+  @container workspace-main (min-width: 780px) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
@@ -461,7 +478,8 @@ const laningVerdictMeta = computed(() => {
 .score-tile {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2xs);
+  min-width: 0;
   padding: var(--space-sm);
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
@@ -474,12 +492,13 @@ const laningVerdictMeta = computed(() => {
 
   &__label {
     @include eyebrow-label;
+    @include truncate;
   }
 
   &__value {
     @include tabular-nums;
 
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     font-size: var(--text-xl);
     line-height: 1.05;
     color: var(--color-text-primary);
@@ -488,7 +507,7 @@ const laningVerdictMeta = computed(() => {
       font-family: var(--font-sans);
       font-size: var(--text-2xs);
       color: var(--color-text-muted);
-      margin-left: 2px;
+      margin-left: var(--space-3xs);
     }
   }
 }
@@ -496,9 +515,10 @@ const laningVerdictMeta = computed(() => {
 .coaching-grid {
   display: grid;
   grid-template-columns: 1fr;
+  align-items: start;
   gap: var(--space-md);
 
-  @include bp-lg {
+  @container workspace-main (min-width: 820px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -506,14 +526,14 @@ const laningVerdictMeta = computed(() => {
 .dim-summary {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-xs);
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--color-text-secondary);
 
   svg {
     flex-shrink: 0;
-    margin-top: 2px;
+    margin-top: var(--space-3xs);
     color: var(--color-weapon);
   }
 }
@@ -523,13 +543,12 @@ const laningVerdictMeta = computed(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
 
-  @include bp-sm {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  &--economy {
+    grid-template-columns: 1fr;
 
-  &--vertical {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
+    @container workspace-main (min-width: 440px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 }
 
@@ -546,10 +565,23 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
+.dim-inline-val {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2xs);
+  min-width: 0;
+  text-align: right;
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
 .unlock-strip {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2xs);
 
   &__label {
     @include eyebrow-label;
@@ -558,15 +590,15 @@ const laningVerdictMeta = computed(() => {
   &__list {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 }
 
 .unlock-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px 3px 4px;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-2xs);
   font-size: var(--text-xs);
   color: var(--color-text-primary);
   background: var(--color-bg-inset);
@@ -602,8 +634,8 @@ const laningVerdictMeta = computed(() => {
 .ability-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px var(--space-sm);
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-xs);
@@ -624,7 +656,7 @@ const laningVerdictMeta = computed(() => {
   &__name {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     font-weight: 600;
     color: var(--color-text-primary);
   }
@@ -645,9 +677,15 @@ const laningVerdictMeta = computed(() => {
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @include bp-sm {
-    grid-template-columns: 190px minmax(0, 1fr);
+  @container workspace-main (min-width: 480px) {
+    grid-template-columns: 160px minmax(0, 1fr);
     align-items: start;
   }
+}
+
+.pos-kpis {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
 }
 </style>

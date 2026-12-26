@@ -106,8 +106,8 @@ function onKeydown(event: KeyboardEvent, index: number) {
 .ui-segmented {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--space-3xs);
+  padding: var(--space-3xs);
   margin: 0;
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-default);
@@ -122,7 +122,11 @@ function onKeydown(event: KeyboardEvent, index: number) {
     border-bottom: 1px solid var(--color-border-default);
     border-radius: 0;
     padding: 0;
-    gap: var(--space-md);
+    gap: var(--space-sm);
+
+    @include bp-sm {
+      gap: var(--space-md);
+    }
 
     &::-webkit-scrollbar {
       display: none;
@@ -131,12 +135,17 @@ function onKeydown(event: KeyboardEvent, index: number) {
     .ui-segmented__btn {
       position: relative;
       height: var(--control-md);
-      padding: 0 2px;
+      padding: 0 var(--space-3xs);
       border-radius: 0;
       font-family: var(--font-display);
-      font-size: var(--text-base);
-      letter-spacing: 0.05em;
+      font-size: var(--text-xs);
+      letter-spacing: 0.03em;
       text-transform: uppercase;
+
+      @include bp-sm {
+        font-size: var(--text-base);
+        letter-spacing: 0.05em;
+      }
     }
 
     .ui-segmented__btn--active {
@@ -164,12 +173,12 @@ function onKeydown(event: KeyboardEvent, index: number) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    height: calc(var(--control-sm) - 4px);
+    gap: var(--space-2xs);
+    height: calc(var(--control-sm) - 6px);
     padding: 0 var(--space-sm);
     font-size: var(--text-xs);
     font-weight: 600;
-    line-height: 1;
+    line-height: 1.2;
     color: var(--color-text-muted);
     background: transparent;
     border: 0;
@@ -192,7 +201,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
     }
   }
 
-  &--md .ui-segmented__btn {
+  &--md:not(.ui-segmented--tabs) .ui-segmented__btn {
     height: var(--control-md);
     padding: 0 var(--space-sm);
   }
@@ -200,7 +209,6 @@ function onKeydown(event: KeyboardEvent, index: number) {
   &__badge {
     @include tabular-nums;
 
-    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     font-weight: 600;
     line-height: 1;

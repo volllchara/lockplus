@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Loader2 } from '@lucide/vue'
+
 const props = withDefaults(
   defineProps<{
     variant?: 'primary' | 'secondary' | 'ghost'
@@ -6,6 +8,7 @@ const props = withDefaults(
     to?: string
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
+    loading?: boolean
     block?: boolean
   }>(),
   {
@@ -14,17 +17,22 @@ const props = withDefaults(
     to: undefined,
     type: 'button',
     disabled: false,
+    loading: false,
     block: false,
   },
 )
 
 const NuxtLinkComp = resolveComponent('NuxtLink')
+const isDisabled = computed(() => props.disabled || props.loading)
 
 const classes = computed(() => [
   'ui-btn',
   `ui-btn--${props.variant}`,
   `ui-btn--${props.size}`,
-  { 'ui-btn--block': props.block },
+  {
+    'ui-btn--block': props.block,
+    'ui-btn--loading': props.loading,
+  },
 ])
 </script>
 
@@ -33,9 +41,17 @@ const classes = computed(() => [
     :is="to ? NuxtLinkComp : 'button'"
     :to="to"
     :type="to ? undefined : type"
-    :disabled="to ? undefined : disabled"
+    :disabled="to ? undefined : isDisabled"
+    :aria-busy="loading ? 'true' : undefined"
     :class="classes"
   >
+    <Loader2
+      v-if="loading"
+      class="ui-btn__spinner"
+      :size="size === 'sm' ? 13 : 15"
+      :stroke-width="2.2"
+      aria-hidden="true"
+    />
     <slot />
   </component>
 </template>
@@ -45,9 +61,9 @@ const classes = computed(() => [
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2xs);
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.2;
   text-align: center;
   letter-spacing: 0.03em;
   white-space: nowrap;
@@ -59,36 +75,41 @@ const classes = computed(() => [
     color var(--transition-fast),
     transform var(--transition-fast);
 
-  @include optical-text;
   @include focus-ring;
-
-  > span {
-    @include optical-text;
-  }
 
   &:active:not(:disabled) {
     transform: translateY(1px);
   }
 
   &:disabled {
-    opacity: 0.45;
+    opacity: 0.5;
     cursor: not-allowed;
   }
 
+  &--loading:disabled {
+    opacity: 0.85;
+    cursor: wait;
+  }
+
+  &__spinner {
+    flex-shrink: 0;
+    animation: ui-btn-spin 0.9s linear infinite;
+  }
+
   &--sm {
-    min-height: var(--control-sm);
+    height: var(--control-sm);
     padding: 0 var(--space-sm);
     font-size: var(--text-xs);
   }
 
   &--md {
-    min-height: var(--control-md);
+    height: var(--control-md);
     padding: 0 var(--space-md);
     font-size: var(--text-sm);
   }
 
   &--lg {
-    min-height: var(--control-lg);
+    height: var(--control-lg);
     padding: 0 var(--space-lg);
     font-size: var(--text-sm);
   }
@@ -132,6 +153,12 @@ const classes = computed(() => [
       background: var(--color-bg-elevated);
       border-color: var(--color-border-subtle);
     }
+  }
+}
+
+@keyframes ui-btn-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 </style>

@@ -26,6 +26,7 @@ import type {
 import type { EffectiveWpaResult } from './matchup-bayes'
 import type { CandidateItem, OptimizerCombatContext } from './optimizer'
 import type { UpgradeGraph } from './upgrade-chains'
+import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { buildMatchCoachingReport } from './coaching'
 import {
   DEFAULT_HERO_COST_BONUSES,
@@ -1180,7 +1181,7 @@ function buildCounterReasons(cand: CandidateItem, threat: ThreatProfile): string
     out.push(`Снижает Spirit-броню (${threat.enemyDefenses.spiritResistItems} сл.)`)
   }
   if (cand.rawTags.includes('anti_mobility') && threat.severities.mobilityThreat !== 'low') {
-    out.push(`Контрит мобильность (${threat.enemyMobilityThreats} цели)`)
+    out.push(`Контрит мобильность (${formatCountRu(threat.enemyMobilityThreats, 'цель', 'цели', 'целей')})`)
   }
   return out
 }
@@ -1504,7 +1505,7 @@ function buildInsights(
         category: 'investment',
         iconKey: slot,
         title: `Не хватило ${missing.toLocaleString('ru-RU')} до спайка 4.8k ${slot.toUpperCase()}`,
-        detail: `У тебя ${act.souls.toLocaleString('ru-RU')} (+${act.bonusValue}${act.bonusUnit}). Спайк 4,800 дал бы +${rec.bonusValue}${rec.bonusUnit} (+${gain}${rec.bonusUnit}).`,
+        detail: `У тебя ${act.souls.toLocaleString('ru-RU')} (+${act.bonusValue}${act.bonusUnit}). Спайк 4 800 дал бы +${rec.bonusValue}${rec.bonusUnit} (+${gain}${rec.bonusUnit}).`,
         suggestedItems: recommendedBuild
           .filter(r => r.item.slotType === slot && !r.wasBought)
           .map(r => r.item)
@@ -1529,7 +1530,7 @@ function buildInsights(
           ? 'spiritResist'
           : 'bulletResist',
         title: `Под фокусом (${threat.context.focusPressure}x) при отставании ${threat.context.netWorthDiffPct}%`,
-        detail: 'Враги фокусили тебя чаще команды. В такой экономике дешевый защитный слот дает больше ценности, чем жадный T4.',
+        detail: 'Враги фокусили тебя чаще команды. В такой экономике дешёвый защитный слот даёт больше ценности, чем жадный T4.',
         suggestedItems: pickSuggested(dominantDefenseTag),
       })
     }
@@ -1628,7 +1629,7 @@ function buildInsights(
     const covered = hasTag('anti_cc')
     const topCcText = threat.enemyCcSeconds.topTypes
       .slice(0, 2)
-      .map(t => `${t.label}: ${t.seconds}с`)
+      .map(t => `${t.label}: ${t.seconds} с`)
       .join(', ')
 
     insights.push({
@@ -1638,10 +1639,10 @@ function buildInsights(
       iconKey: 'stun',
       title: covered
         ? 'Защита от контроля на месте'
-        : `${threat.enemyCcSeconds.hardCc} с в жестком контроле`,
+        : `${threat.enemyCcSeconds.hardCc} с в жёстком контроле`,
       detail: covered
         ? `Контроль (${topCcText || `${threat.enemyCcSeconds.hardCc} с`}) закрыт защитным слотом.`
-        : `Основной контроль: ${topCcText || 'оглушения и сайленс'}. Нужен снятие или иммунитет к CC.`,
+        : `Основной контроль: ${topCcText || 'оглушения и сайленс'}. Нужно снятие или иммунитет к CC.`,
       suggestedItems: covered
         ? []
         : pickSuggested('anti_cc'),
@@ -1674,9 +1675,9 @@ function buildInsights(
         : 'bulletDamage',
       title: covered
         ? 'Пробитие брони на месте'
-        : `У врагов ${count} слота защиты от твоего урона`,
+        : `У врагов ${formatCountRu(count, 'слот', 'слота', 'слотов')} защиты от твоего урона`,
       detail: covered
-        ? `Пробитие сохранило урон против ${count} слотов брони.`
+        ? `Пробитие сохранило урон против ${count} ${pluralizeRu(count, 'слота', 'слотов', 'слотов')} брони.`
         : `Стоило добавить слот пробития резистов.${allySkewNote}`,
       suggestedItems: covered
         ? []

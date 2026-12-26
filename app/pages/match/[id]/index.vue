@@ -3,6 +3,7 @@ import type { MatchRosterResponse } from '~~/server/api/match/[id].get'
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy, Users } from '@lucide/vue'
 import { DEFAULT_FALLBACK_RANK_LABEL, RANK_FILTER_PRESETS } from '~~/shared/analyzer/ranks'
+import { formatCountRu } from '~~/shared/utils/pluralize'
 import { formatDuration, formatTeamName } from '~/utils/formatters'
 
 const route = useRoute()
@@ -34,6 +35,7 @@ const rosterPromise = useFetch<MatchRosterResponse>(
   () => `/api/match/${encodeURIComponent(matchIdParam.value)}`,
   {
     watch: [matchIdParam],
+    lazy: import.meta.client,
   },
 )
 
@@ -112,25 +114,57 @@ function selectPlayer(accountId: number) {
   })
 }
 
-const activeTab = ref<'build' | 'coaching' | 'threats'>('build')
+const requestedRankLabel = computed(() => {
+  if (selectedMinBadge.value) {
+    return RANK_FILTER_PRESETS.find(p => p.badge === selectedMinBadge.value)?.label ?? null
+  }
+  return roster.value?.matchRank?.label ?? DEFAULT_FALLBACK_RANK_LABEL
+})
+
+type AnalysisTabKey = 'build' | 'coaching' | 'threats'
+
 const groupMode = ref<'category' | 'stage' | 'order'>('category')
 const analysis = ref<MatchBuildAnalysis | null>(null)
 const analysisLoading = ref(false)
 const analysisError = ref<string | null>(null)
 
-const analysisTabs = computed(() => [
-  { value: 'build', label: 'Билд и закупка' },
-  {
-    value: 'coaching',
-    label: 'Коучинг',
-    badge: analysis.value?.coaching?.topActions.length || undefined,
+const activeTab = computed<AnalysisTabKey>({
+  get: () => {
+    const raw = String(route.query.tab ?? 'build')
+    if (raw === 'coaching' && analysis.value?.coaching)
+      return 'coaching'
+    if (raw === 'threats')
+      return 'threats'
+    return 'build'
   },
-  {
+  set: (tab: AnalysisTabKey) => {
+    const nextQuery = { ...route.query }
+    if (tab === 'build')
+      delete nextQuery.tab
+    else
+      nextQuery.tab = tab
+    router.replace({ query: nextQuery })
+  },
+})
+
+const analysisTabs = computed(() => {
+  const tabs: Array<{ value: AnalysisTabKey, label: string, badge?: number }> = [
+    { value: 'build', label: 'Билд и закупка' },
+  ]
+  if (analysis.value?.coaching) {
+    tabs.push({
+      value: 'coaching',
+      label: 'Коучинг',
+      badge: analysis.value.coaching.topActions.length || undefined,
+    })
+  }
+  tabs.push({
     value: 'threats',
     label: 'Угрозы и враги',
     badge: analysis.value?.insights.length || undefined,
-  },
-])
+  })
+  return tabs
+})
 
 const shareCardUrl = computed(() => {
   if (!selectedAccountId.value)
@@ -159,9 +193,23 @@ function isClientAbort(err: unknown): boolean {
 }
 
 function extractAnalysisError(err: unknown): string {
-  const e = err as { data?: { statusMessage?: string }, statusMessage?: string } | null
-  return e?.data?.statusMessage || e?.statusMessage || 'Не удалось выполнить анализ билда.'
+  const e = err as {
+    data?: { message?: string, statusMessage?: string }
+    statusMessage?: string
+    message?: string
+  } | null
+  return e?.data?.message || e?.data?.statusMessage || e?.statusMessage || 'Не удалось выполнить разбор матча.'
 }
+
+const rosterErrorMessage = computed(() => {
+  if (!rosterError.value)
+    return ''
+  const err = rosterError.value as {
+    data?: { message?: string, statusMessage?: string }
+    statusMessage?: string
+  }
+  return err.data?.message || err.data?.statusMessage || err.statusMessage || 'Проверьте корректность Match ID и повторите попытку.'
+})
 
 function cancelPendingAnalysis() {
   if (debounceTimer) {
@@ -332,14 +380,18 @@ useHead(() => ({
             </dt>
             <dd>
               <Users :size="13" :stroke-width="2" aria-hidden="true" />
-              {{ roster.players.length }} игроков
+              {{ formatCountRu(roster.players.length, 'игрок', 'игрока', 'игроков') }}
             </dd>
           </div>
         </dl>
       </div>
 
       <div class="match-bar__search">
-        <MatchSearchForm :initial-match-id="matchIdParam" compact />
+        <MatchSearchForm
+          :initial-match-id="matchIdParam"
+          :loading="rosterStatus === 'pending'"
+          compact
+        />
       </div>
     </header>
 
@@ -356,7 +408,7 @@ useHead(() => ({
       v-else-if="rosterError"
       kind="error"
       title="Не удалось загрузить матч"
-      :description="rosterError.statusMessage || 'Проверьте корректность Match ID и повторите попытку.'"
+      :description="rosterErrorMessage"
     >
       <template #actions>
         <UiButton variant="secondary" size="sm" @click="refreshRoster()">
@@ -378,7 +430,7 @@ useHead(() => ({
       <UiState
         kind="info"
         title="Выберите героя выше"
-        description="Откроется 2-колоночное досье: оптимальный билд, 5-осевой коучинг, инвесты и профиль угроз."
+        description="Откроется подробный разбор матча: оптимальный билд, 5-осевой коучинг, инвесты 4.8k и профиль угроз."
       >
         <template #icon>
           <Sparkles :size="18" :stroke-width="2" />
@@ -394,8 +446,10 @@ useHead(() => ({
     >
       <aside class="workspace__rail" aria-label="Досье героя и выбор игрока">
         <HeroDossier
-          v-if="analysis && !analysisLoading"
+          v-if="analysis"
           :analysis="analysis"
+          :loading="analysisLoading"
+          :requested-rank-label="requestedRankLabel"
           layout="rail"
         >
           <template #controls>
@@ -404,6 +458,7 @@ useHead(() => ({
               label="Ранг статистики"
               size="sm"
               block
+              :disabled="analysisLoading"
               :options="rankFilterOptions"
             />
             <UiButton
@@ -433,7 +488,7 @@ useHead(() => ({
         <UiState
           v-if="analysisLoading"
           kind="loading"
-          title="Считаем оптимальный билд под пик врагов..."
+          title="Собираем разбор матча: билд, коучинг и профиль угроз..."
           :skeleton-lines="6"
         />
 
@@ -535,7 +590,7 @@ useHead(() => ({
   &__info {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
     min-width: 0;
   }
 
@@ -569,7 +624,7 @@ useHead(() => ({
   &__meta-item dd {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-2xs);
 
     @include tabular-nums;
   }
@@ -620,6 +675,8 @@ useHead(() => ({
 
   &__main {
     min-width: 0;
+    container-type: inline-size;
+    container-name: workspace-main;
   }
 
   &__stack {

@@ -23,7 +23,8 @@ withDefaults(
             v-if="enemy.hero.smallImage || enemy.hero.cardImage"
             class="enemy-row__portrait"
             :src="enemy.hero.smallImage || enemy.hero.cardImage"
-            :alt="enemy.hero.name"
+            alt=""
+            aria-hidden="true"
             width="34"
             height="34"
             loading="lazy"
@@ -54,7 +55,7 @@ withDefaults(
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @include bp-md {
+  @container workspace-main (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -105,7 +106,7 @@ withDefaults(
   &__items {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: var(--space-2xs);
   }
 }
 </style>

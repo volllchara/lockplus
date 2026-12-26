@@ -81,8 +81,18 @@ function printReport() {
 useHead(() => ({
   title: analysis.value
     ? `${analysis.value.player.hero.name} · Матч #${analysis.value.matchId} - LOCK+ PDF`
-    : 'Разбор билда - LOCK+ PDF',
+    : 'Разбор матча - LOCK+ PDF',
 }))
+
+const errorMessage = computed(() => {
+  if (!error.value)
+    return ''
+  const err = error.value as {
+    data?: { message?: string, statusMessage?: string }
+    statusMessage?: string
+  }
+  return err.data?.message || err.data?.statusMessage || err.statusMessage || 'Попробуйте вернуться к матчу.'
+})
 </script>
 
 <template>
@@ -144,7 +154,7 @@ useHead(() => ({
       kind="error"
       heading-tag="h1"
       title="Не удалось загрузить разбор"
-      :description="error.statusMessage || 'Попробуйте вернуться к матчу.'"
+      :description="errorMessage"
     >
       <template #actions>
         <UiButton variant="secondary" size="sm" :to="backUrl">
@@ -247,6 +257,8 @@ useHead(() => ({
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
+  container-type: inline-size;
+  container-name: workspace-main;
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
 }
@@ -265,7 +277,7 @@ useHead(() => ({
   &__card {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2xs);
     padding: var(--space-sm);
     background: var(--color-bg-elevated);
     border: 1px solid var(--color-border-subtle);
@@ -277,7 +289,7 @@ useHead(() => ({
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 4px;
+    gap: var(--space-2xs);
     font-size: var(--text-xs);
     color: var(--color-text-primary);
 
@@ -323,7 +335,7 @@ useHead(() => ({
   }
 
   .full-report {
-    gap: 12px;
+    gap: var(--space-sm);
   }
 
   .report-block {
@@ -341,13 +353,22 @@ useHead(() => ({
   :deep(.item-card),
   :deep(.insight-item),
   :deep(.invest-track),
-  :deep(.threat-metric) {
+  :deep(.threat-metric),
+  :deep(.order-step) {
     break-inside: avoid;
+  }
+
+  .coaching-print__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   :deep(.comparison__columns) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--space-xs);
+  }
+
+  :deep(.order-stage__list) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   :deep(.invest-panel__grid) {

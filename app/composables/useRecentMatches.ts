@@ -1,55 +1,54 @@
-const STORAGE_KEY = 'lockplus:recent-matches'
+const COOKIE_KEY = 'lockplus-recent-matches'
+const LEGACY_STORAGE_KEY = 'lockplus:recent-matches'
 const MAX_RECENT = 5
+const MATCH_ID_RE = /^\d{5,14}$/
 
-function readStoredMatches(): string[] {
-  if (!import.meta.client)
+function sanitizeIds(raw: unknown): string[] {
+  if (!Array.isArray(raw))
     return []
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw)
-      return []
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed))
-      return []
-    return parsed
-      .filter((id): id is string => typeof id === 'string' && /^\d{5,14}$/.test(id))
-      .slice(0, MAX_RECENT)
-  }
-  catch {
-    return []
-  }
+  return raw
+    .filter((id): id is string => typeof id === 'string' && MATCH_ID_RE.test(id))
+    .slice(0, MAX_RECENT)
 }
 
 export function useRecentMatches() {
-  const recentMatches = useState<string[]>('recent-matches', () => [])
+  const cookie = useCookie<string[]>(COOKIE_KEY, {
+    default: () => [],
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax',
+    path: '/',
+  })
 
-  function load() {
-    if (!import.meta.client)
-      return
-    recentMatches.value = readStoredMatches()
-  }
+  const recentMatches = computed(() => sanitizeIds(cookie.value))
 
   function record(matchId: string) {
-    if (!import.meta.client || !/^\d{5,14}$/.test(matchId))
+    if (!MATCH_ID_RE.test(matchId))
       return
-    const current = readStoredMatches()
-    const base = current.length > 0
-      ? current
-      : recentMatches.value
-    const next = [
+    const current = sanitizeIds(cookie.value)
+    cookie.value = [
       matchId,
-      ...base.filter(id => id !== matchId),
+      ...current.filter(id => id !== matchId),
     ].slice(0, MAX_RECENT)
-    recentMatches.value = next
+  }
+
+  onMounted(() => {
+    if (!import.meta.client)
+      return
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+      if (!legacyRaw)
+        return
+      if (recentMatches.value.length === 0) {
+        const migrated = sanitizeIds(JSON.parse(legacyRaw))
+        if (migrated.length > 0)
+          cookie.value = migrated
+      }
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY)
     }
     catch {
       // ignore storage errors
     }
-  }
-
-  onMounted(load)
+  })
 
   return {
     recentMatches,

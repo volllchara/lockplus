@@ -10,11 +10,21 @@ const props = withDefaults(
 )
 
 const isOpen = ref(false)
+const openBelow = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
 const triggerEl = ref<HTMLButtonElement | null>(null)
 const panelId = useId()
 
+function updatePlacement() {
+  if (!import.meta.client || !triggerEl.value)
+    return
+  const rect = triggerEl.value.getBoundingClientRect()
+  openBelow.value = rect.top < 220
+}
+
 function toggle() {
+  if (!isOpen.value)
+    updatePlacement()
   isOpen.value = !isOpen.value
 }
 
@@ -60,7 +70,12 @@ watch(isOpen, (open) => {
 </script>
 
 <template>
-  <span ref="rootEl" class="ui-popover" @focusout="onFocusOut">
+  <span
+    ref="rootEl"
+    class="ui-popover"
+    :class="{ 'ui-popover--open': isOpen }"
+    @focusout="onFocusOut"
+  >
     <button
       ref="triggerEl"
       type="button"
@@ -77,7 +92,10 @@ watch(isOpen, (open) => {
       v-if="isOpen"
       :id="panelId"
       class="ui-popover__content"
-      :class="`ui-popover__content--${align}`"
+      :class="[
+        `ui-popover__content--${align}`,
+        { 'ui-popover__content--below': openBelow },
+      ]"
       role="dialog"
       :aria-label="props.label"
     >
@@ -91,6 +109,10 @@ watch(isOpen, (open) => {
   position: relative;
   display: inline-flex;
   align-items: center;
+
+  &--open {
+    z-index: var(--z-popover);
+  }
 
   &__trigger {
     display: inline-flex;
@@ -120,9 +142,9 @@ watch(isOpen, (open) => {
 
   &__content {
     position: absolute;
-    bottom: calc(100% + 6px);
+    bottom: calc(100% + var(--space-xs));
     z-index: var(--z-popover);
-    width: min(260px, calc(100vw - 32px));
+    width: min(260px, calc(100vw - var(--space-xl)));
     padding: var(--space-xs) var(--space-sm);
     font-size: var(--text-xs);
     line-height: 1.45;
@@ -132,6 +154,11 @@ watch(isOpen, (open) => {
     border-top: 2px solid var(--color-weapon);
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-popover);
+
+    &--below {
+      bottom: auto;
+      top: calc(100% + var(--space-xs));
+    }
 
     &--right {
       right: 0;

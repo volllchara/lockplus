@@ -29,9 +29,9 @@ export function formatSlotLabel(slot: ItemSlotType): string {
 
 export function formatStageLabel(stage: BuildStage): string {
   const map: Record<BuildStage, string> = {
-    early: 'Early Game',
-    mid: 'Mid Game',
-    late: 'Late Game',
+    early: 'Ранняя игра',
+    mid: 'Мидгейм',
+    late: 'Лейтгейм',
   }
   return map[stage]
 }

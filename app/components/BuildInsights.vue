@@ -48,7 +48,7 @@ defineProps<{
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @include bp-md {
+  @container workspace-main (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -88,7 +88,7 @@ defineProps<{
   &__content {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-2xs);
     min-width: 0;
   }
 
@@ -107,8 +107,8 @@ defineProps<{
   &__suggestions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 2px;
+    gap: var(--space-xs);
+    margin-top: var(--space-3xs);
   }
 }
 </style>

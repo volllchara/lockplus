@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MatchRosterPlayer } from '~~/server/api/match/[id].get'
 import { ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
-import { formatSouls } from '~/utils/formatters'
+import { formatSouls, formatTeamName } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -40,7 +40,7 @@ watch(
 const teams = computed(() => [
   {
     id: 0 as const,
-    name: 'The Amber Hand',
+    name: formatTeamName(0),
     mod: 'amber' as const,
     players: props.players
       .filter(p => p.team === 0)
@@ -48,7 +48,7 @@ const teams = computed(() => [
   },
   {
     id: 1 as const,
-    name: 'The Sapphire Flame',
+    name: formatTeamName(1),
     mod: 'sapphire' as const,
     players: props.players
       .filter(p => p.team === 1)
@@ -108,7 +108,8 @@ function handleSelect(accountId: number) {
                   v-if="player.hero.smallImage || player.hero.cardImage"
                   class="hero-pill__img"
                   :src="player.hero.smallImage || player.hero.cardImage"
-                  :alt="player.hero.name"
+                  alt=""
+                  aria-hidden="true"
                   width="22"
                   height="22"
                 >
@@ -175,7 +176,8 @@ function handleSelect(accountId: number) {
                   <img
                     v-if="player.hero.smallImage || player.hero.cardImage"
                     :src="player.hero.smallImage || player.hero.cardImage"
-                    :alt="player.hero.name"
+                    alt=""
+                    aria-hidden="true"
                     width="40"
                     height="40"
                     loading="lazy"
@@ -278,7 +280,7 @@ function handleSelect(accountId: number) {
 
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   &__teams {
@@ -290,7 +292,7 @@ function handleSelect(accountId: number) {
   &__faction {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-2xs);
     padding-left: var(--space-xs);
     border-left: 2px solid var(--color-border-default);
 
@@ -312,16 +314,16 @@ function handleSelect(accountId: number) {
   &__list {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: var(--space-2xs);
   }
 }
 
 .hero-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-2xs);
   min-height: 30px;
-  padding: 2px 8px 2px 3px;
+  padding: var(--space-3xs) var(--space-xs) var(--space-3xs) var(--space-2xs);
   font-size: var(--text-2xs);
   font-weight: 500;
   color: var(--color-text-secondary);
@@ -358,11 +360,10 @@ function handleSelect(accountId: number) {
   }
 
   &__name {
-    max-width: 108px;
-    line-height: 1;
+    max-width: 112px;
+    line-height: 1.3;
 
     @include truncate;
-    @include optical-text;
   }
 
   &__spinner {
@@ -405,7 +406,7 @@ function handleSelect(accountId: number) {
   &__list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 }
 
@@ -415,7 +416,7 @@ function handleSelect(accountId: number) {
   align-items: center;
   gap: var(--space-sm);
   width: 100%;
-  padding: 6px var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
   text-align: left;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
@@ -462,14 +463,14 @@ function handleSelect(accountId: number) {
   &__identity {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 
   &__hero-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     min-width: 0;
   }
 
@@ -492,7 +493,7 @@ function handleSelect(accountId: number) {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   &__kda {
@@ -505,7 +506,7 @@ function handleSelect(accountId: number) {
   &__souls {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2xs);
 
     @include tabular-nums;
 

@@ -9,8 +9,8 @@ defineProps<{
 
 const MAX_TRACK_SOULS = 28800
 const SPIKE_MARKERS: MeterMarker[] = [
-  { pct: (4800 / MAX_TRACK_SOULS) * 100, label: 'Порог 4,800 (главный спайк)', accent: true },
-  { pct: (16000 / MAX_TRACK_SOULS) * 100, label: 'Порог 16,000' },
+  { pct: (4800 / MAX_TRACK_SOULS) * 100, label: 'Порог 4 800 (главный спайк)', accent: true },
+  { pct: (16000 / MAX_TRACK_SOULS) * 100, label: 'Порог 16 000' },
 ]
 
 const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [
@@ -103,7 +103,7 @@ function barPct(souls: number): number {
             -{{ formatSoulsExact(4800 - investments.actual[track.key].souls) }} до 4.8k
           </UiBadge>
           <UiBadge
-            v-else-if="investments.recommended[track.key].hitSpike4800"
+            v-else-if="investments.actual[track.key].hitSpike4800"
             tone="soul"
           >
             4.8k закрыт
@@ -128,7 +128,7 @@ function barPct(souls: number): number {
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @include bp-md {
+  @container workspace-main (min-width: 720px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -167,7 +167,7 @@ function barPct(souls: number): number {
   &__name {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
     font-family: var(--font-display);
     font-size: var(--text-sm);
     letter-spacing: 0.05em;
@@ -199,14 +199,14 @@ function barPct(souls: number): number {
 .invest-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--space-2xs);
 
   &__top {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 2px var(--space-xs);
+    gap: var(--space-3xs) var(--space-xs);
     font-size: var(--text-xs);
   }
 
@@ -239,7 +239,7 @@ function barPct(souls: number): number {
   &__souls {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-3xs);
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
   }

@@ -33,23 +33,21 @@ withDefaults(
   justify-content: center;
   gap: var(--space-2xs);
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.2;
   letter-spacing: 0.02em;
   white-space: nowrap;
   border-radius: var(--radius-xs);
   border: 1px solid var(--color-border-subtle);
 
-  @include optical-text;
-
   &--sm {
     min-height: 22px;
-    padding: 0 6px;
+    padding: var(--space-3xs) var(--space-xs);
     font-size: var(--text-2xs);
   }
 
   &--md {
     min-height: 26px;
-    padding: 0 9px;
+    padding: var(--space-3xs) var(--space-sm);
     font-size: var(--text-xs);
   }
 

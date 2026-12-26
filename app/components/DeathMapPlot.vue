@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DeathMapPoint } from '~~/shared/types/deadlock'
+import { formatCountRu } from '~~/shared/utils/pluralize'
 import { formatDuration } from '~/utils/formatters'
 
 const props = defineProps<{
@@ -27,6 +28,13 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
     return 'Мид'
   return 'Лейт'
 }
+
+function pointAriaLabel(pt: DeathMapPoint): string {
+  const ttkPart = pt.timeToKillS > 0
+    ? `, TTK ${pt.timeToKillS} с`
+    : ''
+  return `Смерть #${pt.index}: ${formatDuration(pt.gameTimeS)}, ${pt.killerName}${ttkPart}`
+}
 </script>
 
 <template>
@@ -43,7 +51,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
         class="death-map__svg"
         viewBox="0 0 240 240"
         role="group"
-        :aria-label="`Карта смертей: ${deathPoints.length} точек`"
+        :aria-label="`Карта смертей: ${formatCountRu(deathPoints.length, 'точка', 'точки', 'точек')}`"
       >
         <g
           v-for="pt in deathPoints"
@@ -51,8 +59,10 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
           class="death-map__point"
           tabindex="0"
           role="button"
-          :aria-label="`Смерть #${pt.index}: ${formatDuration(pt.gameTimeS)}, ${pt.killerName}, TTK ${pt.timeToKillS}с`"
+          :aria-label="pointAriaLabel(pt)"
           :aria-pressed="selectedDeath?.index === pt.index"
+          @mouseenter="selectedIndex = pt.index"
+          @focus="selectedIndex = pt.index"
           @click="selectedIndex = pt.index"
           @keydown.enter.prevent="selectedIndex = pt.index"
           @keydown.space.prevent="selectedIndex = pt.index"
@@ -92,7 +102,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
       <strong>#{{ selectedDeath.index }}</strong>
       <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ phaseLabel(selectedDeath.phase) }})</span>
       <span>· {{ selectedDeath.killerName }}</span>
-      <span>· TTK {{ selectedDeath.timeToKillS }}с</span>
+      <span v-if="selectedDeath.timeToKillS > 0">· TTK {{ selectedDeath.timeToKillS }} с</span>
     </p>
   </div>
 </template>
@@ -101,7 +111,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
 .death-map {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-xs);
   padding: var(--space-xs);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
@@ -119,7 +129,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
     width: 100%;
     height: 100%;
     object-fit: contain;
-    opacity: 0.26;
+    opacity: 0.42;
     filter: invert(0.85);
     pointer-events: none;
   }
@@ -135,6 +145,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
     cursor: pointer;
     outline: none;
 
+    &:hover .death-map__dot,
     &:focus-visible .death-map__dot {
       stroke: var(--color-text-primary);
       stroke-width: 2.2;
@@ -157,6 +168,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
   &__dot {
     stroke: var(--color-bg-canvas);
     stroke-width: 1.5;
+    transition: stroke var(--transition-fast);
 
     &--lane {
       fill: var(--color-weapon);
@@ -180,7 +192,7 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
     span {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: var(--space-2xs);
     }
   }
 
@@ -208,8 +220,8 @@ function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
 
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    padding-top: 6px;
+    gap: var(--space-2xs);
+    padding-top: var(--space-xs);
     border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-2xs);
     color: var(--color-text-secondary);

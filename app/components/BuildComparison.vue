@@ -217,7 +217,8 @@ const actualGroups = computed(() => {
                 v-if="step.item.shopImage || step.item.image"
                 class="order-step__art"
                 :src="step.item.shopImage || step.item.image"
-                :alt="step.item.name"
+                alt=""
+                aria-hidden="true"
                 width="36"
                 height="36"
                 loading="lazy"
@@ -247,7 +248,7 @@ const actualGroups = computed(() => {
                   Из: {{ step.upgradesFrom.name }}
                 </span>
                 <span v-else-if="step.upgradesInto" class="order-step__chain">
-                  -> {{ step.upgradesInto }}
+                  → {{ step.upgradesInto }}
                 </span>
                 <span v-if="step.replacesTempItem" class="order-step__replace">
                   Продать: {{ step.replacesTempItem }}
@@ -386,7 +387,7 @@ const actualGroups = computed(() => {
     grid-template-columns: 1fr;
     gap: var(--space-md);
 
-    @include bp-md {
+    @container workspace-main (min-width: 720px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -397,7 +398,7 @@ const actualGroups = computed(() => {
   grid-template-columns: 1fr;
   gap: var(--space-xs);
 
-  @include bp-md {
+  @container workspace-main (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -405,7 +406,7 @@ const actualGroups = computed(() => {
 .build-budget {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2xs);
 
   @include tabular-nums;
 
@@ -428,20 +429,20 @@ const actualGroups = computed(() => {
 .build-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-xs);
 
   &__label {
     @include eyebrow-label;
 
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-2xs);
   }
 
   &__list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-xs);
   }
 }
 
@@ -456,7 +457,7 @@ const actualGroups = computed(() => {
   grid-template-columns: 1fr;
   gap: var(--space-xs);
 
-  @include bp-md {
+  @container workspace-main (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -508,14 +509,14 @@ const actualGroups = computed(() => {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-2xs);
   }
 
   &__head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   &__name {
@@ -527,7 +528,7 @@ const actualGroups = computed(() => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-xs);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
 
@@ -537,7 +538,7 @@ const actualGroups = computed(() => {
   &__cost {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-3xs);
     font-weight: 600;
     color: var(--color-soul);
   }

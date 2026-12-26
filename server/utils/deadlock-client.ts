@@ -229,25 +229,25 @@ function toDeadlockError(err: unknown): never {
   if (status === 404) {
     throw createError({
       statusCode: 404,
-      statusMessage: 'Матч с таким ID не найден или еще не проиндексирован в Deadlock API.',
+      message: 'Матч с таким ID не найден или ещё не проиндексирован в Deadlock API.',
     })
   }
   if (status === 429) {
     throw createError({
       statusCode: 429,
-      statusMessage: `Deadlock API временно ограничил частоту запросов (429)${retryHint}.`,
+      message: `Deadlock API временно ограничил частоту запросов (429)${retryHint}.`,
     })
   }
   if (status === 503 || status === 504) {
     throw createError({
       statusCode: status,
-      statusMessage: `Аналитическая база Deadlock API сейчас перегружена (${status})${retryHint}.`,
+      message: `Аналитическая база Deadlock API сейчас перегружена (${status})${retryHint}.`,
     })
   }
 
   throw createError({
     statusCode: 502,
-    statusMessage: 'Не удалось получить данные от Deadlock API. Попробуйте позже.',
+    message: 'Не удалось получить данные от Deadlock API. Попробуйте позже.',
   })
 }
 
@@ -333,6 +333,7 @@ function stripMarkup(raw: string | null | undefined): string {
     .replace(/<svg[\s\S]*?<\/svg>/gi, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
     .trim()
     .slice(0, 260)
 }

@@ -83,7 +83,7 @@ const route = useRoute()
   @include focus-ring;
 
   &__title {
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     font-size: var(--text-xl);
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -122,13 +122,13 @@ const route = useRoute()
   &__note {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   &__link {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-3xs);
     color: var(--color-text-secondary);
     transition: color var(--transition-fast);
 

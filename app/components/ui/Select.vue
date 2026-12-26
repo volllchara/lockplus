@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from '@lucide/vue'
+import { Check, ChevronDown } from '@lucide/vue'
 
 export interface SelectOption {
   value: string
@@ -14,6 +14,7 @@ const props = withDefaults(
     options: SelectOption[]
     size?: 'sm' | 'md'
     block?: boolean
+    disabled?: boolean
   }>(),
   {
     id: undefined,
@@ -21,21 +22,160 @@ const props = withDefaults(
     hideLabel: false,
     size: 'md',
     block: false,
+    disabled: false,
   },
 )
 
 const model = defineModel<string>({ default: '' })
 const autoId = useId()
 const selectId = computed(() => props.id ?? autoId)
+const labelId = computed(() => `${selectId.value}-label`)
+const listboxId = computed(() => `${selectId.value}-listbox`)
+
+const isOpen = ref(false)
+const openAbove = ref(false)
+const activeIndex = ref(0)
+const rootEl = ref<HTMLElement | null>(null)
+const triggerEl = ref<HTMLButtonElement | null>(null)
+
+const selectedIndex = computed(() =>
+  Math.max(0, props.options.findIndex(opt => opt.value === model.value)),
+)
+
+const selectedLabel = computed(() =>
+  props.options[selectedIndex.value]?.label ?? '',
+)
+
+const activeOptionId = computed(() =>
+  isOpen.value
+    ? `${selectId.value}-opt-${activeIndex.value}`
+    : undefined,
+)
+
+function updatePlacement() {
+  if (!import.meta.client || !triggerEl.value)
+    return
+  const rect = triggerEl.value.getBoundingClientRect()
+  const spaceBelow = window.innerHeight - rect.bottom
+  const estimatedMenuHeight = Math.min(260, props.options.length * 34 + 12)
+  openAbove.value = spaceBelow < estimatedMenuHeight && rect.top > estimatedMenuHeight
+}
+
+function openMenu() {
+  if (props.disabled || props.options.length === 0)
+    return
+  activeIndex.value = selectedIndex.value
+  updatePlacement()
+  isOpen.value = true
+}
+
+function closeMenu(restoreFocus = false) {
+  isOpen.value = false
+  if (restoreFocus) {
+    nextTick(() => triggerEl.value?.focus())
+  }
+}
+
+function toggleMenu() {
+  if (isOpen.value)
+    closeMenu()
+  else
+    openMenu()
+}
+
+function selectByIndex(idx: number) {
+  const opt = props.options[idx]
+  if (!opt)
+    return
+  model.value = opt.value
+  closeMenu(true)
+}
+
+function onTriggerKeydown(event: KeyboardEvent) {
+  if (props.disabled)
+    return
+
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    if (!isOpen.value) {
+      openMenu()
+      return
+    }
+    const delta = event.key === 'ArrowDown'
+      ? 1
+      : -1
+    const count = props.options.length
+    activeIndex.value = (activeIndex.value + delta + count) % count
+    return
+  }
+
+  if (event.key === 'Home' && isOpen.value) {
+    event.preventDefault()
+    activeIndex.value = 0
+    return
+  }
+
+  if (event.key === 'End' && isOpen.value) {
+    event.preventDefault()
+    activeIndex.value = Math.max(0, props.options.length - 1)
+    return
+  }
+
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    if (!isOpen.value)
+      openMenu()
+    else
+      selectByIndex(activeIndex.value)
+    return
+  }
+
+  if (event.key === 'Escape' && isOpen.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    closeMenu(true)
+    return
+  }
+
+  if (event.key === 'Tab' && isOpen.value) {
+    closeMenu(false)
+  }
+}
+
+function onDocumentClick(event: MouseEvent) {
+  if (!isOpen.value || !rootEl.value)
+    return
+  if (!rootEl.value.contains(event.target as Node)) {
+    closeMenu(false)
+  }
+}
+
+watch(isOpen, (open) => {
+  if (!open || !import.meta.client)
+    return
+  document.addEventListener('click', onDocumentClick)
+  onWatcherCleanup(() => {
+    document.removeEventListener('click', onDocumentClick)
+  })
+})
 </script>
 
 <template>
   <div
+    ref="rootEl"
     class="ui-select"
-    :class="[`ui-select--${size}`, { 'ui-select--block': block }]"
+    :class="[
+      `ui-select--${size}`,
+      {
+        'ui-select--block': block,
+        'ui-select--open': isOpen,
+        'ui-select--disabled': disabled,
+      },
+    ]"
   >
     <label
       v-if="label"
+      :id="labelId"
       class="ui-select__label"
       :class="{ 'sr-only': hideLabel }"
       :for="selectId"
@@ -44,18 +184,72 @@ const selectId = computed(() => props.id ?? autoId)
     </label>
 
     <div class="ui-select__wrap">
-      <select :id="selectId" v-model="model" class="ui-select__control">
-        <option v-for="opt in options" :key="opt.value" :value="opt.value">
-          {{ opt.label }}
-        </option>
-      </select>
-      <ChevronDown class="ui-select__chevron" :size="14" :stroke-width="2" aria-hidden="true" />
+      <button
+        :id="selectId"
+        ref="triggerEl"
+        type="button"
+        role="combobox"
+        class="ui-select__control"
+        :disabled="disabled"
+        :aria-labelledby="label ? `${labelId} ${selectId}` : undefined"
+        :aria-expanded="isOpen"
+        aria-haspopup="listbox"
+        :aria-controls="listboxId"
+        :aria-activedescendant="activeOptionId"
+        @click="toggleMenu"
+        @keydown="onTriggerKeydown"
+      >
+        <span class="ui-select__value">{{ selectedLabel }}</span>
+        <ChevronDown
+          class="ui-select__chevron"
+          :class="{ 'ui-select__chevron--open': isOpen }"
+          :size="14"
+          :stroke-width="2"
+          aria-hidden="true"
+        />
+      </button>
+
+      <ul
+        v-if="isOpen"
+        :id="listboxId"
+        class="ui-select__menu"
+        :class="{ 'ui-select__menu--above': openAbove }"
+        role="listbox"
+        :aria-labelledby="label ? labelId : undefined"
+      >
+        <li
+          v-for="(opt, idx) in options"
+          :id="`${selectId}-opt-${idx}`"
+          :key="opt.value"
+          role="option"
+          tabindex="-1"
+          class="ui-select__option"
+          :class="{
+            'ui-select__option--selected': opt.value === model,
+            'ui-select__option--active': idx === activeIndex,
+          }"
+          :aria-selected="opt.value === model"
+          @mouseenter="activeIndex = idx"
+          @focus="activeIndex = idx"
+          @mousedown.prevent="selectByIndex(idx)"
+        >
+          <span class="ui-select__option-label">{{ opt.label }}</span>
+          <Check
+            v-if="opt.value === model"
+            class="ui-select__check"
+            :size="13"
+            :stroke-width="2.4"
+            aria-hidden="true"
+          />
+        </li>
+      </ul>
     </div>
   </div>
 </template>
 
 <style lang="scss" scoped>
 .ui-select {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -65,48 +259,139 @@ const selectId = computed(() => props.id ?? autoId)
     width: 100%;
   }
 
+  &--open {
+    z-index: var(--z-popover);
+  }
+
+  &--disabled {
+    opacity: 0.55;
+  }
+
   &__label {
     @include eyebrow-label;
+
+    cursor: default;
   }
 
   &__wrap {
     position: relative;
-    display: inline-flex;
-    align-items: center;
     width: 100%;
   }
 
   &__control {
-    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
     width: 100%;
     height: var(--control-md);
-    padding: 0 32px 0 var(--space-sm);
+    padding: 0 var(--space-sm);
     font-size: var(--text-xs);
     font-weight: 500;
+    text-align: left;
     color: var(--color-text-primary);
     background: var(--color-bg-inset);
     border: 1px solid var(--color-border-default);
     border-radius: var(--radius-sm);
     cursor: pointer;
-    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast);
 
     @include focus-ring;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--color-bg-elevated);
       border-color: var(--color-border-strong);
     }
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+
+  &--open .ui-select__control {
+    background: var(--color-bg-elevated);
+    border-color: var(--color-border-brass);
   }
 
   &--sm .ui-select__control {
     height: var(--control-sm);
   }
 
+  &__value {
+    min-width: 0;
+
+    @include truncate;
+  }
+
   &__chevron {
-    position: absolute;
-    right: 10px;
+    flex-shrink: 0;
     color: var(--color-text-muted);
-    pointer-events: none;
+    transition: transform var(--transition-fast);
+
+    &--open {
+      transform: rotate(180deg);
+      color: var(--color-weapon-light);
+    }
+  }
+
+  &__menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + var(--space-2xs));
+    z-index: var(--z-popover);
+    max-height: 260px;
+    overflow-y: auto;
+    padding: var(--space-2xs);
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-strong);
+    border-top: 2px solid var(--color-weapon);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-popover);
+
+    &--above {
+      top: auto;
+      bottom: calc(100% + var(--space-2xs));
+    }
+  }
+
+  &__option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--text-xs);
+    line-height: 1.3;
+    color: var(--color-text-secondary);
+    border-radius: var(--radius-xs);
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+
+    &--active {
+      color: var(--color-text-primary);
+      background: var(--color-bg-hover);
+    }
+
+    &--selected {
+      color: var(--color-weapon-light);
+      font-weight: 600;
+    }
+  }
+
+  &__option-label {
+    min-width: 0;
+
+    @include truncate;
+  }
+
+  &__check {
+    flex-shrink: 0;
+    color: var(--color-weapon-light);
   }
 }
 </style>

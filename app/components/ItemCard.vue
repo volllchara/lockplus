@@ -63,6 +63,14 @@ const roleMeta = computed(() => {
     return { label: 'Контр', tone: 'spirit' as const }
   return { label: '4.8k', tone: 'soul' as const }
 })
+
+const formattedPickRate = computed(() => {
+  if (props.pickRatePct === null || props.pickRatePct === undefined)
+    return null
+  if (props.pickRatePct > 0 && props.pickRatePct < 1)
+    return props.pickRatePct.toFixed(1)
+  return String(Math.round(props.pickRatePct))
+})
 </script>
 
 <template>
@@ -78,7 +86,8 @@ const roleMeta = computed(() => {
         v-if="item.shopImage || item.image"
         class="item-card__art"
         :src="item.shopImage || item.image"
-        :alt="item.name"
+        alt=""
+        aria-hidden="true"
         width="44"
         height="44"
         loading="lazy"
@@ -91,7 +100,6 @@ const roleMeta = computed(() => {
       <span class="item-card__tier" :aria-label="`Тир ${item.tier}`">
         {{ tierRoman }}
       </span>
-      <span v-if="item.isActive" class="item-card__active" title="Активный предмет">ACT</span>
     </div>
 
     <div class="item-card__body">
@@ -101,6 +109,9 @@ const roleMeta = computed(() => {
         </component>
 
         <div class="item-card__right">
+          <UiBadge v-if="item.isActive" tone="neutral" title="Активный предмет">
+            Акт.
+          </UiBadge>
           <UiBadge v-if="roleMeta" :tone="roleMeta.tone">
             {{ roleMeta.label }}
           </UiBadge>
@@ -145,9 +156,13 @@ const roleMeta = computed(() => {
           </dt>
           <dd
             class="item-card__wr"
-            :class="wpaLow > 0 ? 'item-card__wr--pos' : 'item-card__wr--neg'"
+            :class="wpaLow > 0
+              ? 'item-card__wr--pos'
+              : status === 'replace'
+                ? 'item-card__wr--neg'
+                : null"
           >
-            {{ wpaLow > 0 ? '+' : '' }}{{ wpaLow.toFixed(1) }} pp WPA
+            {{ wpaLow > 0 ? '+' : '' }}{{ wpaLow.toFixed(1) }}% WPA
           </dd>
         </div>
         <div
@@ -159,7 +174,11 @@ const roleMeta = computed(() => {
           </dt>
           <dd
             class="item-card__wr"
-            :class="flowWinRateDelta > 0 ? 'item-card__wr--pos' : 'item-card__wr--neg'"
+            :class="flowWinRateDelta > 0
+              ? 'item-card__wr--pos'
+              : status === 'replace'
+                ? 'item-card__wr--neg'
+                : null"
           >
             {{ flowWinRateDelta > 0 ? '+' : '' }}{{ flowWinRateDelta.toFixed(1) }}% WR
           </dd>
@@ -169,7 +188,7 @@ const roleMeta = computed(() => {
             Винрейт против пика
           </dt>
           <dd class="item-card__wr item-card__wr--pos">
-            {{ matchupWinRate.toFixed(1) }}% vs пик
+            {{ matchupWinRate.toFixed(1) }}% против пика
           </dd>
         </div>
         <div v-else-if="winRate !== null && winRate !== undefined" class="item-card__meta-pair">
@@ -181,12 +200,12 @@ const roleMeta = computed(() => {
           </dd>
         </div>
 
-        <div v-if="pickRatePct !== null && pickRatePct !== undefined" class="item-card__meta-pair">
+        <div v-if="formattedPickRate !== null" class="item-card__meta-pair">
           <dt class="sr-only">
             Пикрейт на ранге
           </dt>
           <dd class="item-card__muted">
-            {{ Math.round(pickRatePct) }}% pick
+            {{ formattedPickRate }}% пик
           </dd>
         </div>
 
@@ -232,7 +251,9 @@ const roleMeta = computed(() => {
 
   &:hover {
     background: var(--color-bg-hover);
-    border-color: var(--color-border-default);
+    border-top-color: var(--color-border-default);
+    border-right-color: var(--color-border-default);
+    border-bottom-color: var(--color-border-default);
   }
 
   &--weapon .item-card__art-wrap {
@@ -251,7 +272,9 @@ const roleMeta = computed(() => {
   }
 
   &--status-replace {
-    border-color: var(--color-status-danger-border);
+    border-top-color: var(--color-status-danger-border);
+    border-right-color: var(--color-status-danger-border);
+    border-bottom-color: var(--color-status-danger-border);
   }
 
   &__art-wrap {
@@ -269,7 +292,7 @@ const roleMeta = computed(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    padding: 3px;
+    padding: var(--space-3xs);
   }
 
   &__art-fallback {
@@ -281,7 +304,7 @@ const roleMeta = computed(() => {
     position: absolute;
     bottom: 0;
     right: 0;
-    padding: 0 4px;
+    padding: 0 var(--space-2xs);
     font-family: var(--font-display);
     font-size: var(--text-2xs);
     font-weight: 700;
@@ -290,23 +313,10 @@ const roleMeta = computed(() => {
     background: var(--color-scrim-strong);
   }
 
-  &__active {
-    position: absolute;
-    top: 0;
-    left: 0;
-    padding: 0 3px;
-    font-family: var(--font-mono);
-    font-size: 0.625rem;
-    font-weight: 600;
-    line-height: 1.3;
-    color: var(--color-text-inverse);
-    background: var(--color-text-primary);
-  }
-
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-2xs);
     min-width: 0;
   }
 
@@ -315,7 +325,7 @@ const roleMeta = computed(() => {
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 4px var(--space-xs);
+    gap: var(--space-2xs) var(--space-xs);
   }
 
   &__name {
@@ -329,7 +339,7 @@ const roleMeta = computed(() => {
   &__right {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2xs);
     flex-shrink: 0;
   }
 
@@ -340,7 +350,7 @@ const roleMeta = computed(() => {
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-text-primary);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-2xs);
   }
 
   &__pop-text {
@@ -352,7 +362,7 @@ const roleMeta = computed(() => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px var(--space-sm);
+    gap: var(--space-3xs) var(--space-xs);
     font-size: var(--text-xs);
   }
 
@@ -364,7 +374,7 @@ const roleMeta = computed(() => {
   &__cost {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-3xs);
 
     @include tabular-nums;
 
@@ -396,7 +406,7 @@ const roleMeta = computed(() => {
   &__upgrade {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-3xs);
     font-size: var(--text-2xs);
     color: var(--color-weapon-light);
   }
@@ -411,7 +421,7 @@ const roleMeta = computed(() => {
 @media print {
   .item-card {
     grid-template-columns: 38px minmax(0, 1fr);
-    padding: 6px 8px;
+    padding: var(--space-xs);
 
     &__art-wrap {
       width: 38px;

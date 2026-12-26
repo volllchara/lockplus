@@ -95,7 +95,7 @@ const heroStrip = [
   }
 
   &__title {
-    font-family: var(--font-poster);
+    font-family: var(--font-display);
     font-size: var(--text-hero);
     font-weight: 700;
     line-height: 1.04;
@@ -118,7 +118,7 @@ const heroStrip = [
 .hero-frieze {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
+  gap: var(--space-3xs);
   height: 112px;
   background: var(--color-bg-inset);
   border-bottom: 1px solid var(--color-border-subtle);
@@ -140,7 +140,7 @@ const heroStrip = [
       height: 100%;
       object-fit: cover;
       object-position: top center;
-      filter: saturate(0.75) contrast(1.05) brightness(0.78);
+      filter: saturate(0.85) contrast(1.06) brightness(0.92);
     }
   }
 }
@@ -156,7 +156,7 @@ const heroStrip = [
   &__label {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-2xs);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
   }
@@ -164,7 +164,7 @@ const heroStrip = [
   &__list {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2xs);
   }
 
   &__link {
@@ -173,7 +173,7 @@ const heroStrip = [
 
     display: inline-flex;
     align-items: center;
-    padding: 3px 9px;
+    padding: var(--space-2xs) var(--space-xs);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
     background: var(--color-bg-inset);

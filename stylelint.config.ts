@@ -17,7 +17,7 @@ export default {
     'property-no-unknown': [
       true,
       {
-        ignoreProperties: ['text-box-trim', 'text-box-edge', 'print-color-adjust'],
+        ignoreProperties: ['print-color-adjust'],
       },
     ],
   },

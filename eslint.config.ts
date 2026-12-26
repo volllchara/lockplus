@@ -18,6 +18,7 @@ export default antfu(
       '.output/**',
       'public/game-assets/**',
       'shared/generated/**',
+      '**/*.css',
       '**/*.scss',
       '**/*.vue/*.scss',
       '**/*.vue/*.css',
