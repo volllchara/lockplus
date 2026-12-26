@@ -8,6 +8,14 @@ export default defineNuxtConfig({
     deadlockApiKey: '',
   },
 
+  routeRules: {
+    '/fonts/**': {
+      headers: {
+        'cache-control': 'public, max-age=31536000, immutable',
+      },
+    },
+  },
+
   app: {
     head: {
       htmlAttrs: { lang: 'ru' },
@@ -20,9 +28,44 @@ export default defineNuxtConfig({
           content:
             'Анализ матчей Deadlock по Match ID: профиль угроз, статистика предметов против вражеского пика и рекомендации оптимального билда.',
         },
-        { name: 'theme-color', content: '#0c0e12' },
+        { name: 'theme-color', content: '#0f0e0c' },
       ],
       link: [
+        {
+          rel: 'preload',
+          href: '/fonts/ibm-plex-sans-cyrillic.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous',
+        },
+        {
+          rel: 'preload',
+          href: '/fonts/ibm-plex-sans-latin.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous',
+        },
+        {
+          rel: 'preload',
+          href: '/fonts/oswald-cyrillic.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous',
+        },
+        {
+          rel: 'preload',
+          href: '/fonts/oswald-latin.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous',
+        },
+        {
+          rel: 'preload',
+          href: '/fonts/ibm-plex-mono-500-latin.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous',
+        },
         { rel: 'preconnect', href: 'https://assets-bucket.deadlock-api.com', crossorigin: '' },
       ],
     },

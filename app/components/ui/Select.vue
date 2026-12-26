@@ -13,12 +13,14 @@ const props = withDefaults(
     hideLabel?: boolean
     options: SelectOption[]
     size?: 'sm' | 'md'
+    block?: boolean
   }>(),
   {
     id: undefined,
     label: undefined,
     hideLabel: false,
     size: 'md',
+    block: false,
   },
 )
 
@@ -28,7 +30,10 @@ const selectId = computed(() => props.id ?? autoId)
 </script>
 
 <template>
-  <div class="ui-select" :class="`ui-select--${size}`">
+  <div
+    class="ui-select"
+    :class="[`ui-select--${size}`, { 'ui-select--block': block }]"
+  >
     <label
       v-if="label"
       class="ui-select__label"
@@ -53,7 +58,12 @@ const selectId = computed(() => props.id ?? autoId)
 .ui-select {
   display: inline-flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2xs);
+
+  &--block {
+    display: flex;
+    width: 100%;
+  }
 
   &__label {
     @include eyebrow-label;
@@ -63,6 +73,7 @@ const selectId = computed(() => props.id ?? autoId)
     position: relative;
     display: inline-flex;
     align-items: center;
+    width: 100%;
   }
 
   &__control {
@@ -73,7 +84,7 @@ const selectId = computed(() => props.id ?? autoId)
     font-size: var(--text-xs);
     font-weight: 500;
     color: var(--color-text-primary);
-    background: var(--color-bg-elevated);
+    background: var(--color-bg-inset);
     border: 1px solid var(--color-border-default);
     border-radius: var(--radius-sm);
     cursor: pointer;
@@ -82,7 +93,7 @@ const selectId = computed(() => props.id ?? autoId)
     @include focus-ring;
 
     &:hover {
-      background: var(--color-bg-hover);
+      background: var(--color-bg-elevated);
       border-color: var(--color-border-strong);
     }
   }

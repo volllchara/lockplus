@@ -14,6 +14,7 @@ const props = withDefaults(
 
 const matchIdInput = ref(props.initialMatchId)
 const validationError = ref('')
+const { record } = useRecentMatches()
 
 watch(
   () => props.initialMatchId,
@@ -40,6 +41,7 @@ async function handleSubmit() {
   }
 
   validationError.value = ''
+  record(cleaned)
   await navigateTo(`/match/${cleaned}`)
 }
 </script>
@@ -73,7 +75,7 @@ async function handleSubmit() {
         variant="primary"
         :size="compact ? 'md' : 'lg'"
       >
-        <span>{{ compact ? 'Открыть' : 'Анализировать' }}</span>
+        <span>{{ compact ? 'Открыть' : 'Разобрать' }}</span>
         <ArrowRight :size="15" :stroke-width="2" aria-hidden="true" />
       </UiButton>
     </div>
@@ -99,11 +101,9 @@ async function handleSubmit() {
     flex-shrink: 0;
   }
 
-  &--compact {
-    .match-search__row {
-      flex-direction: row;
-      align-items: flex-start;
-    }
+  &--compact .match-search__row {
+    flex-direction: row;
+    align-items: flex-start;
   }
 }
 </style>

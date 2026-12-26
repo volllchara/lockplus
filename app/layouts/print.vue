@@ -14,7 +14,7 @@
 }
 
 .print-main {
-  max-width: 920px;
+  max-width: 960px;
   margin-inline: auto;
 
   &:focus {

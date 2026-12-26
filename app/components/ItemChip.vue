@@ -50,22 +50,12 @@ withDefaults(
   border-left-width: 2px;
   border-radius: var(--radius-xs);
 
-  &--weapon {
-    border-left-color: var(--color-weapon);
-  }
-
-  &--vitality {
-    border-left-color: var(--color-vitality);
-  }
-
-  &--spirit {
-    border-left-color: var(--color-spirit);
-  }
+  @include category-accent(border-left-color);
 
   &__img {
     width: 20px;
     height: 20px;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     object-fit: cover;
     flex-shrink: 0;
   }

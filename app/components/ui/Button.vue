@@ -49,43 +49,46 @@ const classes = computed(() => [
   font-weight: 600;
   line-height: 1;
   text-align: center;
+  letter-spacing: 0.03em;
   white-space: nowrap;
-
-  @include optical-text;
-
-  > span {
-    @include optical-text;
-  }
-
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast),
-    filter var(--transition-fast);
+    transform var(--transition-fast);
 
+  @include optical-text;
   @include focus-ring;
 
+  > span {
+    @include optical-text;
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
   &:disabled {
-    opacity: 0.48;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
   &--sm {
-    height: var(--control-sm);
+    min-height: var(--control-sm);
     padding: 0 var(--space-sm);
     font-size: var(--text-xs);
   }
 
   &--md {
-    height: var(--control-md);
+    min-height: var(--control-md);
     padding: 0 var(--space-md);
     font-size: var(--text-sm);
   }
 
   &--lg {
-    height: var(--control-lg);
+    min-height: var(--control-lg);
     padding: 0 var(--space-lg);
     font-size: var(--text-sm);
   }
@@ -99,9 +102,12 @@ const classes = computed(() => [
     background: var(--color-weapon);
     border-color: var(--color-weapon-light);
     font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
 
     &:hover:not(:disabled) {
-      filter: brightness(1.08);
+      background: var(--color-weapon-light);
+      border-color: var(--color-weapon-light);
     }
   }
 
@@ -124,6 +130,7 @@ const classes = computed(() => [
     &:hover:not(:disabled) {
       color: var(--color-text-primary);
       background: var(--color-bg-elevated);
+      border-color: var(--color-border-subtle);
     }
   }
 }

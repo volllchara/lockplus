@@ -3,28 +3,37 @@ import type { MatchRosterPlayer } from '~~/server/api/match/[id].get'
 import { ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
 import { formatSouls } from '~/utils/formatters'
 
-const props = defineProps<{
-  players: MatchRosterPlayer[]
-  winningTeam: 0 | 1
-  selectedAccountId: number | null
-  loadingAccountId?: number | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    players: MatchRosterPlayer[]
+    winningTeam: 0 | 1
+    selectedAccountId: number | null
+    loadingAccountId?: number | null
+    compact?: boolean
+  }>(),
+  {
+    loadingAccountId: null,
+    compact: false,
+  },
+)
 
 const emit = defineEmits<{
   select: [accountId: number]
 }>()
 
-const isExpanded = ref(props.selectedAccountId === null)
+const isExpanded = ref(!props.compact && props.selectedAccountId === null)
 
 watch(
-  () => props.selectedAccountId,
-  (next, prev) => {
-    if (next === null) {
-      isExpanded.value = true
-    }
-    else if (prev === null) {
+  () => [props.selectedAccountId, props.compact] as const,
+  ([next, isCompact], [prev]) => {
+    if (isCompact) {
       isExpanded.value = false
+      return
     }
+    if (next === null)
+      isExpanded.value = true
+    else if (prev === null)
+      isExpanded.value = false
   },
 )
 
@@ -49,70 +58,76 @@ const teams = computed(() => [
 
 function handleSelect(accountId: number) {
   emit('select', accountId)
-  isExpanded.value = false
+  if (!props.compact)
+    isExpanded.value = false
 }
 </script>
 
 <template>
   <section class="roster" aria-labelledby="roster-heading">
-    <!-- Compact quick-switcher bar when a player is selected and roster is collapsed -->
-    <div v-if="selectedAccountId !== null && !isExpanded" class="roster-bar">
+    <!-- Compact quick-switcher (used in rail or collapsed state) -->
+    <div v-if="compact || (selectedAccountId !== null && !isExpanded)" class="roster-bar">
       <div class="roster-bar__head">
         <span id="roster-heading" class="roster-bar__label">
-          <Users :size="14" :stroke-width="2" aria-hidden="true" />
+          <Users :size="13" :stroke-width="2" aria-hidden="true" />
           Герои матча
         </span>
         <UiButton
+          v-if="!compact"
           variant="ghost"
           size="sm"
           :aria-expanded="isExpanded"
           @click="isExpanded = true"
         >
-          <span>Весь состав</span>
+          <span>Состав</span>
           <ChevronDown :size="14" :stroke-width="2" aria-hidden="true" />
         </UiButton>
       </div>
 
       <div class="roster-bar__teams">
-        <ul
+        <div
           v-for="team in teams"
           :key="team.id"
-          class="roster-bar__group"
-          :class="`roster-bar__group--${team.mod}`"
-          :aria-label="team.name"
+          class="roster-bar__faction"
+          :class="`roster-bar__faction--${team.mod}`"
         >
-          <li v-for="player in team.players" :key="player.accountId">
-            <button
-              type="button"
-              class="hero-pill"
-              :class="{ 'hero-pill--selected': selectedAccountId === player.accountId }"
-              :aria-pressed="selectedAccountId === player.accountId"
-              :title="`${player.hero.name} (${player.personaName}) · ${player.kills}/${player.deaths}/${player.assists}`"
-              @click="handleSelect(player.accountId)"
-            >
-              <img
-                v-if="player.hero.smallImage || player.hero.cardImage"
-                class="hero-pill__img"
-                :src="player.hero.smallImage || player.hero.cardImage"
-                :alt="player.hero.name"
-                width="24"
-                height="24"
+          <p class="roster-bar__faction-name">
+            {{ team.name }}
+          </p>
+          <ul class="roster-bar__list" :aria-label="team.name">
+            <li v-for="player in team.players" :key="player.accountId">
+              <button
+                type="button"
+                class="hero-pill"
+                :class="{ 'hero-pill--selected': selectedAccountId === player.accountId }"
+                :aria-pressed="selectedAccountId === player.accountId"
+                :title="`${player.hero.name} (${player.personaName}) · ${player.kills}/${player.deaths}/${player.assists}`"
+                @click="handleSelect(player.accountId)"
               >
-              <span class="hero-pill__name">{{ player.hero.name }}</span>
-              <Loader2
-                v-if="loadingAccountId === player.accountId"
-                class="hero-pill__spinner"
-                :size="12"
-                :stroke-width="2.2"
-                aria-hidden="true"
-              />
-            </button>
-          </li>
-        </ul>
+                <img
+                  v-if="player.hero.smallImage || player.hero.cardImage"
+                  class="hero-pill__img"
+                  :src="player.hero.smallImage || player.hero.cardImage"
+                  :alt="player.hero.name"
+                  width="22"
+                  height="22"
+                >
+                <span class="hero-pill__name">{{ player.hero.name }}</span>
+                <Loader2
+                  v-if="loadingAccountId === player.accountId"
+                  class="hero-pill__spinner"
+                  :size="12"
+                  :stroke-width="2.2"
+                  aria-hidden="true"
+                />
+              </button>
+            </li>
+          </ul>
+        </div>
       </div>
     </div>
 
-    <!-- Full 2-team roster -->
+    <!-- Full 2-faction dossier roster -->
     <template v-else>
       <header class="roster__header">
         <h2 id="roster-heading" class="roster__title">
@@ -176,7 +191,6 @@ function handleSelect(accountId: number) {
                     <UiBadge
                       v-if="selectedAccountId === player.accountId"
                       tone="soul"
-                      pill
                     >
                       {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
                     </UiBadge>
@@ -228,7 +242,8 @@ function handleSelect(accountId: number) {
   &__title {
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
   }
 
@@ -244,9 +259,9 @@ function handleSelect(accountId: number) {
 }
 
 .roster-bar {
-  @include deadlock-panel;
+  @include dossier-surface;
 
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-sm);
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -255,7 +270,7 @@ function handleSelect(accountId: number) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-sm);
+    gap: var(--space-xs);
   }
 
   &__label {
@@ -268,15 +283,14 @@ function handleSelect(accountId: number) {
 
   &__teams {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-md);
+    flex-direction: column;
+    gap: var(--space-xs);
   }
 
-  &__group {
+  &__faction {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    gap: 5px;
     padding-left: var(--space-xs);
     border-left: 2px solid var(--color-border-default);
 
@@ -288,20 +302,32 @@ function handleSelect(accountId: number) {
       border-left-color: var(--color-team-sapphire);
     }
   }
+
+  &__faction-name {
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  &__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
 }
 
 .hero-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: var(--control-sm);
-  padding: 0 10px 0 4px;
-  font-size: var(--text-xs);
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 8px 2px 3px;
+  font-size: var(--text-2xs);
   font-weight: 500;
   color: var(--color-text-secondary);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast),
@@ -332,7 +358,7 @@ function handleSelect(accountId: number) {
   }
 
   &__name {
-    max-width: 120px;
+    max-width: 108px;
     line-height: 1;
 
     @include truncate;
@@ -346,10 +372,10 @@ function handleSelect(accountId: number) {
 }
 
 .roster-team {
-  @include deadlock-panel;
+  @include dossier-surface;
 
   padding: var(--space-md);
-  border-top-width: 2px;
+  border-top-width: 3px;
 
   &--amber {
     border-top-color: var(--color-team-amber);
@@ -371,7 +397,7 @@ function handleSelect(accountId: number) {
 
   &__name {
     font-family: var(--font-display);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     letter-spacing: 0.05em;
     text-transform: uppercase;
   }
@@ -393,7 +419,7 @@ function handleSelect(accountId: number) {
   text-align: left;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast);

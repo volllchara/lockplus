@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ThreatProfile, ThreatSeverity } from '~~/shared/types/deadlock'
+import type { MeterSegment } from '~/components/ui/Meter.vue'
 import { formatSeverityLabel } from '~/utils/formatters'
 
 const props = defineProps<{
@@ -22,6 +23,24 @@ const laneOpponentsLabel = computed(() =>
   props.threat.context.laneOpponents.map(o => o.heroName).join(', '),
 )
 
+function buildDamageSegments(bulletPct: number, spiritPct: number, meleePct: number): MeterSegment[] {
+  const segs: MeterSegment[] = [
+    { key: 'bullet', pct: bulletPct, tone: 'weapon' },
+    { key: 'spirit', pct: spiritPct, tone: 'spirit' },
+  ]
+  if (meleePct > 0)
+    segs.push({ key: 'melee', pct: meleePct, tone: 'vitality' })
+  return segs
+}
+
+const totalDamageSegments = computed(() =>
+  buildDamageSegments(
+    props.threat.incomingDamage.bulletPct,
+    props.threat.incomingDamage.spiritPct,
+    props.threat.incomingDamage.meleePct,
+  ),
+)
+
 const phaseRows = computed(() => {
   const bp = props.threat.incomingDamage.byPhase
   if (!bp)
@@ -30,7 +49,12 @@ const phaseRows = computed(() => {
     { key: 'lane', label: 'Линия (0-9м)', data: bp.lane },
     { key: 'mid', label: 'Мид (9-20м)', data: bp.mid },
     { key: 'late', label: 'Лейт (20м+)', data: bp.late },
-  ].filter(row => row.data.total > 0)
+  ]
+    .filter(row => row.data.total > 0)
+    .map(row => ({
+      ...row,
+      segments: buildDamageSegments(row.data.bulletPct, row.data.spiritPct, row.data.meleePct),
+    }))
 })
 
 function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
@@ -52,7 +76,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 
 <template>
   <UiPanel title="Профиль угроз" heading-id="threat-profile-heading">
-    <!-- Incoming pre-mitigation + lethal damage bar -->
+    <!-- Incoming damage bar -->
     <div class="damage-split">
       <div class="damage-split__head">
         <span class="damage-split__label">
@@ -66,25 +90,11 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
         </span>
       </div>
 
-      <div
-        class="damage-split__bar"
-        role="img"
+      <UiMeter
+        :segments="totalDamageSegments"
+        height="md"
         :aria-label="`Входящий урон: Bullet ${threat.incomingDamage.bulletPct}%, Spirit ${threat.incomingDamage.spiritPct}%, Melee ${threat.incomingDamage.meleePct}%`"
-      >
-        <span
-          class="damage-split__segment damage-split__segment--bullet"
-          :style="{ width: `${threat.incomingDamage.bulletPct}%` }"
-        />
-        <span
-          class="damage-split__segment damage-split__segment--spirit"
-          :style="{ width: `${threat.incomingDamage.spiritPct}%` }"
-        />
-        <span
-          v-if="threat.incomingDamage.meleePct > 0"
-          class="damage-split__segment damage-split__segment--melee"
-          :style="{ width: `${threat.incomingDamage.meleePct}%` }"
-        />
-      </div>
+      />
 
       <dl class="damage-split__legend">
         <div class="damage-split__legend-item">
@@ -130,26 +140,18 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       </dl>
     </div>
 
-    <!-- Phase breakdown (Lane / Mid / Late) -->
+    <!-- Phase breakdown -->
     <div v-if="phaseRows.length > 0" class="phase-strip">
       <div v-for="phase in phaseRows" :key="phase.key" class="phase-card">
         <div class="phase-card__head">
           <span class="phase-card__title">{{ phase.label }}</span>
           <span class="phase-card__total">{{ phase.data.total.toLocaleString('ru-RU') }}</span>
         </div>
-        <div
-          class="phase-card__bar"
-          role="img"
+        <UiMeter
+          :segments="phase.segments"
+          height="xs"
           :aria-label="`${phase.label}: Bullet ${phase.data.bulletPct}%, Spirit ${phase.data.spiritPct}%, Melee ${phase.data.meleePct}%`"
-        >
-          <span class="phase-card__seg phase-card__seg--bullet" :style="{ width: `${phase.data.bulletPct}%` }" />
-          <span class="phase-card__seg phase-card__seg--spirit" :style="{ width: `${phase.data.spiritPct}%` }" />
-          <span
-            v-if="phase.data.meleePct > 0"
-            class="phase-card__seg phase-card__seg--melee"
-            :style="{ width: `${phase.data.meleePct}%` }"
-          />
-        </div>
+        />
         <div class="phase-card__pcts">
           <span>B {{ phase.data.bulletPct }}%</span>
           <span>S {{ phase.data.spiritPct }}%</span>
@@ -262,7 +264,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
             <span class="top-sources__name">{{ src.label }}</span>
           </div>
           <div class="top-sources__nums">
-            <UiBadge tone="neutral" size="sm">
+            <UiBadge tone="neutral">
               {{ sourceTypeLabel(src.damageType) }}
             </UiBadge>
             <strong class="top-sources__dmg">{{ src.damage.toLocaleString('ru-RU') }}</strong>
@@ -274,60 +276,45 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       </ul>
     </div>
 
-    <!-- Context strip with real multiplicative enemy resists & Player Combat EHP -->
+    <!-- Context strip -->
     <dl class="threat-foot">
-      <div class="threat-foot__item">
-        <dt>Bullet-броня врагов:</dt>
-        <dd>
-          <template v-if="threat.enemyDefenses.weightedBulletResistPct !== undefined">
-            ~{{ threat.enemyDefenses.weightedBulletResistPct }}% ({{ threat.enemyDefenses.bulletResistItems }} сл.)
-          </template>
-          <template v-else>
-            {{ threat.enemyDefenses.bulletResistItems }} сл.
-          </template>
-        </dd>
-      </div>
-      <div class="threat-foot__item">
-        <dt>Spirit-броня врагов:</dt>
-        <dd>
-          <template v-if="threat.enemyDefenses.weightedSpiritResistPct !== undefined">
-            ~{{ threat.enemyDefenses.weightedSpiritResistPct }}% ({{ threat.enemyDefenses.spiritResistItems }} сл.)
-          </template>
-          <template v-else>
-            {{ threat.enemyDefenses.spiritResistItems }} сл.
-          </template>
-        </dd>
-      </div>
-      <div v-if="threat.playerCombatEhp" class="threat-foot__item">
-        <dt>Твой боевой EHP:</dt>
-        <dd class="threat-foot__ehp">
-          {{ threat.playerCombatEhp.weightedEhp.toLocaleString('ru-RU') }}
-          <span>({{ threat.playerCombatEhp.bulletResistPct }}% B / {{ threat.playerCombatEhp.spiritResistPct }}% S)</span>
-        </dd>
-      </div>
-      <div class="threat-foot__item">
-        <dt>Мобильные цели:</dt>
-        <dd>{{ threat.enemyMobilityThreats }}</dd>
-      </div>
-      <div class="threat-foot__item">
-        <dt>Экономика:</dt>
-        <dd>{{ economyLabel }}</dd>
-      </div>
-      <div class="threat-foot__item">
-        <dt>Фокус по тебе:</dt>
-        <dd>{{ threat.context.focusPressure }}x</dd>
-      </div>
-      <div v-if="laneOpponentsLabel" class="threat-foot__item">
-        <dt>Линия:</dt>
-        <dd>{{ laneOpponentsLabel }}</dd>
-      </div>
-      <div class="threat-foot__item">
-        <dt>Урон союзников:</dt>
-        <dd>
-          {{ threat.context.allyDamageSplit.bulletPct }}% Bullet /
-          {{ threat.context.allyDamageSplit.spiritPct }}% Spirit
-        </dd>
-      </div>
+      <UiStat
+        label="Bullet-броня врагов"
+        :value="threat.enemyDefenses.weightedBulletResistPct !== undefined
+          ? `~${threat.enemyDefenses.weightedBulletResistPct}%`
+          : `${threat.enemyDefenses.bulletResistItems} сл.`"
+        :sub="threat.enemyDefenses.weightedBulletResistPct !== undefined
+          ? `(${threat.enemyDefenses.bulletResistItems} сл.)`
+          : undefined"
+        size="sm"
+      />
+      <UiStat
+        label="Spirit-броня врагов"
+        :value="threat.enemyDefenses.weightedSpiritResistPct !== undefined
+          ? `~${threat.enemyDefenses.weightedSpiritResistPct}%`
+          : `${threat.enemyDefenses.spiritResistItems} сл.`"
+        :sub="threat.enemyDefenses.weightedSpiritResistPct !== undefined
+          ? `(${threat.enemyDefenses.spiritResistItems} сл.)`
+          : undefined"
+        size="sm"
+      />
+      <UiStat
+        v-if="threat.playerCombatEhp"
+        label="Твой боевой EHP"
+        :value="threat.playerCombatEhp.weightedEhp.toLocaleString('ru-RU')"
+        :sub="`(${threat.playerCombatEhp.bulletResistPct}% B / ${threat.playerCombatEhp.spiritResistPct}% S)`"
+        tone="soul"
+        size="sm"
+      />
+      <UiStat label="Мобильные цели" :value="threat.enemyMobilityThreats" size="sm" />
+      <UiStat label="Экономика" :value="economyLabel" size="sm" />
+      <UiStat label="Фокус по тебе" :value="`${threat.context.focusPressure}x`" size="sm" />
+      <UiStat v-if="laneOpponentsLabel" label="Линия" :value="laneOpponentsLabel" size="sm" />
+      <UiStat
+        label="Урон союзников"
+        :value="`${threat.context.allyDamageSplit.bulletPct}% B / ${threat.context.allyDamageSplit.spiritPct}% S`"
+        size="sm"
+      />
     </dl>
   </UiPanel>
 </template>
@@ -362,32 +349,6 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 
     font-size: var(--text-xs);
     color: var(--color-text-muted);
-  }
-
-  &__bar {
-    display: flex;
-    height: 10px;
-    overflow: hidden;
-    border-radius: var(--radius-pill);
-    background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
-  }
-
-  &__segment {
-    height: 100%;
-    transition: width var(--transition-base);
-
-    &--bullet {
-      background: var(--color-weapon);
-    }
-
-    &--spirit {
-      background: var(--color-spirit);
-    }
-
-    &--melee {
-      background: var(--color-vitality);
-    }
   }
 
   &__legend {
@@ -444,7 +405,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
 
   &__head {
     display: flex;
@@ -463,30 +424,6 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     @include tabular-nums;
 
     color: var(--color-text-muted);
-  }
-
-  &__bar {
-    display: flex;
-    height: 6px;
-    overflow: hidden;
-    border-radius: var(--radius-pill);
-    background: var(--color-bg-elevated);
-  }
-
-  &__seg {
-    height: 100%;
-
-    &--bullet {
-      background: var(--color-weapon);
-    }
-
-    &--spirit {
-      background: var(--color-spirit);
-    }
-
-    &--melee {
-      background: var(--color-vitality);
-    }
   }
 
   &__pcts {
@@ -516,14 +453,19 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
+  border-top-width: 2px;
+  border-radius: var(--radius-xs);
 
   &--high {
-    border-color: var(--color-status-danger-border);
+    border-top-color: var(--color-status-danger);
   }
 
   &--medium {
-    border-color: var(--color-status-warn-border);
+    border-top-color: var(--color-weapon);
+  }
+
+  &--low {
+    border-top-color: var(--color-vitality);
   }
 
   &__label {
@@ -538,12 +480,14 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   &__value {
     @include tabular-nums;
 
+    font-family: var(--font-poster);
     font-size: var(--text-xl);
-    font-weight: 700;
+    line-height: 1.05;
     color: var(--color-text-primary);
 
     span {
-      font-size: var(--text-xs);
+      font-family: var(--font-sans);
+      font-size: var(--text-2xs);
       font-weight: 500;
       color: var(--color-text-muted);
       margin-left: 2px;
@@ -630,9 +574,8 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+
+    @include truncate;
   }
 
   &__nums {
@@ -656,38 +599,14 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 }
 
 .threat-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs) var(--space-lg);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm) var(--space-md);
   padding-top: var(--space-sm);
   border-top: 1px solid var(--color-border-subtle);
-  font-size: var(--text-xs);
 
-  &__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-
-    dt {
-      color: var(--color-text-muted);
-    }
-
-    dd {
-      @include tabular-nums;
-
-      font-weight: 600;
-      color: var(--color-text-primary);
-    }
-  }
-
-  &__ehp {
-    color: var(--color-soul);
-
-    span {
-      margin-left: 4px;
-      font-weight: 400;
-      color: var(--color-text-muted);
-    }
+  @include bp-md {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 </style>

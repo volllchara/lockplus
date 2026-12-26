@@ -15,12 +15,12 @@
   position: fixed;
   top: -100px;
   left: var(--space-md);
-  z-index: 100;
+  z-index: var(--z-skip);
   padding: var(--space-xs) var(--space-md);
   background: var(--color-weapon);
   color: var(--color-text-inverse);
   font-weight: 600;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
 
   &:focus {
     top: var(--space-md);

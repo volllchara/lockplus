@@ -377,7 +377,8 @@ const actualGroups = computed(() => {
   &__title {
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
 
   &__columns {
@@ -385,7 +386,7 @@ const actualGroups = computed(() => {
     grid-template-columns: 1fr;
     gap: var(--space-md);
 
-    @include bp-lg {
+    @include bp-md {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -455,7 +456,7 @@ const actualGroups = computed(() => {
   grid-template-columns: 1fr;
   gap: var(--space-xs);
 
-  @include bp-lg {
+  @include bp-md {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -469,19 +470,9 @@ const actualGroups = computed(() => {
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-left-width: 3px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
 
-  &--weapon {
-    border-left-color: var(--color-weapon);
-  }
-
-  &--vitality {
-    border-left-color: var(--color-vitality);
-  }
-
-  &--spirit {
-    border-left-color: var(--color-spirit);
-  }
+  @include category-accent(border-left-color);
 
   &--bought {
     background: var(--color-vitality-soft);
@@ -562,7 +553,7 @@ const actualGroups = computed(() => {
   &__reason {
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
-    line-height: 1.35;
+    line-height: 1.4;
   }
 }
 </style>

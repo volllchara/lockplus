@@ -1,0 +1,339 @@
+<script setup lang="ts">
+import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
+import { formatDuration, formatSoulsExact, formatTeamName } from '~/utils/formatters'
+
+withDefaults(
+  defineProps<{
+    analysis: MatchBuildAnalysis
+    layout?: 'rail' | 'banner'
+    headingTag?: 'h1' | 'h2'
+    headingId?: string
+  }>(),
+  {
+    layout: 'rail',
+    headingTag: 'h2',
+    headingId: undefined,
+  },
+)
+</script>
+
+<template>
+  <article
+    class="hero-dossier"
+    :class="[
+      `hero-dossier--${layout}`,
+      analysis.player.team === 0 ? 'hero-dossier--amber' : 'hero-dossier--sapphire',
+    ]"
+    :aria-labelledby="headingId"
+  >
+    <img
+      v-if="analysis.player.hero.backgroundImage"
+      class="hero-dossier__bg"
+      :src="analysis.player.hero.backgroundImage"
+      alt=""
+      aria-hidden="true"
+    >
+
+    <div class="hero-dossier__inner">
+      <div class="hero-dossier__identity">
+        <figure class="hero-dossier__portrait">
+          <img
+            v-if="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
+            :src="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
+            :alt="analysis.player.hero.name"
+            width="64"
+            height="80"
+          >
+        </figure>
+
+        <div class="hero-dossier__titles">
+          <p v-if="layout === 'banner'" class="hero-dossier__eyebrow">
+            <span class="hero-dossier__brand">LOCK<span>+</span></span>
+            <span aria-hidden="true">/</span>
+            <span>Матч #{{ analysis.matchId }}</span>
+            <span aria-hidden="true">/</span>
+            <time :datetime="`PT${analysis.durationS}S`">{{ formatDuration(analysis.durationS) }}</time>
+          </p>
+
+          <component :is="headingTag" :id="headingId" class="hero-dossier__hero">
+            {{ analysis.player.hero.name }}
+          </component>
+
+          <p class="hero-dossier__persona">
+            {{ analysis.player.personaName }}
+          </p>
+
+          <div class="hero-dossier__badges">
+            <UiBadge :tone="analysis.player.won ? 'good' : 'danger'">
+              {{ analysis.player.won ? 'Победа' : 'Поражение' }}
+            </UiBadge>
+            <UiBadge tone="neutral">
+              {{ formatTeamName(analysis.player.team) }}
+            </UiBadge>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-dossier__score-block">
+        <div class="hero-dossier__score" aria-label="Эффективность билда">
+          <span class="hero-dossier__score-val">{{ analysis.buildAlignmentScore }}%</span>
+          <span class="hero-dossier__score-lbl">Эффективность билда</span>
+        </div>
+
+        <dl v-if="analysis.efficiencyBreakdown" class="hero-dossier__breakdown">
+          <UiStat
+            label="Полезность"
+            :value="`${analysis.efficiencyBreakdown.utilityRatioPct}%`"
+            layout="inline"
+            size="sm"
+          />
+          <UiStat
+            label="Инвесты 4.8k"
+            :value="`${analysis.efficiencyBreakdown.investmentEfficiencyPct}%`"
+            layout="inline"
+            size="sm"
+          />
+          <UiStat
+            label="Покрытие угроз"
+            :value="`${analysis.efficiencyBreakdown.threatCoveragePct}%`"
+            layout="inline"
+            size="sm"
+          />
+          <UiStat
+            v-if="analysis.efficiencyBreakdown.recommendedEhp > 0"
+            label="Боевой EHP"
+            :value="analysis.efficiencyBreakdown.actualEhp.toLocaleString('ru-RU')"
+            :sub="`/ ${analysis.efficiencyBreakdown.recommendedEhp.toLocaleString('ru-RU')}`"
+            layout="inline"
+            size="sm"
+          />
+        </dl>
+      </div>
+
+      <dl class="hero-dossier__kpis">
+        <UiStat
+          label="K / D / A"
+          :value="`${analysis.player.kills} / ${analysis.player.deaths} / ${analysis.player.assists}`"
+          boxed
+        />
+        <UiStat label="Души" tone="soul" boxed>
+          <SoulIcon :size="12" />
+          {{ formatSoulsExact(analysis.player.netWorth) }}
+        </UiStat>
+        <UiStat
+          label="Выборка ранга"
+          :sub="analysis.statsMeta.baselineSampleMatches > 0
+            ? `(${analysis.statsMeta.baselineSampleMatches.toLocaleString('ru-RU')})`
+            : undefined"
+          boxed
+        >
+          <img
+            v-if="analysis.statsFilterRank.imageUrl"
+            :src="analysis.statsFilterRank.imageUrl"
+            :alt="analysis.statsFilterRank.label"
+            width="14"
+            height="14"
+          >
+          {{ analysis.statsFilterRank.label }}+
+        </UiStat>
+      </dl>
+
+      <div v-if="$slots.controls" class="hero-dossier__controls">
+        <slot name="controls" />
+      </div>
+    </div>
+  </article>
+</template>
+
+<style lang="scss" scoped>
+.hero-dossier {
+  position: relative;
+  overflow: hidden;
+
+  @include dossier-surface;
+
+  border-top: 3px solid var(--color-weapon);
+
+  &--amber {
+    border-top-color: var(--color-team-amber);
+  }
+
+  &--sapphire {
+    border-top-color: var(--color-team-sapphire);
+  }
+
+  &__bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.1;
+    filter: saturate(0.6);
+    pointer-events: none;
+  }
+
+  &__inner {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    background: linear-gradient(180deg, var(--color-scrim-mid), var(--color-scrim-strong));
+  }
+
+  &--banner .hero-dossier__inner {
+    @include bp-md {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
+      gap: var(--space-md) var(--space-lg);
+      padding: var(--space-lg);
+      background: linear-gradient(90deg, var(--color-scrim-strong), var(--color-scrim-mid));
+    }
+  }
+
+  &__identity {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+  }
+
+  &__portrait {
+    flex-shrink: 0;
+    width: 64px;
+    height: 80px;
+    overflow: hidden;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--color-border-brass);
+    background: var(--color-bg-inset);
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__titles {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__eyebrow {
+    @include tabular-nums;
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-2xs);
+    color: var(--color-text-secondary);
+  }
+
+  &__brand {
+    font-family: var(--font-poster);
+    letter-spacing: 0.1em;
+    color: var(--color-text-primary);
+
+    span {
+      color: var(--color-soul);
+    }
+  }
+
+  &__hero {
+    font-family: var(--font-poster);
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1.02;
+    color: var(--color-text-primary);
+  }
+
+  &__persona {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+
+    @include truncate;
+  }
+
+  &__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 2px;
+  }
+
+  &__score-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-default);
+    border-left: 2px solid var(--color-soul);
+    border-radius: var(--radius-xs);
+  }
+
+  &__score {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  &__score-val {
+    @include tabular-nums;
+
+    font-family: var(--font-poster);
+    font-size: var(--text-2xl);
+    line-height: 1;
+    color: var(--color-soul);
+  }
+
+  &__score-lbl {
+    @include eyebrow-label;
+  }
+
+  &__breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xs);
+
+    > :last-child {
+      grid-column: 1 / -1;
+    }
+  }
+
+  &--banner .hero-dossier__kpis {
+    grid-column: 1 / -1;
+
+    @include bp-sm {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+
+      > :last-child {
+        grid-column: auto;
+      }
+    }
+  }
+
+  &__controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding-top: var(--space-xs);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+}
+</style>

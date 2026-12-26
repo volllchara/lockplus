@@ -60,18 +60,19 @@ defineProps<{
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
+  border-left-width: 3px;
+  border-radius: var(--radius-xs);
 
   &--high {
-    border-color: var(--color-status-danger-border);
+    border-left-color: var(--color-status-danger);
   }
 
   &--medium {
-    border-color: var(--color-status-warn-border);
+    border-left-color: var(--color-weapon);
   }
 
   &--low {
-    border-color: var(--color-status-good-border);
+    border-left-color: var(--color-vitality);
   }
 
   &__icon {

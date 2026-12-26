@@ -107,18 +107,21 @@ const roleMeta = computed(() => {
           <UiBadge v-if="statusMeta" :tone="statusMeta.tone">
             {{ statusMeta.label }}
           </UiBadge>
-          <span
+          <UiPopover
             v-if="item.summary"
             class="item-card__info"
-            tabindex="0"
-            :aria-label="`Описание: ${item.summary}`"
+            :label="`Описание предмета ${item.name}`"
           >
-            <Info :size="13" :stroke-width="2" aria-hidden="true" />
-            <span class="item-card__tooltip" role="tooltip">
-              <strong>{{ item.name }}</strong>
-              <span>{{ item.summary }}</span>
-            </span>
-          </span>
+            <template #trigger>
+              <Info :size="14" :stroke-width="2" aria-hidden="true" />
+            </template>
+            <p class="item-card__pop-title">
+              {{ item.name }}
+            </p>
+            <p class="item-card__pop-text">
+              {{ item.summary }}
+            </p>
+          </UiPopover>
         </div>
       </div>
 
@@ -215,46 +218,36 @@ const roleMeta = computed(() => {
 .item-card {
   position: relative;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 46px minmax(0, 1fr);
   gap: var(--space-sm);
   align-items: start;
-  padding: 10px var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-left-width: 3px;
   border-radius: var(--radius-sm);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 
+  @include category-accent(border-left-color);
+
   &:hover {
     background: var(--color-bg-hover);
     border-color: var(--color-border-default);
   }
 
-  &--weapon {
-    border-left-color: var(--color-weapon);
-
-    .item-card__art-wrap {
-      background: var(--color-weapon-deep);
-      border-color: var(--color-weapon-border);
-    }
+  &--weapon .item-card__art-wrap {
+    background: var(--color-weapon-deep);
+    border-color: var(--color-weapon-border);
   }
 
-  &--vitality {
-    border-left-color: var(--color-vitality);
-
-    .item-card__art-wrap {
-      background: var(--color-vitality-deep);
-      border-color: var(--color-vitality-border);
-    }
+  &--vitality .item-card__art-wrap {
+    background: var(--color-vitality-deep);
+    border-color: var(--color-vitality-border);
   }
 
-  &--spirit {
-    border-left-color: var(--color-spirit);
-
-    .item-card__art-wrap {
-      background: var(--color-spirit-deep);
-      border-color: var(--color-spirit-border);
-    }
+  &--spirit .item-card__art-wrap {
+    background: var(--color-spirit-deep);
+    border-color: var(--color-spirit-border);
   }
 
   &--status-replace {
@@ -265,8 +258,8 @@ const roleMeta = computed(() => {
     position: relative;
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
     border-radius: var(--radius-xs);
     border: 1px solid var(--color-border-subtle);
     overflow: hidden;
@@ -286,34 +279,34 @@ const roleMeta = computed(() => {
 
   &__tier {
     position: absolute;
-    bottom: 1px;
-    right: 2px;
-    padding: 0 3px;
+    bottom: 0;
+    right: 0;
+    padding: 0 4px;
     font-family: var(--font-display);
-    font-size: 0.625rem;
+    font-size: var(--text-2xs);
     font-weight: 700;
-    line-height: 1.3;
+    line-height: 1.25;
     color: var(--color-text-primary);
-    background: rgb(8, 10, 14, 0.88);
-    border-radius: 2px;
+    background: var(--color-scrim-strong);
   }
 
   &__active {
     position: absolute;
-    top: 1px;
-    left: 1px;
+    top: 0;
+    left: 0;
     padding: 0 3px;
-    font-size: 0.5625rem;
-    font-weight: 700;
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1.3;
     color: var(--color-text-inverse);
     background: var(--color-text-primary);
-    border-radius: 2px;
   }
 
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     min-width: 0;
   }
 
@@ -326,7 +319,6 @@ const roleMeta = computed(() => {
   }
 
   &__name {
-    margin: 0;
     font-size: var(--text-sm);
     font-weight: 600;
     line-height: 1.25;
@@ -341,61 +333,19 @@ const roleMeta = computed(() => {
     flex-shrink: 0;
   }
 
-  &__info {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    color: var(--color-text-muted);
-    border-radius: var(--radius-xs);
-    cursor: help;
-
-    @include focus-ring;
-
-    &:hover,
-    &:focus-visible {
-      color: var(--color-text-primary);
-
-      .item-card__tooltip {
-        opacity: 1;
-        visibility: visible;
-        transform: translateY(0);
-      }
-    }
+  &__pop-title {
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-primary);
+    margin-bottom: 4px;
   }
 
-  &__tooltip {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 6px);
-    z-index: 40;
-    width: 240px;
-    padding: var(--space-xs) var(--space-sm);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+  &__pop-text {
     font-size: var(--text-xs);
-    line-height: 1.4;
     color: var(--color-text-secondary);
-    background: var(--color-bg-canvas);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-popover);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(4px);
-    pointer-events: none;
-    transition:
-      opacity var(--transition-fast),
-      transform var(--transition-fast),
-      visibility var(--transition-fast);
-
-    strong {
-      color: var(--color-text-primary);
-      font-weight: 600;
-    }
   }
 
   &__meta {

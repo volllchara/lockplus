@@ -31,25 +31,24 @@ withDefaults(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-2xs);
   font-weight: 600;
   line-height: 1;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   white-space: nowrap;
-
-  @include optical-text;
-
   border-radius: var(--radius-xs);
   border: 1px solid var(--color-border-subtle);
 
+  @include optical-text;
+
   &--sm {
-    min-height: 20px;
+    min-height: 22px;
     padding: 0 6px;
     font-size: var(--text-2xs);
   }
 
   &--md {
-    min-height: 24px;
+    min-height: 26px;
     padding: 0 9px;
     font-size: var(--text-xs);
   }
@@ -61,11 +60,12 @@ withDefaults(
   &--neutral {
     color: var(--color-text-secondary);
     background: var(--color-bg-elevated);
-    border-color: var(--color-border-subtle);
+    border-color: var(--color-border-default);
   }
 
   &--accent,
-  &--weapon {
+  &--weapon,
+  &--warn {
     color: var(--color-weapon-light);
     background: var(--color-weapon-soft);
     border-color: var(--color-weapon-border);
@@ -76,12 +76,6 @@ withDefaults(
     color: var(--color-vitality-light);
     background: var(--color-vitality-soft);
     border-color: var(--color-vitality-border);
-  }
-
-  &--warn {
-    color: var(--color-weapon-light);
-    background: var(--color-status-warn-soft);
-    border-color: var(--color-status-warn-border);
   }
 
   &--danger {

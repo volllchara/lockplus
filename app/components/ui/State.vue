@@ -4,12 +4,14 @@ withDefaults(
     kind?: 'loading' | 'error' | 'empty' | 'info'
     title?: string
     description?: string
+    headingTag?: 'h1' | 'h2' | 'h3'
     skeletonLines?: number
   }>(),
   {
     kind: 'info',
     title: undefined,
     description: undefined,
+    headingTag: 'h2',
     skeletonLines: 3,
   },
 )
@@ -42,9 +44,9 @@ withDefaults(
         <slot name="icon" />
       </div>
       <div class="ui-state__body">
-        <h2 v-if="title" class="ui-state__title">
+        <component :is="headingTag" v-if="title" class="ui-state__title">
           {{ title }}
-        </h2>
+        </component>
         <p v-if="description" class="ui-state__desc">
           {{ description }}
         </p>
@@ -58,7 +60,7 @@ withDefaults(
 
 <style lang="scss" scoped>
 .ui-state {
-  @include deadlock-panel;
+  @include dossier-surface;
 
   padding: var(--space-lg);
   display: flex;
@@ -68,14 +70,14 @@ withDefaults(
   gap: var(--space-sm);
 
   &--error {
-    border-color: var(--color-status-danger-border);
+    border-top: 2px solid var(--color-status-danger);
   }
 
   &--info {
     flex-direction: row;
     text-align: left;
     padding: var(--space-md) var(--space-lg);
-    border-color: var(--color-border-accent);
+    border-left: 3px solid var(--color-weapon);
   }
 
   &--loading {
@@ -93,18 +95,20 @@ withDefaults(
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2xs);
   }
 
   &__title {
     font-family: var(--font-display);
-    font-size: var(--text-base);
+    font-size: var(--text-lg);
     font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
   }
 
   &__desc {
-    max-width: 50ch;
+    max-width: 54ch;
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
   }
@@ -124,7 +128,7 @@ withDefaults(
 
   &__bar {
     display: block;
-    height: 14px;
+    height: 12px;
     width: 100%;
     border-radius: var(--radius-xs);
     background: linear-gradient(

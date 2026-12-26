@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { InvestmentComparisonSummary, ItemSlotType } from '~~/shared/types/deadlock'
+import type { MeterMarker } from '~/components/ui/Meter.vue'
 import { formatSlotLabel, formatSoulsExact } from '~/utils/formatters'
 
 defineProps<{
@@ -7,8 +8,10 @@ defineProps<{
 }>()
 
 const MAX_TRACK_SOULS = 28800
-const SPIKE_4800_PCT = (4800 / MAX_TRACK_SOULS) * 100
-const SPIKE_16000_PCT = (16000 / MAX_TRACK_SOULS) * 100
+const SPIKE_MARKERS: MeterMarker[] = [
+  { pct: (4800 / MAX_TRACK_SOULS) * 100, label: 'Порог 4,800 (главный спайк)', accent: true },
+  { pct: (16000 / MAX_TRACK_SOULS) * 100, label: 'Порог 16,000' },
+]
 
 const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [
   { key: 'weapon', bonusLabel: 'Weapon Damage' },
@@ -44,14 +47,12 @@ function barPct(souls: number): number {
           </span>
         </header>
 
-        <!-- Recommended Investment Row -->
         <div class="invest-row">
           <div class="invest-row__top">
             <span class="invest-row__label">Оптимальный</span>
             <span class="invest-row__values">
               <strong class="invest-row__bonus">
-                +{{ investments.recommended[track.key].bonusValue
-                }}{{ investments.recommended[track.key].bonusUnit }}
+                +{{ investments.recommended[track.key].bonusValue }}{{ investments.recommended[track.key].bonusUnit }}
               </strong>
               <span class="invest-row__souls">
                 <SoulIcon :size="11" />
@@ -61,36 +62,21 @@ function barPct(souls: number): number {
             </span>
           </div>
 
-          <div
-            class="invest-bar"
-            role="img"
-            :aria-label="`Оптимальный инвест ${formatSlotLabel(track.key)}: ${investments.recommended[track.key].souls} душ, бонус +${investments.recommended[track.key].bonusValue}${investments.recommended[track.key].bonusUnit}`"
-          >
-            <span
-              class="invest-bar__fill invest-bar__fill--recommended"
-              :style="{ width: `${barPct(investments.recommended[track.key].souls)}%` }"
-            />
-            <span
-              class="invest-bar__marker invest-bar__marker--spike"
-              :style="{ left: `${SPIKE_4800_PCT}%` }"
-              title="Порог 4,800 (главный спайк)"
-            />
-            <span
-              class="invest-bar__marker"
-              :style="{ left: `${SPIKE_16000_PCT}%` }"
-              title="Порог 16,000"
-            />
-          </div>
+          <UiMeter
+            :value="barPct(investments.recommended[track.key].souls)"
+            :tone="track.key"
+            :markers="SPIKE_MARKERS"
+            height="sm"
+            :aria-label="`Оптимальный инвест ${formatSlotLabel(track.key)}: ${investments.recommended[track.key].souls} душ`"
+          />
         </div>
 
-        <!-- Actual Investment Row -->
         <div class="invest-row">
           <div class="invest-row__top">
             <span class="invest-row__label invest-row__label--muted">Твой билд</span>
             <span class="invest-row__values">
               <strong class="invest-row__bonus invest-row__bonus--actual">
-                +{{ investments.actual[track.key].bonusValue
-                }}{{ investments.actual[track.key].bonusUnit }}
+                +{{ investments.actual[track.key].bonusValue }}{{ investments.actual[track.key].bonusUnit }}
               </strong>
               <span class="invest-row__souls">
                 <SoulIcon :size="11" />
@@ -100,21 +86,13 @@ function barPct(souls: number): number {
             </span>
           </div>
 
-          <div
-            class="invest-bar"
-            role="img"
-            :aria-label="`Твой инвест ${formatSlotLabel(track.key)}: ${investments.actual[track.key].souls} душ, бонус +${investments.actual[track.key].bonusValue}${investments.actual[track.key].bonusUnit}`"
-          >
-            <span
-              class="invest-bar__fill invest-bar__fill--actual"
-              :style="{ width: `${barPct(investments.actual[track.key].souls)}%` }"
-            />
-            <span
-              class="invest-bar__marker invest-bar__marker--spike"
-              :style="{ left: `${SPIKE_4800_PCT}%` }"
-            />
-            <span class="invest-bar__marker" :style="{ left: `${SPIKE_16000_PCT}%` }" />
-          </div>
+          <UiMeter
+            :value="barPct(investments.actual[track.key].souls)"
+            tone="muted"
+            :markers="SPIKE_MARKERS"
+            height="sm"
+            :aria-label="`Твой инвест ${formatSlotLabel(track.key)}: ${investments.actual[track.key].souls} душ`"
+          />
         </div>
 
         <footer class="invest-track__foot">
@@ -163,42 +141,20 @@ function barPct(souls: number): number {
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-top-width: 2px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
 
-  &--weapon {
-    border-top-color: var(--color-weapon);
+  @include category-accent(border-top-color);
 
-    .invest-bar__fill--recommended {
-      background: var(--color-weapon);
-    }
-
-    .invest-row__bonus {
-      color: var(--color-weapon-light);
-    }
+  &--weapon .invest-row__bonus {
+    color: var(--color-weapon-light);
   }
 
-  &--vitality {
-    border-top-color: var(--color-vitality);
-
-    .invest-bar__fill--recommended {
-      background: var(--color-vitality);
-    }
-
-    .invest-row__bonus {
-      color: var(--color-vitality-light);
-    }
+  &--vitality .invest-row__bonus {
+    color: var(--color-vitality-light);
   }
 
-  &--spirit {
-    border-top-color: var(--color-spirit);
-
-    .invest-bar__fill--recommended {
-      background: var(--color-spirit);
-    }
-
-    .invest-row__bonus {
-      color: var(--color-spirit-light);
-    }
+  &--spirit .invest-row__bonus {
+    color: var(--color-spirit-light);
   }
 
   &__head {
@@ -214,7 +170,7 @@ function barPct(souls: number): number {
     gap: 6px;
     font-family: var(--font-display);
     font-size: var(--text-sm);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
 
@@ -243,7 +199,7 @@ function barPct(souls: number): number {
 .invest-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 
   &__top {
     display: flex;
@@ -286,38 +242,6 @@ function barPct(souls: number): number {
     gap: 3px;
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
-  }
-}
-
-.invest-bar {
-  position: relative;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
-  overflow: hidden;
-
-  &__fill {
-    display: block;
-    height: 100%;
-    transition: width var(--transition-base);
-
-    &--actual {
-      background: rgb(244, 236, 224, 0.34);
-    }
-  }
-
-  &__marker {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: rgb(255, 255, 255, 0.25);
-
-    &--spike {
-      width: 2px;
-      background: var(--color-soul);
-    }
   }
 }
 </style>

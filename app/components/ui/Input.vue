@@ -48,7 +48,6 @@ const errorId = computed(() => `${inputId.value}-error`)
       class="ui-input__wrap"
       :class="{
         'ui-input__wrap--error': Boolean(error),
-        'ui-input__wrap--leading': Boolean($slots.leading),
       }"
     >
       <span v-if="$slots.leading" class="ui-input__leading" aria-hidden="true">

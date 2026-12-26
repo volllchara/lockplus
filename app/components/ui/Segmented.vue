@@ -9,16 +9,21 @@ const props = withDefaults(
   defineProps<{
     options: SegmentedOption[]
     legend: string
+    idPrefix?: string
     size?: 'sm' | 'md'
     variant?: 'segmented' | 'tabs'
   }>(),
   {
+    idPrefix: undefined,
     size: 'sm',
     variant: 'segmented',
   },
 )
 
 const model = defineModel<string>({ required: true })
+const autoPrefix = useId()
+const prefix = computed(() => props.idPrefix ?? autoPrefix)
+const tabButtons = ref<HTMLButtonElement[]>([])
 
 function onKeydown(event: KeyboardEvent, index: number) {
   if (props.variant !== 'tabs')
@@ -41,8 +46,12 @@ function onKeydown(event: KeyboardEvent, index: number) {
     return
   event.preventDefault()
   const target = props.options[nextIdx]
-  if (target)
+  if (target) {
     model.value = target.value
+    nextTick(() => {
+      tabButtons.value[nextIdx]?.focus()
+    })
+  }
 }
 </script>
 
@@ -56,12 +65,15 @@ function onKeydown(event: KeyboardEvent, index: number) {
   >
     <button
       v-for="(opt, idx) in options"
+      :id="`${prefix}-tab-${opt.value}`"
       :key="opt.value"
+      ref="tabButtons"
       type="button"
       role="tab"
       class="ui-segmented__btn"
       :class="{ 'ui-segmented__btn--active': model === opt.value }"
       :aria-selected="model === opt.value"
+      :aria-controls="`${prefix}-panel-${opt.value}`"
       :tabindex="model === opt.value ? 0 : -1"
       @click="model = opt.value"
       @keydown="onKeydown($event, idx)"
@@ -98,22 +110,33 @@ function onKeydown(event: KeyboardEvent, index: number) {
   padding: 3px;
   margin: 0;
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
 
   &--tabs {
+    width: 100%;
+    overflow: auto hidden;
+    scrollbar-width: none;
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--color-border-subtle);
+    border-bottom: 1px solid var(--color-border-default);
     border-radius: 0;
     padding: 0;
-    gap: var(--space-xs);
+    gap: var(--space-md);
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
 
     .ui-segmented__btn {
       position: relative;
       height: var(--control-md);
-      padding: 0 var(--space-sm);
-      border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+      padding: 0 2px;
+      border-radius: 0;
+      font-family: var(--font-display);
+      font-size: var(--text-base);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
     }
 
     .ui-segmented__btn--active {
@@ -126,9 +149,13 @@ function onKeydown(event: KeyboardEvent, index: number) {
         position: absolute;
         left: 0;
         right: 0;
-        bottom: -1px;
+        bottom: 0;
         height: 2px;
         background: var(--color-weapon);
+      }
+
+      .ui-segmented__badge {
+        color: var(--color-weapon-light);
       }
     }
   }
@@ -148,13 +175,6 @@ function onKeydown(event: KeyboardEvent, index: number) {
     border: 0;
     border-radius: var(--radius-xs);
     white-space: nowrap;
-
-    @include optical-text;
-
-    > span {
-      @include optical-text;
-    }
-
     transition:
       color var(--transition-fast),
       background-color var(--transition-fast);
@@ -173,20 +193,18 @@ function onKeydown(event: KeyboardEvent, index: number) {
   }
 
   &--md .ui-segmented__btn {
-    height: calc(var(--control-md) - 4px);
-    padding: 0 var(--space-md);
-    font-size: var(--text-sm);
+    height: var(--control-md);
+    padding: 0 var(--space-sm);
   }
 
   &__badge {
     @include tabular-nums;
 
-    padding: 1px 6px;
+    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     font-weight: 600;
-    color: var(--color-text-secondary);
-    background: var(--color-bg-elevated);
-    border-radius: var(--radius-pill);
+    line-height: 1;
+    color: var(--color-text-muted);
   }
 }
 </style>

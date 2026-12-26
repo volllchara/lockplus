@@ -1,0 +1,509 @@
+<script setup lang="ts">
+import type { MatchCoachingReport } from '~~/shared/types/deadlock'
+import type { MeterSegment } from '~/components/ui/Meter.vue'
+import { formatSouls, formatSoulsExact } from '~/utils/formatters'
+
+const props = defineProps<{
+  economy: MatchCoachingReport['economy']
+  heroName: string
+}>()
+
+const activeIdx = ref<number | null>(null)
+const clipId = useId()
+
+const chart = computed(() => {
+  const pts = props.economy.curveComparison
+  const deltaPts = pts.filter((p): p is typeof p & { benchNw: number } => p.benchNw !== null)
+  if (deltaPts.length < 2)
+    return null
+
+  const width = 380
+  const height = 148
+  const padLeft = 42
+  const padRight = 10
+  const padTop = 12
+  const padBottom = 22
+  const innerW = width - padLeft - padRight
+  const innerH = height - padTop - padBottom
+
+  const maxMin = Math.max(1, deltaPts.at(-1)!.minute)
+  const rawMaxAbs = Math.max(
+    1500,
+    ...deltaPts.map(p => Math.abs(p.playerNw - p.benchNw)),
+  )
+  const step = rawMaxAbs > 10000
+    ? 5000
+    : rawMaxAbs > 4000
+      ? 2000
+      : 1000
+  const maxAbs = Math.ceil(rawMaxAbs / step) * step
+
+  const mapX = (m: number) => padLeft + (m / maxMin) * innerW
+  const zeroY = padTop + innerH / 2
+  const mapY = (delta: number) => zeroY - (delta / maxAbs) * (innerH / 2)
+
+  const mapped = deltaPts.map((p, idx) => {
+    const delta = p.playerNw - p.benchNw
+    return {
+      idx,
+      minute: p.minute,
+      playerNw: p.playerNw,
+      benchNw: p.benchNw,
+      delta,
+      x: mapX(p.minute),
+      y: mapY(delta),
+    }
+  })
+
+  const linePoints = mapped.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+  const areaPoints = `${mapped[0]!.x.toFixed(1)},${zeroY.toFixed(1)} ${linePoints} ${mapped.at(-1)!.x.toFixed(1)},${zeroY.toFixed(1)}`
+
+  const yTicks = [
+    { y: padTop, label: `+${formatSouls(maxAbs)}` },
+    { y: zeroY, label: '0' },
+    { y: padTop + innerH, label: `-${formatSouls(maxAbs)}` },
+  ]
+
+  const milestones = [9, 20]
+    .filter(m => m < maxMin - 2)
+    .map(m => ({
+      minute: m,
+      x: mapX(m),
+      label: m === 9
+        ? '9м'
+        : '20м',
+    }))
+
+  const xTicks = [
+    {
+      x: mapX(0),
+      label: '0м',
+    },
+    ...milestones.map(m => ({ x: m.x, label: m.label })),
+    {
+      x: mapX(maxMin),
+      label: `${maxMin}м`,
+    },
+  ]
+
+  return {
+    width,
+    height,
+    padLeft,
+    padRight,
+    padTop,
+    innerH,
+    zeroY,
+    mapped,
+    linePoints,
+    areaPoints,
+    yTicks,
+    xTicks,
+    milestones,
+  }
+})
+
+const activePoint = computed(() => {
+  if (!chart.value)
+    return null
+  if (activeIdx.value !== null && chart.value.mapped[activeIdx.value])
+    return chart.value.mapped[activeIdx.value]
+  return chart.value.mapped.at(-1) ?? null
+})
+
+const goldSources = computed(() => {
+  const gs = props.economy.goldSources
+  const rawItems: Array<{ key: string, label: string, value: number, tone: MeterSegment['tone'] }> = [
+    {
+      key: 'lane',
+      label: 'Крипы',
+      value: gs.laneCreeps,
+      tone: 'soul',
+    },
+    {
+      key: 'neutrals',
+      label: 'Нейтралы',
+      value: gs.neutrals,
+      tone: 'vitality',
+    },
+    {
+      key: 'kills',
+      label: 'Килы/Ассисты',
+      value: gs.killsAndAssists,
+      tone: 'weapon',
+    },
+    {
+      key: 'boss',
+      label: 'Объективы',
+      value: gs.objectives,
+      tone: 'spirit',
+    },
+    {
+      key: 'breakables',
+      label: 'Ящики/Урна',
+      value: gs.breakablesAndUrn,
+      tone: 'sapphire',
+    },
+  ]
+  const items = rawItems.filter(i => i.value > 0)
+
+  const total = items.reduce((s, i) => s + i.value, 0)
+  if (total <= 0)
+    return []
+  return items.map(i => ({
+    ...i,
+    pct: Math.round((i.value / total) * 100),
+  }))
+})
+
+const goldMeterSegments = computed<MeterSegment[]>(() =>
+  goldSources.value.map(s => ({ key: s.key, pct: s.pct, tone: s.tone })),
+)
+</script>
+
+<template>
+  <div class="economy-visuals">
+    <div v-if="chart" class="delta-chart">
+      <div class="delta-chart__head">
+        <span class="delta-chart__title">Отрыв от нормы ранга ({{ heroName }})</span>
+
+        <p v-if="activePoint" class="delta-chart__readout">
+          <span class="delta-chart__min">{{ activePoint.minute }}м</span>
+          <strong
+            class="delta-chart__delta"
+            :class="activePoint.delta >= 0 ? 'delta-chart__delta--pos' : 'delta-chart__delta--neg'"
+          >
+            {{ activePoint.delta >= 0 ? '+' : '' }}{{ formatSoulsExact(activePoint.delta) }}
+          </strong>
+          <span class="delta-chart__abs">
+            ({{ formatSoulsExact(activePoint.playerNw) }} vs {{ formatSoulsExact(activePoint.benchNw) }})
+          </span>
+        </p>
+      </div>
+
+      <svg
+        class="delta-chart__svg"
+        :viewBox="`0 0 ${chart.width} ${chart.height}`"
+        role="img"
+        aria-label="График отрыва душ от нормы ранга по минутам"
+      >
+        <defs>
+          <clipPath :id="`${clipId}-pos`">
+            <rect
+              :x="chart.padLeft"
+              :y="chart.padTop"
+              :width="chart.width - chart.padLeft - chart.padRight"
+              :height="chart.zeroY - chart.padTop"
+            />
+          </clipPath>
+          <clipPath :id="`${clipId}-neg`">
+            <rect
+              :x="chart.padLeft"
+              :y="chart.zeroY"
+              :width="chart.width - chart.padLeft - chart.padRight"
+              :height="chart.padTop + chart.innerH - chart.zeroY"
+            />
+          </clipPath>
+        </defs>
+
+        <!-- Horizontal grid & zero baseline -->
+        <g v-for="tick in chart.yTicks" :key="tick.label">
+          <line
+            class="delta-chart__grid"
+            :class="{ 'delta-chart__grid--zero': tick.label === '0' }"
+            :x1="chart.padLeft"
+            :x2="chart.width - chart.padRight"
+            :y1="tick.y"
+            :y2="tick.y"
+          />
+          <text class="delta-chart__axis" :x="chart.padLeft - 6" :y="tick.y + 3" text-anchor="end">
+            {{ tick.label }}
+          </text>
+        </g>
+
+        <!-- Vertical phase markers (9m lane, 20m late) -->
+        <line
+          v-for="ms in chart.milestones"
+          :key="ms.minute"
+          class="delta-chart__milestone"
+          :x1="ms.x"
+          :x2="ms.x"
+          :y1="chart.padTop"
+          :y2="chart.padTop + chart.innerH"
+        />
+
+        <!-- X-axis labels -->
+        <text
+          v-for="tick in chart.xTicks"
+          :key="tick.label"
+          class="delta-chart__axis"
+          :x="tick.x"
+          :y="chart.height - 4"
+          text-anchor="middle"
+        >
+          {{ tick.label }}
+        </text>
+
+        <!-- Positive & negative shaded delta zones -->
+        <polygon
+          class="delta-chart__area delta-chart__area--pos"
+          :points="chart.areaPoints"
+          :clip-path="`url(#${clipId}-pos)`"
+        />
+        <polygon
+          class="delta-chart__area delta-chart__area--neg"
+          :points="chart.areaPoints"
+          :clip-path="`url(#${clipId}-neg)`"
+        />
+
+        <!-- Positive & negative line strokes -->
+        <polyline
+          class="delta-chart__line delta-chart__line--pos"
+          fill="none"
+          :points="chart.linePoints"
+          :clip-path="`url(#${clipId}-pos)`"
+        />
+        <polyline
+          class="delta-chart__line delta-chart__line--neg"
+          fill="none"
+          :points="chart.linePoints"
+          :clip-path="`url(#${clipId}-neg)`"
+        />
+
+        <!-- Active crosshair -->
+        <line
+          v-if="activePoint"
+          class="delta-chart__cursor"
+          :x1="activePoint.x"
+          :x2="activePoint.x"
+          :y1="chart.padTop"
+          :y2="chart.padTop + chart.innerH"
+        />
+
+        <!-- Interactive hit points -->
+        <g v-for="pt in chart.mapped" :key="pt.idx">
+          <circle
+            class="delta-chart__hit"
+            role="button"
+            tabindex="0"
+            :aria-label="`${pt.minute} мин: ${pt.delta >= 0 ? '+' : ''}${formatSoulsExact(pt.delta)} от нормы`"
+            :cx="pt.x"
+            :cy="pt.y"
+            r="10"
+            @mouseenter="activeIdx = pt.idx"
+            @focus="activeIdx = pt.idx"
+            @click="activeIdx = pt.idx"
+            @keydown.enter.prevent="activeIdx = pt.idx"
+            @keydown.space.prevent="activeIdx = pt.idx"
+          />
+          <circle
+            v-if="activePoint?.idx === pt.idx"
+            class="delta-chart__dot"
+            :class="pt.delta >= 0 ? 'delta-chart__dot--pos' : 'delta-chart__dot--neg'"
+            :cx="pt.x"
+            :cy="pt.y"
+            r="4"
+          />
+        </g>
+      </svg>
+    </div>
+
+    <div v-if="goldSources.length > 0" class="gold-breakdown">
+      <UiMeter :segments="goldMeterSegments" height="sm" aria-label="Источники душ" />
+      <ul class="gold-breakdown__legend">
+        <li v-for="seg in goldSources" :key="seg.key" class="gold-breakdown__item">
+          <span class="gold-breakdown__dot" :class="`gold-breakdown__dot--${seg.tone}`" aria-hidden="true" />
+          <span>{{ seg.label }} {{ seg.pct }}%</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.economy-visuals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.delta-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    font-size: var(--text-2xs);
+  }
+
+  &__title {
+    color: var(--color-text-muted);
+    font-weight: 500;
+  }
+
+  &__readout {
+    @include tabular-nums;
+
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  &__min {
+    color: var(--color-text-secondary);
+    font-weight: 600;
+  }
+
+  &__delta {
+    font-weight: 700;
+
+    &--pos {
+      color: var(--color-soul);
+    }
+
+    &--neg {
+      color: var(--color-status-danger-light);
+    }
+  }
+
+  &__abs {
+    color: var(--color-text-muted);
+  }
+
+  &__svg {
+    width: 100%;
+    height: 138px;
+    display: block;
+  }
+
+  &__grid {
+    stroke: var(--color-border-subtle);
+    stroke-width: 1;
+
+    &--zero {
+      stroke: var(--color-border-strong);
+      stroke-dasharray: 3 3;
+    }
+  }
+
+  &__milestone {
+    stroke: var(--color-border-subtle);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+  }
+
+  &__cursor {
+    stroke: var(--color-border-default);
+    stroke-width: 1;
+    pointer-events: none;
+  }
+
+  &__axis {
+    fill: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+  }
+
+  &__area {
+    &--pos {
+      fill: var(--color-soul-soft);
+    }
+
+    &--neg {
+      fill: var(--color-status-danger-soft);
+    }
+  }
+
+  &__line {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+
+    &--pos {
+      stroke: var(--color-soul);
+    }
+
+    &--neg {
+      stroke: var(--color-status-danger);
+    }
+  }
+
+  &__hit {
+    fill: transparent;
+    cursor: pointer;
+    outline: none;
+  }
+
+  &__dot {
+    stroke: var(--color-bg-canvas);
+    stroke-width: 1.5;
+    pointer-events: none;
+
+    &--pos {
+      fill: var(--color-soul);
+    }
+
+    &--neg {
+      fill: var(--color-status-danger);
+    }
+  }
+}
+
+.gold-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__legend {
+    @include tabular-nums;
+
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px var(--space-sm);
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
+  }
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  &__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-xs);
+
+    &--soul {
+      background: var(--color-soul);
+    }
+
+    &--vitality {
+      background: var(--color-vitality);
+    }
+
+    &--weapon {
+      background: var(--color-weapon);
+    }
+
+    &--spirit {
+      background: var(--color-spirit);
+    }
+
+    &--sapphire {
+      background: var(--color-team-sapphire-bright);
+    }
+  }
+}
+</style>
