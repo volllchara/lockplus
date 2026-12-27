@@ -883,4 +883,167 @@ describe('buildMatchCoachingReport', () => {
     expect(estimateMetricPercentile(30, partialBench, true)).toBe(55)
     expect(estimateMetricPercentile(Number.NaN, pctBench, true)).toBeNull()
   })
+
+  it('tracks enemy lane-swap consistently, rounds clipped deadTimeS, and rejects noisy imbue swaps', () => {
+    const match = createRichMatch()
+    const catalog = createCoachingCatalog()
+    catalog.items = {
+      500: {
+        id: 500,
+        className: 'upgrade_improved_burst',
+        name: 'Improved Burst',
+        slotType: 'spirit',
+        tier: 3,
+        cost: 3200,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+    }
+
+    // Realistic 2v2 lane swap: enemy 7 (assigned lane 1, 9100 NW) swaps to lane 4,
+    // enemy 8 (assigned lane 1, 6800 NW) stays in lane 1,
+    // and enemy 9 (assigned lane 4, 6200 NW) swaps into lane 1 against target (slot 1, 7200 NW) + ally 2.
+    const stayingEnemy = {
+      ...match.players[1]!,
+      accountId: 100,
+      personaName: 'StayingEnemy',
+      playerSlot: 8,
+      assignedLane: 1,
+      statSnapshots: [
+        {
+          ...match.players[1]!.statSnapshots![0]!,
+          netWorth: 6800,
+        },
+      ],
+    }
+    const swappedEnemy = {
+      ...match.players[1]!,
+      accountId: 101,
+      personaName: 'SwappedEnemy',
+      playerSlot: 9,
+      assignedLane: 4,
+      statSnapshots: [
+        {
+          ...match.players[1]!.statSnapshots![0]!,
+          netWorth: 6200,
+        },
+      ],
+    }
+    match.players.push(
+      stayingEnemy,
+      swappedEnemy,
+      {
+        ...match.players[0]!,
+        accountId: 43,
+        personaName: 'AllyLane1',
+        playerSlot: 2,
+        assignedLane: 1,
+      },
+      {
+        ...match.players[0]!,
+        accountId: 44,
+        personaName: 'AllyLane4',
+        playerSlot: 3,
+        assignedLane: 4,
+      },
+    )
+    match.damageMatrix = [
+      {
+        dealerSlot: 1,
+        sources: [
+          {
+            sourceName: 'Bullet',
+            statType: 0,
+            targets: [
+              { targetSlot: 8, finalValue: 4500, laneValue: 4500 },
+              { targetSlot: 9, finalValue: 1800, laneValue: 1800 },
+            ],
+          },
+        ],
+      },
+      {
+        dealerSlot: 9,
+        sources: [
+          {
+            sourceName: 'Bullet',
+            statType: 0,
+            targets: [
+              { targetSlot: 1, finalValue: 2200, laneValue: 2200 },
+              { targetSlot: 2, finalValue: 3400, laneValue: 3400 },
+            ],
+          },
+        ],
+      },
+      {
+        dealerSlot: 7,
+        sources: [
+          {
+            sourceName: 'Bullet',
+            statType: 0,
+            targets: [
+              { targetSlot: 3, finalValue: 4500, laneValue: 4500 },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const target = match.players[0]!
+    // Fractional post-match clipped death duration must produce an integer totalDeadTimeS
+    target.deathDetails = [
+      {
+        gameTimeS: 1791.4,
+        timeToKillS: 2.5,
+        killerSlot: 8,
+        deathDurationS: 50,
+        deathPos: { x: 0, y: 0, z: 0 },
+      },
+    ]
+    target.items = [
+      {
+        itemId: 500,
+        gameTimeS: 700,
+        soldTimeS: 0,
+        imbuedAbilityId: 101,
+      },
+    ]
+
+    // Tiny difference on small samples -> two-proportion z-test rejects the swap
+    const noisyImbueStats: ImbuedAbilityStatEntry[] = [
+      {
+        itemId: 500,
+        abilityId: 101,
+        wins: 50,
+        losses: 50,
+        matches: 100,
+      }, // 50%
+      {
+        itemId: 500,
+        abilityId: 104,
+        wins: 54,
+        losses: 46,
+        matches: 100,
+      }, // 54% (z ~ 0.57 < 1.65)
+    ]
+
+    const report = buildMatchCoachingReport({
+      match,
+      targetPlayer: target,
+      catalog,
+      threatProfile: buildThreatProfile(match, target, catalog),
+      insights: [],
+      buildAlignmentScore: 80,
+      imbuedAbilityStats: noisyImbueStats,
+    })
+
+    // Target 7200 vs effective-lane enemies median(6800, 6200) = 6500 => +700 (not -1900 vs swapped-out enemy 7)
+    expect(report.laning.laneDiffAt9m).toBe(700)
+    expect(report.positioning.totalDeadTimeS).toBe(9)
+    expect(Number.isInteger(report.positioning.totalDeadTimeS)).toBe(true)
+    expect(report.abilities.imbueAudits ?? []).toEqual([])
+  })
 })

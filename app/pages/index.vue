@@ -50,7 +50,7 @@ const heroStrip = HERO_FRIEZE_ENTRIES
         </h1>
 
         <p class="home-terminal__lead">
-          Билд против вражеского пика, пороги 4.8k, 5-осевой коучинг и профиль угроз по Match ID.
+          Билд против вражеского пика, пороги 4.8k, 6-осевой коучинг и профиль угроз по Match ID.
         </p>
 
         <div class="home-terminal__form">

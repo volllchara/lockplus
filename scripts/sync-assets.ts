@@ -1,7 +1,7 @@
 import type { Hero, Item, Rank, Upgrade } from 'deadlock_api_client'
 import { Buffer } from 'node:buffer'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, join, resolve } from 'node:path'
+import { dirname, extname, join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import {
@@ -94,6 +94,7 @@ async function downloadFile(url: string, destPath: string): Promise<DownloadResu
 
   const res = await fetch(url, {
     headers: { 'User-Agent': 'lock-plus-asset-sync/1.0' },
+    signal: AbortSignal.timeout(20_000),
   })
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} for ${url}`)
@@ -205,7 +206,11 @@ function enqueueRankBadges(
   enqueue: EnqueueFn,
 ): void {
   for (const rank of ranks) {
-    const tierKey = String(rank.tier)
+    if (!Number.isInteger(rank.tier) || rank.tier < 0)
+      continue
+    const tierKey = sanitizeName(String(rank.tier))
+    if (!tierKey)
+      continue
     const images = (rank.images ?? {}) as Record<string, string | undefined>
 
     const largeUrl = images.large_webp || images.large || ''
@@ -277,7 +282,9 @@ async function main(): Promise<void> {
   const enqueue: EnqueueFn = (url, relativePath, onSuccess) => {
     if (!url || typeof url !== 'string')
       return
-    const destPath = join(PUBLIC_ASSETS_DIR, relativePath)
+    const destPath = resolve(PUBLIC_ASSETS_DIR, relativePath)
+    if (!destPath.startsWith(`${PUBLIC_ASSETS_DIR}${sep}`))
+      throw new Error(`Unsafe asset output path: ${relativePath}`)
     const publicUrl = `/game-assets/${relativePath.replaceAll('\\', '/')}`
     downloadQueue.push(async () => {
       try {
@@ -338,9 +345,25 @@ async function main(): Promise<void> {
   console.log(
     `Done: ${downloaded} downloaded, ${cached} cached, ${failed} failed. Manifest -> ${MANIFEST_PATH}`,
   )
+  if (failed > 0)
+    process.exitCode = 1
+}
+
+function formatSafeError(err: unknown): string {
+  if (err instanceof Error) {
+    const record = err as Error & { response?: { status?: unknown }, code?: unknown }
+    const status = typeof record.response?.status === 'number'
+      ? ` (HTTP ${record.response.status})`
+      : ''
+    const code = typeof record.code === 'string'
+      ? ` [${record.code}]`
+      : ''
+    return `${err.name}: ${err.message}${status}${code}`
+  }
+  return String(err)
 }
 
 main().catch((err: unknown) => {
-  console.error(err)
+  console.error(`Asset sync failed: ${formatSafeError(err)}`)
   process.exitCode = 1
 })

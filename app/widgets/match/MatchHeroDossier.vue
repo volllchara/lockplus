@@ -114,6 +114,8 @@ const rankSampleSub = computed(() => {
         class="match-hero-dossier__bg"
         :src="analysis.player.hero.backgroundImage"
         alt=""
+        loading="lazy"
+        decoding="async"
       >
     </div>
 
@@ -397,7 +399,7 @@ const rankSampleSub = computed(() => {
     display: flex;
     flex-direction: column;
     flex: 1;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 

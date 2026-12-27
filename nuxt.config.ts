@@ -46,7 +46,21 @@ export default defineNuxtConfig({
         },
         {
           rel: 'preload',
+          href: '/fonts/ibm-plex-sans-latin.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous',
+        },
+        {
+          rel: 'preload',
           href: '/fonts/oswald-cyrillic.woff2',
+          as: 'font',
+          type: 'font/woff2',
+          crossorigin: 'anonymous',
+        },
+        {
+          rel: 'preload',
+          href: '/fonts/oswald-latin.woff2',
           as: 'font',
           type: 'font/woff2',
           crossorigin: 'anonymous',

@@ -21,9 +21,7 @@ withDefaults(
   <section
     class="ui-state"
     :class="`ui-state--${kind}`"
-    :role="kind === 'error' ? 'alert' : undefined"
-    :aria-live="kind === 'loading' ? 'polite' : undefined"
-    :aria-busy="kind === 'loading' ? 'true' : undefined"
+    :role="kind === 'error' ? 'alert' : kind === 'loading' ? 'status' : undefined"
   >
     <template v-if="kind === 'loading'">
       <div class="ui-state__skeleton" aria-hidden="true">

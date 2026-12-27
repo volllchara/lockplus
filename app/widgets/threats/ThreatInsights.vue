@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BuildInsight } from '~~/shared/types/deadlock'
+import { formatSeverityLabel } from '~/utils/formatters'
 
 withDefaults(
   defineProps<{
@@ -13,7 +14,7 @@ withDefaults(
 </script>
 
 <template>
-  <UiPanel title="Главные выводы" :heading-id="headingId">
+  <UiPanel v-if="insights.length > 0" title="Главные выводы" :heading-id="headingId">
     <ol class="threat-insights__list">
       <li
         v-for="insight in insights"
@@ -27,6 +28,7 @@ withDefaults(
 
         <div class="threat-insight__content">
           <h3 class="threat-insight__title">
+            <span class="sr-only">Важность: {{ formatSeverityLabel(insight.severity) }}. </span>
             {{ insight.title }}
           </h3>
           <p class="threat-insight__detail">

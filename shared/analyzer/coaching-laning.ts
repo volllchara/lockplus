@@ -15,6 +15,14 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
 }
 
+function ensureSortedSnapshots(snapshots: MatchPlayerStatSnapshot[]): MatchPlayerStatSnapshot[] {
+  for (let i = 1; i < snapshots.length; i++) {
+    if (snapshots[i]!.timeStampS < snapshots[i - 1]!.timeStampS)
+      return [...snapshots].sort((a, b) => a.timeStampS - b.timeStampS)
+  }
+  return snapshots
+}
+
 /**
  * Interpolates a player's cumulative stat snapshot strictly to `targetS` (e.g. 540s = 9:00),
  * avoiding the ±180s timestamp mismatch between different players and benchmarks.
@@ -26,7 +34,7 @@ export function interpolateSnapshotAtTime(
   if (!snapshots || snapshots.length === 0)
     return null
 
-  const sorted = [...snapshots].sort((a, b) => a.timeStampS - b.timeStampS)
+  const sorted = ensureSortedSnapshots(snapshots)
   let lower: MatchPlayerStatSnapshot | null = null
   let upper: MatchPlayerStatSnapshot | null = null
 
@@ -401,6 +409,24 @@ function extractLaneWaveMetrics(
   }
 }
 
+/**
+ * Resolves the effective early-game lane (`0-9m`) for every player in the match once,
+ * so match overview, ratings, and personal coaching share identical lane assignments.
+ */
+export function computeEffectiveLaneMap(match: NormalizedMatch): Map<number, number> {
+  const map = new Map<number, number>()
+  for (const p of match.players) {
+    const { effectiveLane } = detectEffectiveLane(match, p)
+    map.set(
+      p.accountId,
+      effectiveLane > 0
+        ? effectiveLane
+        : p.assignedLane,
+    )
+  }
+  return map
+}
+
 export function buildLaningSection(params: {
   match: NormalizedMatch
   player: MatchPlayer
@@ -410,13 +436,19 @@ export function buildLaningSection(params: {
 }): { section: LaningCoachingSection, score: number } {
   const { match, player, catalog, bench9m, laneMatchupBenchmark } = params
   const { effectiveLane, laneSwapped } = detectEffectiveLane(match, player)
+  const effectiveLaneByAccount = computeEffectiveLaneMap(match)
   const laneName = catalog.lanes?.[effectiveLane]?.name
     ?? (effectiveLane > 0
       ? `Линия #${effectiveLane}`
       : 'Линия')
 
   const laneEnemies = effectiveLane > 0
-    ? match.players.filter(p => p.team !== player.team && p.assignedLane === effectiveLane)
+    ? match.players.filter((p) => {
+        if (p.team === player.team)
+          return false
+        const enemyLane = effectiveLaneByAccount.get(p.accountId) ?? p.assignedLane
+        return enemyLane === effectiveLane
+      })
     : []
   const laneOpponents = laneEnemies.map(e => catalog.heroes[e.heroId]?.name ?? e.personaName)
 

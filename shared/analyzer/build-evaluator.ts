@@ -340,7 +340,7 @@ export function computeBuildEfficiency(params: {
     ? optResult.scoreItemSubset(actualOwnedIds)
     : 0
   const floorScore = Math.min(0, recScore - Math.max(4, Math.abs(recScore) * 0.85))
-  const utilityRatio = actualOwnedIds.length > 0 && recScore > floorScore
+  const utilityRatio = recommendedIds.length > 0 && actualOwnedIds.length > 0 && recScore > floorScore
     ? clamp((actualScore - floorScore) / (recScore - floorScore), 0, 1)
     : slotOverlapRatio
 

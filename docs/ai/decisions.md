@@ -155,7 +155,7 @@ Live match audits (e.g., match `159454621`) and a full mathematical review acros
 ## ADR-0005: Pure Client-Side SPA Architecture (Per-User Deadlock API Quota)
 
 - **Date**: 2026-12-27
-- **Status**: proposed
+- **Status**: accepted
 - **Scope**: `nuxt.config.ts`, `app/services/deadlock/`, `app/pages/match/[id]/index.vue`, `app/composables/`, `server/` (removed)
 - **Supersedes**: partially supersedes ADR-0002 (server-side proxy scope) and ADR-0003 (lazy `/api/match/[id]/replay` HTTP endpoint)
 

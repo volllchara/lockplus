@@ -156,7 +156,10 @@ function collectKillEvents(
   catalog: DeadlockCatalog,
   out: Array<Omit<MatchReplayEvent, 'id'>>,
 ): void {
-  const radius = catalog.map?.radius ?? DEFAULT_MAP_RADIUS
+  const rawRadius = catalog.map?.radius
+  const radius = typeof rawRadius === 'number' && rawRadius > 0
+    ? rawRadius
+    : DEFAULT_MAP_RADIUS
   const playerBySlot = new Map(match.players.map(p => [p.playerSlot, p]))
 
   for (const victim of match.players) {

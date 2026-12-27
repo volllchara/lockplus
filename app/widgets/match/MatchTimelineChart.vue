@@ -204,7 +204,7 @@ const nearbyEvents = computed(() => {
   return props.overview.events.filter(e => Math.abs(e.timeS - t) <= 60).slice(0, 3)
 })
 
-function onSvgPointerMove(event: MouseEvent) {
+function onSvgPointerMove(event: PointerEvent) {
   if (!chart.value || !svgEl.value)
     return
   const rect = svgEl.value.getBoundingClientRect()
@@ -276,257 +276,270 @@ function formatDiffLeader(diff: number): string {
     </template>
 
     <!-- View 1: Interactive ΔNW(t) SVG Timeline with full-plot hover & floating tooltip -->
-    <div v-if="viewMode === 'timeline' && chart" class="timeline-chart">
-      <div class="timeline-chart__head">
-        <div class="timeline-chart__legend">
-          <span class="timeline-chart__side timeline-chart__side--amber">
-            <TeamLogo :team="0" size="xs" /> (вверх)
-          </span>
-          <span class="timeline-chart__side timeline-chart__side--sapphire">
-            <TeamLogo :team="1" size="xs" /> (вниз)
-          </span>
+    <div v-if="viewMode === 'timeline'" class="timeline-chart">
+      <p v-if="!chart" class="timeline-chart__empty">
+        Недостаточно временных точек для построения графика преимущества по душам.
+      </p>
+      <template v-else>
+        <div class="timeline-chart__head">
+          <div class="timeline-chart__legend">
+            <span class="timeline-chart__side timeline-chart__side--amber">
+              <TeamLogo :team="0" size="xs" /> (вверх)
+            </span>
+            <span class="timeline-chart__side timeline-chart__side--sapphire">
+              <TeamLogo :team="1" size="xs" /> (вниз)
+            </span>
+          </div>
+
+          <p v-if="activePoint" class="timeline-chart__readout" aria-live="polite">
+            <span class="timeline-chart__min">{{ activePoint.minute }} мин</span>
+            <strong
+              class="timeline-chart__delta"
+              :class="activePoint.diff >= 0 ? 'timeline-chart__delta--amber' : 'timeline-chart__delta--sapphire'"
+            >
+              {{ formatDiffLeader(activePoint.diff) }}
+            </strong>
+            <span class="timeline-chart__totals">
+              ({{ formatSouls(activePoint.team0NetWorth) }} vs {{ formatSouls(activePoint.team1NetWorth) }})
+            </span>
+          </p>
         </div>
 
-        <p v-if="activePoint" class="timeline-chart__readout" aria-live="polite">
-          <span class="timeline-chart__min">{{ activePoint.minute }} мин</span>
-          <strong
-            class="timeline-chart__delta"
-            :class="activePoint.diff >= 0 ? 'timeline-chart__delta--amber' : 'timeline-chart__delta--sapphire'"
+        <div class="timeline-chart__canvas">
+          <svg
+            ref="svgEl"
+            class="timeline-chart__svg"
+            :viewBox="`0 0 ${chart.width} ${chart.height}`"
+            role="group"
+            aria-label="График преимущества по душам по ходу матча"
           >
-            {{ formatDiffLeader(activePoint.diff) }}
-          </strong>
-          <span class="timeline-chart__totals">
-            ({{ formatSouls(activePoint.team0NetWorth) }} vs {{ formatSouls(activePoint.team1NetWorth) }})
-          </span>
-        </p>
-      </div>
+            <defs>
+              <clipPath :id="`${clipId}-amber`">
+                <rect
+                  :x="chart.padLeft"
+                  :y="chart.padTop"
+                  :width="chart.innerW"
+                  :height="chart.zeroY - chart.padTop"
+                />
+              </clipPath>
+              <clipPath :id="`${clipId}-sapphire`">
+                <rect
+                  :x="chart.padLeft"
+                  :y="chart.zeroY"
+                  :width="chart.innerW"
+                  :height="chart.padTop + chart.innerH - chart.zeroY"
+                />
+              </clipPath>
+            </defs>
 
-      <div class="timeline-chart__canvas">
-        <svg
-          ref="svgEl"
-          class="timeline-chart__svg"
-          :viewBox="`0 0 ${chart.width} ${chart.height}`"
-        >
-          <defs>
-            <clipPath :id="`${clipId}-amber`">
-              <rect
-                :x="chart.padLeft"
-                :y="chart.padTop"
-                :width="chart.innerW"
-                :height="chart.zeroY - chart.padTop"
+            <!-- Phase band headers -->
+            <text
+              v-for="band in chart.phaseBands"
+              :key="band.label"
+              class="timeline-chart__phase-label"
+              :x="band.x"
+              :y="14"
+              text-anchor="middle"
+              aria-hidden="true"
+            >
+              {{ band.label }}
+            </text>
+
+            <!-- Turning point / focused window highlight -->
+            <rect
+              v-if="chart.turningRect"
+              class="timeline-chart__turning"
+              :x="chart.turningRect.x"
+              :y="chart.padTop"
+              :width="chart.turningRect.width"
+              :height="chart.innerH"
+              aria-hidden="true"
+            />
+
+            <!-- Vertical 5m gridlines -->
+            <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`" aria-hidden="true">
+              <line
+                class="timeline-chart__vgrid"
+                :x1="tick.x"
+                :x2="tick.x"
+                :y1="chart.padTop"
+                :y2="chart.padTop + chart.innerH"
               />
-            </clipPath>
-            <clipPath :id="`${clipId}-sapphire`">
-              <rect
-                :x="chart.padLeft"
-                :y="chart.zeroY"
-                :width="chart.innerW"
-                :height="chart.padTop + chart.innerH - chart.zeroY"
+              <text
+                class="timeline-chart__axis"
+                :x="tick.x"
+                :y="chart.height - 8"
+                text-anchor="middle"
+              >
+                {{ tick.label }}
+              </text>
+            </g>
+
+            <!-- 5 Horizontal Y-axis reference lines -->
+            <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`" aria-hidden="true">
+              <line
+                class="timeline-chart__grid"
+                :class="{ 'timeline-chart__grid--zero': tick.isZero }"
+                :x1="chart.padLeft"
+                :x2="chart.width - chart.padRight"
+                :y1="tick.y"
+                :y2="tick.y"
               />
-            </clipPath>
-          </defs>
+              <text
+                class="timeline-chart__axis"
+                :x="chart.padLeft - 8"
+                :y="tick.y + 3"
+                text-anchor="end"
+              >
+                {{ tick.label }}
+              </text>
+            </g>
 
-          <!-- Phase band headers -->
-          <text
-            v-for="band in chart.phaseBands"
-            :key="band.label"
-            class="timeline-chart__phase-label"
-            :x="band.x"
-            :y="14"
-            text-anchor="middle"
-          >
-            {{ band.label }}
-          </text>
-
-          <!-- Turning point / focused window highlight -->
-          <rect
-            v-if="chart.turningRect"
-            class="timeline-chart__turning"
-            :x="chart.turningRect.x"
-            :y="chart.padTop"
-            :width="chart.turningRect.width"
-            :height="chart.innerH"
-          />
-
-          <!-- Vertical 5m gridlines -->
-          <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`">
+            <!-- Phase boundary lines (9m / 20m) -->
             <line
-              class="timeline-chart__vgrid"
-              :x1="tick.x"
-              :x2="tick.x"
+              v-for="pl in chart.phaseLines"
+              :key="`pl-${pl.minute}`"
+              class="timeline-chart__phase-line"
+              :x1="pl.x"
+              :x2="pl.x"
               :y1="chart.padTop"
               :y2="chart.padTop + chart.innerH"
             />
-            <text
-              class="timeline-chart__axis"
-              :x="tick.x"
-              :y="chart.height - 8"
-              text-anchor="middle"
-            >
-              {{ tick.label }}
-            </text>
-          </g>
 
-          <!-- 5 Horizontal Y-axis reference lines -->
-          <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`">
+            <!-- Shaded lead areas -->
+            <polygon
+              class="timeline-chart__area timeline-chart__area--amber"
+              :points="chart.areaPoints"
+              :clip-path="`url(#${clipId}-amber)`"
+            />
+            <polygon
+              class="timeline-chart__area timeline-chart__area--sapphire"
+              :points="chart.areaPoints"
+              :clip-path="`url(#${clipId}-sapphire)`"
+            />
+
+            <!-- Lead strokes -->
+            <polyline
+              class="timeline-chart__line timeline-chart__line--amber"
+              fill="none"
+              :points="chart.linePoints"
+              :clip-path="`url(#${clipId}-amber)`"
+            />
+            <polyline
+              class="timeline-chart__line timeline-chart__line--sapphire"
+              fill="none"
+              :points="chart.linePoints"
+              :clip-path="`url(#${clipId}-sapphire)`"
+            />
+
+            <!-- Crosshair & active anchor dot -->
             <line
-              class="timeline-chart__grid"
-              :class="{ 'timeline-chart__grid--zero': tick.isZero }"
+              v-if="activePoint"
+              class="timeline-chart__cursor"
+              :x1="activePoint.x"
+              :x2="activePoint.x"
+              :y1="chart.padTop"
+              :y2="chart.padTop + chart.innerH"
+              aria-hidden="true"
+            />
+            <line
+              v-if="activePoint && isHovering"
+              class="timeline-chart__hcursor"
               :x1="chart.padLeft"
               :x2="chart.width - chart.padRight"
-              :y1="tick.y"
-              :y2="tick.y"
+              :y1="activePoint.y"
+              :y2="activePoint.y"
+              aria-hidden="true"
             />
-            <text
-              class="timeline-chart__axis"
-              :x="chart.padLeft - 8"
-              :y="tick.y + 3"
-              text-anchor="end"
-            >
-              {{ tick.label }}
-            </text>
-          </g>
-
-          <!-- Phase boundary lines (9m / 20m) -->
-          <line
-            v-for="pl in chart.phaseLines"
-            :key="`pl-${pl.minute}`"
-            class="timeline-chart__phase-line"
-            :x1="pl.x"
-            :x2="pl.x"
-            :y1="chart.padTop"
-            :y2="chart.padTop + chart.innerH"
-          />
-
-          <!-- Shaded lead areas -->
-          <polygon
-            class="timeline-chart__area timeline-chart__area--amber"
-            :points="chart.areaPoints"
-            :clip-path="`url(#${clipId}-amber)`"
-          />
-          <polygon
-            class="timeline-chart__area timeline-chart__area--sapphire"
-            :points="chart.areaPoints"
-            :clip-path="`url(#${clipId}-sapphire)`"
-          />
-
-          <!-- Lead strokes -->
-          <polyline
-            class="timeline-chart__line timeline-chart__line--amber"
-            fill="none"
-            :points="chart.linePoints"
-            :clip-path="`url(#${clipId}-amber)`"
-          />
-          <polyline
-            class="timeline-chart__line timeline-chart__line--sapphire"
-            fill="none"
-            :points="chart.linePoints"
-            :clip-path="`url(#${clipId}-sapphire)`"
-          />
-
-          <!-- Objective & Mid-Boss markers -->
-          <g v-for="ev in chart.eventMarkers" :key="ev.key">
-            <title>{{ ev.label }} · {{ formatDuration(ev.timeS) }}</title>
             <circle
-              class="timeline-chart__event"
-              :class="[
-                ev.team === 0 ? 'timeline-chart__event--amber' : 'timeline-chart__event--sapphire',
-                { 'timeline-chart__event--major': ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' },
-              ]"
-              :cx="ev.x"
-              :cy="ev.y"
-              :r="ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' ? 5 : 3.5"
+              v-if="activePoint"
+              class="timeline-chart__dot"
+              :class="activePoint.diff >= 0 ? 'timeline-chart__dot--amber' : 'timeline-chart__dot--sapphire'"
+              :cx="activePoint.x"
+              :cy="activePoint.y"
+              r="5"
+              aria-hidden="true"
             />
-          </g>
 
-          <!-- Crosshair & active anchor dot -->
-          <line
-            v-if="activePoint"
-            class="timeline-chart__cursor"
-            :x1="activePoint.x"
-            :x2="activePoint.x"
-            :y1="chart.padTop"
-            :y2="chart.padTop + chart.innerH"
-          />
-          <line
+            <!-- Full-plot accessible hover, touch & keyboard scrubber surface -->
+            <rect
+              class="timeline-chart__scrubber"
+              role="slider"
+              tabindex="0"
+              aria-label="Выбор минуты на графике преимущества по душам"
+              :aria-valuemin="0"
+              :aria-valuemax="chart.mapped.length - 1"
+              :aria-valuenow="activePoint?.idx ?? 0"
+              :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${formatDiffLeader(activePoint.diff)}` : undefined"
+              :x="chart.padLeft"
+              :y="chart.padTop"
+              :width="chart.innerW"
+              :height="chart.innerH"
+              @pointerdown="onSvgPointerMove"
+              @pointermove="onSvgPointerMove"
+              @pointerleave="onSvgPointerLeave"
+              @focus="isHovering = true"
+              @blur="onSvgPointerLeave"
+              @keydown="onChartKeydown"
+            />
+
+            <!-- Objective & Mid-Boss markers rendered above scrubber so hover tooltips stay reachable -->
+            <g v-for="ev in chart.eventMarkers" :key="ev.key">
+              <title>{{ ev.label }} · {{ formatDuration(ev.timeS) }}</title>
+              <circle
+                class="timeline-chart__event"
+                :class="[
+                  ev.team === 0 ? 'timeline-chart__event--amber' : 'timeline-chart__event--sapphire',
+                  { 'timeline-chart__event--major': ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' },
+                ]"
+                :cx="ev.x"
+                :cy="ev.y"
+                :r="ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' ? 5 : 3.5"
+              />
+            </g>
+          </svg>
+
+          <!-- Floating Cursor Tooltip -->
+          <div
             v-if="activePoint && isHovering"
-            class="timeline-chart__hcursor"
-            :x1="chart.padLeft"
-            :x2="chart.width - chart.padRight"
-            :y1="activePoint.y"
-            :y2="activePoint.y"
-          />
-          <circle
-            v-if="activePoint"
-            class="timeline-chart__dot"
-            :class="activePoint.diff >= 0 ? 'timeline-chart__dot--amber' : 'timeline-chart__dot--sapphire'"
-            :cx="activePoint.x"
-            :cy="activePoint.y"
-            r="5"
-          />
-
-          <!-- Full-plot accessible hover & keyboard scrubber surface -->
-          <rect
-            class="timeline-chart__scrubber"
-            role="slider"
-            tabindex="0"
-            aria-label="Выбор минуты на графике преимущества по душам"
-            :aria-valuemin="0"
-            :aria-valuemax="chart.mapped.length - 1"
-            :aria-valuenow="activePoint?.idx ?? 0"
-            :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${formatDiffLeader(activePoint.diff)}` : undefined"
-            :x="chart.padLeft"
-            :y="chart.padTop"
-            :width="chart.innerW"
-            :height="chart.innerH"
-            @mousemove="onSvgPointerMove"
-            @mouseleave="onSvgPointerLeave"
-            @focus="isHovering = true"
-            @blur="onSvgPointerLeave"
-            @keydown="onChartKeydown"
-          />
-        </svg>
-
-        <!-- Floating Cursor Tooltip -->
-        <div
-          v-if="activePoint && isHovering"
-          class="timeline-tooltip"
-          :class="{ 'timeline-tooltip--left': activePoint.xPct > 62 }"
-          :style="{ left: `${activePoint.xPct}%` }"
-          aria-hidden="true"
-        >
-          <p class="timeline-tooltip__head">
-            <strong>{{ activePoint.minute }} мин</strong>
-            <span :class="activePoint.diff >= 0 ? 'timeline-tooltip__amber' : 'timeline-tooltip__sapphire'">
-              {{ formatDiffLeader(activePoint.diff) }}
-            </span>
-          </p>
-          <p class="timeline-tooltip__row">
-            <span class="timeline-tooltip__amber">{{ formatTeamName(0) }}: {{ formatSouls(activePoint.team0NetWorth) }}</span>
-            <span class="timeline-tooltip__sapphire">{{ formatTeamName(1) }}: {{ formatSouls(activePoint.team1NetWorth) }}</span>
-          </p>
-          <ul v-if="nearbyEvents.length > 0" class="timeline-tooltip__events">
-            <li v-for="(ev, idx) in nearbyEvents" :key="idx">
-              {{ formatDuration(ev.timeS) }} · {{ ev.label }}
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <ul v-if="overview.events.length > 0" class="timeline-events" aria-label="Ключевые события матча">
-        <li
-          v-for="(ev, idx) in overview.events"
-          :key="`${ev.kind}-${ev.timeS}-${idx}`"
-          class="timeline-events__item"
-        >
-          <UiBadge
-            :tone="ev.kind === 'rejuvenator_steal' ? 'danger' : ev.kind === 'mid_boss' ? 'soul' : 'neutral'"
-            size="sm"
+            class="timeline-tooltip"
+            :class="{ 'timeline-tooltip--left': activePoint.xPct > 62 }"
+            :style="{ left: `${activePoint.xPct}%` }"
+            aria-hidden="true"
           >
-            {{ formatDuration(ev.timeS) }} · {{ ev.label }}
-          </UiBadge>
-        </li>
-      </ul>
+            <p class="timeline-tooltip__head">
+              <strong>{{ activePoint.minute }} мин</strong>
+              <span :class="activePoint.diff >= 0 ? 'timeline-tooltip__amber' : 'timeline-tooltip__sapphire'">
+                {{ formatDiffLeader(activePoint.diff) }}
+              </span>
+            </p>
+            <p class="timeline-tooltip__row">
+              <span class="timeline-tooltip__amber">{{ formatTeamName(0) }}: {{ formatSouls(activePoint.team0NetWorth) }}</span>
+              <span class="timeline-tooltip__sapphire">{{ formatTeamName(1) }}: {{ formatSouls(activePoint.team1NetWorth) }}</span>
+            </p>
+            <ul v-if="nearbyEvents.length > 0" class="timeline-tooltip__events">
+              <li v-for="ev in nearbyEvents" :key="`${ev.kind}-${ev.timeS}-${ev.label}`">
+                {{ formatDuration(ev.timeS) }} · {{ ev.label }}
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <ul v-if="overview.events.length > 0" class="timeline-events" aria-label="Ключевые события матча">
+          <li
+            v-for="(ev, idx) in overview.events"
+            :key="`${ev.kind}-${ev.timeS}-${idx}`"
+            class="timeline-events__item"
+          >
+            <UiBadge
+              :tone="ev.kind === 'rejuvenator_steal' ? 'danger' : ev.kind === 'mid_boss' ? 'soul' : 'neutral'"
+              size="sm"
+            >
+              {{ formatDuration(ev.timeS) }} · {{ ev.label }}
+            </UiBadge>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <!-- View 2: 3-Lane Breakdown + Gold Source Comparison -->
@@ -613,6 +626,16 @@ function formatDiffLeader(diff: number): string {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+
+  &__empty {
+    padding: var(--space-md);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+    text-align: center;
+  }
 
   &__head {
     display: flex;
@@ -809,6 +832,7 @@ function formatDiffLeader(diff: number): string {
   &__scrubber {
     fill: transparent;
     cursor: crosshair;
+    touch-action: pan-y;
     outline: none;
 
     &:focus-visible {

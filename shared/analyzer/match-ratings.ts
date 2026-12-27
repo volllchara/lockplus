@@ -54,7 +54,7 @@ import {
   overlapsEnemyMidBossKill,
 } from './coaching'
 import {
-  detectEffectiveLane,
+  computeEffectiveLaneMap,
   interpolateSnapshotAtTime,
   resolveGuardianOutcome,
 } from './coaching-laning'
@@ -67,8 +67,6 @@ import {
 const MIN_SCALES = {
   soulsPerMin: 150,
   permanentBuffsPerMin: 0.12,
-  unspentExcess: 350,
-  churnLost: 900,
   playerDamagePerMin: 120,
   damagePerSoul: 0.16,
   killParticipationPct: 12,
@@ -82,7 +80,6 @@ const MIN_SCALES = {
   deathsPerMin: 0.08,
   lateDeaths: 1,
   preObjDeaths: 1,
-  burstDeaths: 1,
   goldDeathLossPerMin: 18,
   laneDiff: 650,
   earlyDeaths: 1,
@@ -267,6 +264,18 @@ function overlapsAllyObjectiveLoss(
   )
 }
 
+function isEnemyHalfBurstDeath(
+  death: NonNullable<MatchPlayer['deathDetails']>[number],
+  team: 0 | 1,
+  mapRadius: number,
+  teamCoreYNorm?: [number, number],
+): boolean {
+  if (death.timeToKillS <= 0 || death.timeToKillS > BURST_DEATH_TTK_S || !death.deathPos)
+    return false
+  const yNorm = clamp(1 - (death.deathPos.y + mapRadius) / (2 * mapRadius), 0.04, 0.96)
+  return classifyDeathZone(yNorm, team, teamCoreYNorm) === 'enemy_side'
+}
+
 function extractDeathMetrics(
   match: NormalizedMatch,
   player: MatchPlayer,
@@ -281,7 +290,10 @@ function extractDeathMetrics(
   burstDeathsEnemyHalf: number
 } {
   const deaths = player.deathDetails ?? []
-  const mapRadius = catalog.map?.radius ?? DEFAULT_MAP_RADIUS
+  const rawRadius = catalog.map?.radius
+  const mapRadius = typeof rawRadius === 'number' && rawRadius > 0
+    ? rawRadius
+    : DEFAULT_MAP_RADIUS
   let deadTimeS = 0
   let earlyDeaths = 0
   let lateDeaths = 0
@@ -300,11 +312,8 @@ function extractDeathMetrics(
       lateDeaths += 1
     if (!isBrawlMode && overlapsAllyObjectiveLoss(d.gameTimeS, d.deathDurationS, match, player.team))
       deathsBeforeEnemyObjective += 1
-    if (d.timeToKillS > 0 && d.timeToKillS <= BURST_DEATH_TTK_S && d.deathPos) {
-      const yNorm = clamp(1 - (d.deathPos.y + mapRadius) / (2 * mapRadius), 0.04, 0.96)
-      if (classifyDeathZone(yNorm, player.team, catalog.map?.teamCoreYNorm) === 'enemy_side')
-        burstDeathsEnemyHalf += 1
-    }
+    if (isEnemyHalfBurstDeath(d, player.team, mapRadius, catalog.map?.teamCoreYNorm))
+      burstDeathsEnemyHalf += 1
   }
 
   const deadTimeSharePct = match.durationS > 0
@@ -379,21 +388,14 @@ function extractAllPlayerMetrics(
   catalog: DeadlockCatalog,
   isBrawlMode: boolean,
   canScoreLaning: boolean,
+  precomputedHardCcBySlot?: Map<number, number>,
+  precomputedEffectiveLaneByAccount?: Map<number, number>,
 ): RawPlayerExtracted[] {
   const durationMin = Math.max(1, match.durationS / 60)
-  const hardCcBySlot = computePlayerHardCcSecondsMap(match)
-  const effectiveLaneByAccount = new Map<number, number>()
-  if (canScoreLaning) {
-    for (const p of match.players) {
-      const { effectiveLane } = detectEffectiveLane(match, p)
-      effectiveLaneByAccount.set(
-        p.accountId,
-        effectiveLane > 0
-          ? effectiveLane
-          : p.assignedLane,
-      )
-    }
-  }
+  const hardCcBySlot = precomputedHardCcBySlot ?? computePlayerHardCcSecondsMap(match)
+  const effectiveLaneByAccount = canScoreLaning
+    ? (precomputedEffectiveLaneByAccount ?? computeEffectiveLaneMap(match))
+    : new Map<number, number>()
 
   const teamTotals: Record<0 | 1, { kills: number, damage: number, bossDamage: number }> = {
     0: { kills: 0, damage: 0, bossDamage: 0 },
@@ -1004,19 +1006,23 @@ function formatEconomyDeficitReason(
   const m = row.metrics
   const parts: string[] = []
   const teamMedianNw = computeMedian(teamRows.map(r => r.player.netWorth))
-  if (subs.nwZ < -0.5 || parts.length === 0) {
+  const buildSoulsPaceText = () => {
     const pctBehind = teamMedianNw > 0
       ? Math.round((1 - row.player.netWorth / teamMedianNw) * 100)
       : 0
     const rel = pctBehind >= 8
       ? ` (-${pctBehind}% от медианы команды)`
       : ''
-    parts.push(`${m.soulsPerMin.toLocaleString('ru-RU')} душ/мин${rel}`)
+    return `${m.soulsPerMin.toLocaleString('ru-RU')} душ/мин${rel}`
   }
+  if (subs.nwZ < -0.5)
+    parts.push(buildSoulsPaceText())
   if (subs.unspentPenalty < -0.4 && m.avgUnspentSouls !== null)
     parts.push(`недотрат ${m.avgUnspentSouls.toLocaleString('ru-RU')} душ`)
   if (subs.churnPenalty < -0.4 && m.itemChurnLostSouls >= 2000)
     parts.push(`потери на перепродажах -${m.itemChurnLostSouls.toLocaleString('ru-RU')}`)
+  if (parts.length === 0)
+    parts.push(buildSoulsPaceText())
   return `Экономика (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
 }
 
@@ -1035,6 +1041,8 @@ function formatSurvivalDeficitReason(
     parts.push(`потеряно ${m.goldDeathLoss.toLocaleString('ru-RU')} душ`)
   if (subs.preObjZ < -0.7 && m.deathsBeforeEnemyObjective >= 3)
     parts.push(`${m.deathsBeforeEnemyObjective} перед потерей объектов`)
+  if (subs.burstPenalty <= -0.35 && m.burstDeathsEnemyHalf >= 2)
+    parts.push(`${m.burstDeathsEnemyHalf} быстрых смертей на враж. половине`)
   if (parts.length === 0)
     parts.push(`${m.deadTimeSharePct}% матча в таверне (${formatDurationShort(m.deadTimeS)})`)
   return `Выживаемость (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
@@ -1078,6 +1086,44 @@ function formatLaningDeficitReason(
   return `Линия (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
 }
 
+function formatObjectivesDeficitReason(
+  row: RawPlayerExtracted,
+  subs: PillarSubMetrics,
+  deltaPts: number,
+): string {
+  const m = row.metrics
+  const parts: string[] = []
+  if (subs.bossPerMinZ < -0.5)
+    parts.push(`${m.bossDamage.toLocaleString('ru-RU')} урона по объектам`)
+  if (subs.bossShareZ < -0.5)
+    parts.push(`${m.bossDamageSharePct}% от команды`)
+  if (parts.length === 0)
+    parts.push(`${m.bossDamage.toLocaleString('ru-RU')} урона (${m.bossDamageSharePct}% команды)`)
+  return `Объекты (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+}
+
+function formatUtilityDeficitReason(
+  row: RawPlayerExtracted,
+  subs: PillarSubMetrics,
+  deltaPts: number,
+): string {
+  const m = row.metrics
+  const parts: string[] = []
+  if (subs.ccZ < -0.5)
+    parts.push(`${m.hardCcSeconds} с Hard CC`)
+  if (subs.healZ < -0.5)
+    parts.push(`${m.teammateHealing.toLocaleString('ru-RU')} хила союзникам`)
+  if (subs.barrierZ < -0.5)
+    parts.push(`${m.playerBarriering.toLocaleString('ru-RU')} барьеров`)
+  if (subs.mitZ < -0.5)
+    parts.push(`${m.damageMitigated.toLocaleString('ru-RU')} урона снижено`)
+  if (subs.antiHealZ < -0.5)
+    parts.push(`${m.healPrevented.toLocaleString('ru-RU')} антихила`)
+  if (parts.length === 0)
+    parts.push(`${m.hardCcSeconds} с Hard CC, ${m.damageMitigated.toLocaleString('ru-RU')} снижено`)
+  return `Утилити (${formatDeltaPts(deltaPts)}): ${parts.slice(0, 3).join(', ')}`
+}
+
 function formatPillarDeficitReason(params: {
   pillar: PlayerRatingPillarKey
   deltaPts: number
@@ -1086,7 +1132,6 @@ function formatPillarDeficitReason(params: {
   subs: PillarSubMetrics
 }): string {
   const { pillar, deltaPts, row, teamRows, subs } = params
-  const m = row.metrics
   if (pillar === 'economy')
     return formatEconomyDeficitReason(row, teamRows, subs, deltaPts)
   if (pillar === 'survival')
@@ -1096,8 +1141,8 @@ function formatPillarDeficitReason(params: {
   if (pillar === 'laning')
     return formatLaningDeficitReason(row, subs, deltaPts)
   if (pillar === 'objectives')
-    return `Объекты (${formatDeltaPts(deltaPts)}): ${m.bossDamage.toLocaleString('ru-RU')} урона (${m.bossDamageSharePct}% команды)`
-  return `Утилити (${formatDeltaPts(deltaPts)}): ${m.hardCcSeconds} с Hard CC, ${m.damageMitigated.toLocaleString('ru-RU')} снижено`
+    return formatObjectivesDeficitReason(row, subs, deltaPts)
+  return formatUtilityDeficitReason(row, subs, deltaPts)
 }
 
 function buildLowImpactReasons(params: {
@@ -1318,6 +1363,8 @@ export function computeMatchPlayerRatings(params: {
   match: NormalizedMatch
   catalog: DeadlockCatalog
   heroBenchmarks?: Record<number, HeroRoleBenchmark> | null
+  hardCcBySlot?: Map<number, number>
+  effectiveLaneByAccount?: Map<number, number>
 }): {
   ratings: PlayerPerformanceRating[]
   mvpAccountId: number | null
@@ -1325,10 +1372,17 @@ export function computeMatchPlayerRatings(params: {
   ruinerAccountIds: number[]
   usedHeroBenchmarks: boolean
 } {
-  const { match, catalog, heroBenchmarks } = params
+  const { match, catalog, heroBenchmarks, hardCcBySlot, effectiveLaneByAccount } = params
   const isBrawlMode = match.gameMode === 4
   const canScoreLaning = !isBrawlMode && match.durationS >= LANE_PHASE_CUTOFF_S
-  const allRows = extractAllPlayerMetrics(match, catalog, isBrawlMode, canScoreLaning)
+  const allRows = extractAllPlayerMetrics(
+    match,
+    catalog,
+    isBrawlMode,
+    canScoreLaning,
+    hardCcBySlot,
+    effectiveLaneByAccount,
+  )
   const rowsByTeam: Record<0 | 1, RawPlayerExtracted[]> = {
     0: allRows.filter(r => r.player.team === 0),
     1: allRows.filter(r => r.player.team === 1),

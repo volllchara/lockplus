@@ -375,6 +375,7 @@ function handleSelect(accountId: number) {
                       <li
                         v-for="factor in entry.rating.factors.slice(0, 4)"
                         :key="`${factor.pillar}-${factor.label}`"
+                        class="rating-popover__factor"
                         :class="factor.direction === 'positive' ? 'rating-popover__factor--pos' : 'rating-popover__factor--neg'"
                       >
                         <span>{{ factor.label }}:</span> {{ factor.detail }}

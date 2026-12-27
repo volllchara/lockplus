@@ -843,4 +843,103 @@ describe('computeMatchPlayerRatings', () => {
     })
     expect(smurfRes.ruinerAccountIds).toEqual([])
   })
+
+  it('guards short matches, final-60s abandon buffer, winning-team low_impact, max-2 non-leaver cap, and accurate deficit reasons', () => {
+    // 1. Short match (< 540s) disables laning pillar
+    const shortMatch = makeBalancedMatch()
+    shortMatch.durationS = 420
+    const shortRes = computeMatchPlayerRatings({
+      match: shortMatch,
+      catalog: makeBaseCatalog(),
+    })
+    for (const r of shortRes.ratings)
+      expect(r.pillars.laning).toBeNull()
+
+    // 2. Abandon inside final 60s buffer does NOT flag as leaver
+    const lateDcMatch = makeBalancedMatch()
+    lateDcMatch.players.find(p => p.playerSlot === 10)!.abandonMatchTimeS = 1760 // 1800 - 40s
+    const lateDcRes = computeMatchPlayerRatings({
+      match: lateDcMatch,
+      catalog: makeBaseCatalog(),
+    })
+    const lateDc = lateDcRes.ratings.find(r => r.accountId === 1010)!
+    expect(lateDc.verdicts).not.toContain('leaver')
+    expect(lateDc.isRuiner).toBe(false)
+
+    // 3. Winning-team extreme outlier (score <= 34, delta <= -14) is flagged and does NOT falsely blame souls/min when nwZ >= -0.5
+    const winPassengerMatch = makeBalancedMatch()
+    const winCatalog = makeBaseCatalog()
+    winCatalog.items = {
+      501: {
+        id: 501,
+        className: 'upgrade_churn_t4',
+        name: 'Churn Item',
+        slotType: 'weapon',
+        tier: 4,
+        cost: 6400,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+    }
+    const passenger = winPassengerMatch.players.find(p => p.playerSlot === 6)!
+    passenger.kills = 0
+    passenger.deaths = 15
+    passenger.assists = 0
+    passenger.netWorth = 28200 // Slightly below median (30000) so nwZ >= -0.5
+    passenger.buffs = []
+    passenger.items = [
+      {
+        itemId: 501,
+        gameTimeS: 600,
+        soldTimeS: 900,
+        isUpgraded: false,
+      },
+      {
+        itemId: 501,
+        gameTimeS: 950,
+        soldTimeS: 1200,
+        isUpgraded: false,
+      },
+    ] // 6400 lost souls on item churn
+    passenger.customStats = {
+      ...passenger.customStats!,
+      unspentGoldMinutes: 30 * 5200, // Extreme unspent gold drives economy deficit instead of nwZ
+    }
+    passenger.statSnapshots = [
+      makeSnapshot(0, 0),
+      makeSnapshot(540, 8400, { denies: 4 }),
+      makeSnapshot(1800, 28200, { goldDeathLoss: 2800 }),
+    ]
+    passenger.deathDetails = Array.from({ length: 12 }, (_, idx) => ({
+      gameTimeS: 600 + idx * 95,
+      timeToKillS: 1.8,
+      killerSlot: 7,
+      deathDurationS: 45,
+      deathPos: { x: 0, y: 0, z: 0 },
+    }))
+    passenger.totals = {
+      ...passenger.totals,
+      playerDamage: 4000,
+      bossDamage: 6500,
+      teammateHealing: 0,
+      playerBarriering: 0,
+      damageMitigated: 500,
+      healPrevented: 0,
+    }
+    const winPassengerRes = computeMatchPlayerRatings({
+      match: winPassengerMatch,
+      catalog: winCatalog,
+    })
+    const passengerRating = winPassengerRes.ratings.find(r => r.accountId === passenger.accountId)!
+    expect(passengerRating.verdicts).toContain('ruiner')
+    expect(passengerRating.isRuiner).toBe(true)
+    expect(passengerRating.score).toBeLessThanOrEqual(34)
+    expect(passengerRating.ruinReasons.every(r => !r.includes('душ/мин'))).toBe(true)
+    expect(passengerRating.ruinReasons.some(r => r.includes('недотрат'))).toBe(true)
+    expect(passengerRating.ruinReasons.some(r => r.includes('перепродаж'))).toBe(true)
+  })
 })

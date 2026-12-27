@@ -36,24 +36,17 @@ const classes = computed(() => [
   },
 ])
 
-function onClick(event: MouseEvent) {
-  if (props.to && isDisabled.value) {
-    event.preventDefault()
-  }
-}
+const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
 </script>
 
 <template>
   <component
-    :is="to ? NuxtLinkComp : 'button'"
-    :to="to"
-    :type="to ? undefined : type"
-    :disabled="to ? undefined : isDisabled"
-    :aria-disabled="to && isDisabled ? 'true' : undefined"
-    :tabindex="to && isDisabled ? -1 : undefined"
+    :is="isActiveLink ? NuxtLinkComp : 'button'"
+    :to="isActiveLink ? to : undefined"
+    :type="isActiveLink ? undefined : type"
+    :disabled="isActiveLink ? undefined : isDisabled"
     :aria-busy="loading ? 'true' : undefined"
     :class="classes"
-    @click="onClick"
   >
     <Loader2
       v-if="loading"

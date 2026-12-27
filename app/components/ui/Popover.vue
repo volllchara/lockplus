@@ -16,51 +16,91 @@ const props = withDefaults(
 )
 
 const isOpen = ref(false)
-const openBelow = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
 const triggerEl = ref<HTMLButtonElement | null>(null)
+const contentEl = ref<HTMLElement | null>(null)
+const panelStyle = ref<Record<string, string>>({})
 const panelId = useId()
 
 function updatePlacement() {
   if (!import.meta.client || !triggerEl.value)
     return
   const rect = triggerEl.value.getBoundingClientRect()
-  openBelow.value = rect.top < 220
+  const margin = 12
+  const gap = 8
+  const desiredWidth = props.wide
+    ? 320
+    : 260
+  const width = Math.min(desiredWidth, window.innerWidth - margin * 2)
+  const rawLeft = props.align === 'right'
+    ? rect.right - width
+    : rect.left
+  const left = Math.max(margin, Math.min(rawLeft, window.innerWidth - width - margin))
+  const openBelow = rect.top < 220
+
+  panelStyle.value = openBelow
+    ? {
+        top: `${Math.round(rect.bottom + gap)}px`,
+        left: `${Math.round(left)}px`,
+        width: `${Math.round(width)}px`,
+      }
+    : {
+        bottom: `${Math.round(window.innerHeight - rect.top + gap)}px`,
+        left: `${Math.round(left)}px`,
+        width: `${Math.round(width)}px`,
+      }
 }
 
 function toggle() {
-  if (!isOpen.value)
-    updatePlacement()
-  isOpen.value = !isOpen.value
+  if (isOpen.value) {
+    close()
+    return
+  }
+  updatePlacement()
+  isOpen.value = true
+  nextTick(() => {
+    contentEl.value?.focus()
+  })
 }
 
-function close() {
+function close(restoreFocus = false) {
   isOpen.value = false
+  if (restoreFocus) {
+    nextTick(() => triggerEl.value?.focus())
+  }
+}
+
+function isInsidePopover(node: Node | null): boolean {
+  if (!node)
+    return false
+  return Boolean(rootEl.value?.contains(node) || contentEl.value?.contains(node))
 }
 
 function onDocumentClick(event: MouseEvent) {
-  if (!isOpen.value || !rootEl.value)
+  if (!isOpen.value)
     return
-  if (!rootEl.value.contains(event.target as Node)) {
-    close()
-  }
+  if (!isInsidePopover(event.target as Node | null))
+    close(false)
 }
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && isOpen.value) {
     event.stopPropagation()
-    close()
-    triggerEl.value?.focus()
+    close(true)
   }
 }
 
 function onFocusOut(event: FocusEvent) {
-  if (!isOpen.value || !rootEl.value)
+  if (!isOpen.value)
     return
   const nextTarget = event.relatedTarget as Node | null
-  if (nextTarget && !rootEl.value.contains(nextTarget)) {
-    close()
-  }
+  if (nextTarget && !isInsidePopover(nextTarget))
+    close(false)
+}
+
+function onViewportChange() {
+  if (isOpen.value)
+    updatePlacement()
 }
 
 watch(isOpen, (open) => {
@@ -68,9 +108,13 @@ watch(isOpen, (open) => {
     return
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', onViewportChange)
+  window.addEventListener('scroll', onViewportChange, true)
   onWatcherCleanup(() => {
     document.removeEventListener('click', onDocumentClick)
     document.removeEventListener('keydown', onKeydown)
+    window.removeEventListener('resize', onViewportChange)
+    window.removeEventListener('scroll', onViewportChange, true)
   })
 })
 </script>
@@ -92,29 +136,29 @@ watch(isOpen, (open) => {
           : `ui-popover__trigger--${props.size}`,
       ]"
       :aria-label="props.label"
+      aria-haspopup="dialog"
       :aria-expanded="isOpen"
-      :aria-controls="panelId"
+      :aria-controls="isOpen ? panelId : undefined"
       @click="toggle"
     >
       <slot name="trigger" />
     </button>
 
-    <div
-      v-if="isOpen"
-      :id="panelId"
-      class="ui-popover__content"
-      :class="[
-        `ui-popover__content--${align}`,
-        {
-          'ui-popover__content--below': openBelow,
-          'ui-popover__content--wide': props.wide,
-        },
-      ]"
-      role="dialog"
-      :aria-label="props.label"
-    >
-      <slot />
-    </div>
+    <Teleport to="body">
+      <div
+        v-if="isOpen"
+        :id="panelId"
+        ref="contentEl"
+        class="ui-popover__content"
+        :style="panelStyle"
+        role="dialog"
+        tabindex="-1"
+        :aria-label="props.label"
+        @focusout="onFocusOut"
+      >
+        <slot />
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -123,10 +167,6 @@ watch(isOpen, (open) => {
   position: relative;
   display: inline-flex;
   align-items: center;
-
-  &--open {
-    z-index: var(--z-popover);
-  }
 
   &__trigger {
     display: inline-flex;
@@ -150,8 +190,8 @@ watch(isOpen, (open) => {
     }
 
     &--sm {
-      width: 18px;
-      height: 18px;
+      width: 24px;
+      height: 24px;
     }
 
     &--auto {
@@ -169,10 +209,10 @@ watch(isOpen, (open) => {
   }
 
   &__content {
-    position: absolute;
-    bottom: calc(100% + var(--space-xs));
+    position: fixed;
     z-index: var(--z-popover);
-    width: min(260px, calc(100vw - var(--space-xl)));
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
     padding: var(--space-xs) var(--space-sm);
     font-size: var(--text-xs);
     line-height: 1.45;
@@ -183,22 +223,7 @@ watch(isOpen, (open) => {
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-popover);
 
-    &--below {
-      bottom: auto;
-      top: calc(100% + var(--space-xs));
-    }
-
-    &--wide {
-      width: min(320px, calc(100vw - var(--space-xl)));
-    }
-
-    &--right {
-      right: 0;
-    }
-
-    &--left {
-      left: 0;
-    }
+    @include focus-ring;
   }
 }
 </style>

@@ -817,8 +817,11 @@ function decodeSinglePlayerPath(params: {
 const MAX_MINIMAP_RADIAL_NORM = 0.455
 
 function projectWorldToMinimapNorm(worldX: number, worldY: number, radius: number): { xNorm: number, yNorm: number } {
-  const rawX = (worldX + radius) / (2 * radius)
-  const rawY = 1 - (worldY + radius) / (2 * radius)
+  const safeRadius = radius > 0
+    ? radius
+    : DEFAULT_MAP_RADIUS
+  const rawX = (worldX + safeRadius) / (2 * safeRadius)
+  const rawY = 1 - (worldY + safeRadius) / (2 * safeRadius)
   const dx = rawX - 0.5
   const dy = rawY - 0.5
   const dist = Math.hypot(dx, dy)
@@ -870,7 +873,10 @@ export function normalizeMatchPaths(
   if (!raw || !Array.isArray(raw.paths) || raw.paths.length === 0)
     return undefined
 
-  const bounds = resolvePathBounds(raw, radius)
+  const safeRadius = radius > 0
+    ? radius
+    : DEFAULT_MAP_RADIUS
+  const bounds = resolvePathBounds(raw, safeRadius)
   if (Math.abs(bounds.xSpan) < 100 || Math.abs(bounds.ySpan) < 100)
     return undefined
 
@@ -887,7 +893,7 @@ export function normalizeMatchPaths(
       deathTimesS,
       stepS,
       durationS: safeDuration,
-      radius,
+      radius: safeRadius,
       ...bounds,
     })
     if (decoded)

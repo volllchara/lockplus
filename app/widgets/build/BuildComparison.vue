@@ -71,7 +71,12 @@ const purchaseStageGroups = computed(() =>
   purchaseStages
     .map(st => ({
       ...st,
-      steps: props.purchaseOrder.filter(s => s.stage === st.key),
+      steps: props.purchaseOrder
+        .filter(s => s.stage === st.key)
+        .map(step => ({
+          ...step,
+          actionBadge: formatStepAction(step.action),
+        })),
     }))
     .filter(g => g.steps.length > 0),
 )
@@ -176,7 +181,7 @@ const actualGroups = computed(() =>
         heading-tag="h3"
         padding="md"
       >
-        <ol class="build-order-stage__list">
+        <ol class="build-timeline__list">
           <li
             v-for="step in stageGroup.steps"
             :key="`${step.step}-${step.item.id}`"
@@ -206,8 +211,8 @@ const actualGroups = computed(() =>
             <div class="build-order-step__body">
               <div class="build-order-step__head">
                 <strong class="build-order-step__name">{{ step.item.name }}</strong>
-                <UiBadge :tone="formatStepAction(step.action).tone">
-                  {{ formatStepAction(step.action).label }}
+                <UiBadge :tone="step.actionBadge.tone">
+                  {{ step.actionBadge.label }}
                 </UiBadge>
                 <UiBadge v-if="step.wasBought" tone="good">
                   Куплен{{ step.boughtAtS !== null ? ` · ${formatDuration(step.boughtAtS)}` : '' }}
@@ -255,7 +260,11 @@ const actualGroups = computed(() =>
           </span>
         </template>
 
-        <div class="build-groups">
+        <p v-if="recommendedBuild.length === 0" class="build-empty">
+          Недостаточно статистических данных для формирования рекомендуемого билда.
+        </p>
+
+        <div v-else class="build-groups">
           <section
             v-for="group in recommendedGroups"
             :key="group.key"
@@ -429,15 +438,15 @@ const actualGroups = computed(() =>
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-}
 
-.build-order-stage__list {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-xs);
+  &__list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-xs);
 
-  @container (min-width: 660px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    @container (min-width: 660px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 }
 

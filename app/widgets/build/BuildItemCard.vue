@@ -97,8 +97,9 @@ const formattedPickRate = computed(() => {
         <CategoryIcon :name="item.slotType" :size="20" />
       </span>
 
-      <span class="build-item-card__tier" :aria-label="`Тир ${item.tier}`">
-        {{ tierRoman }}
+      <span class="build-item-card__tier">
+        <span aria-hidden="true">{{ tierRoman }}</span>
+        <span class="sr-only">Тир {{ item.tier }}</span>
       </span>
     </div>
 

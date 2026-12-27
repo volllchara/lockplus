@@ -101,7 +101,7 @@ const errorId = computed(() => `${inputId.value}-error`)
     min-width: 0;
     height: var(--control-md);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-default);
+    border: 1px solid var(--color-border-control);
     border-radius: var(--radius-sm);
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 
@@ -111,6 +111,8 @@ const errorId = computed(() => `${inputId.value}-error`)
 
     &:focus-within {
       border-color: var(--color-weapon);
+      outline: 2px solid transparent;
+      outline-offset: 2px;
       box-shadow: var(--shadow-focus);
     }
 
@@ -142,7 +144,7 @@ const errorId = computed(() => `${inputId.value}-error`)
     font-size: var(--text-sm);
 
     &:focus {
-      outline: none;
+      outline: 2px solid transparent;
     }
 
     &:disabled {

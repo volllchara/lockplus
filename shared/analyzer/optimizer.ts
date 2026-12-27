@@ -1021,7 +1021,7 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     syn: params.synergyMatrix,
     synergyWeight: params.synergyWeight ?? 0.55,
     curves: params.curves,
-    maxBonusBySlot: params.curves.map(curve => curve.at(-1)?.bonus ?? 100),
+    maxBonusBySlot: params.curves.map(curve => Math.max(1, curve.at(-1)?.bonus ?? 100)),
     targetShare: params.targetShare,
     shareDeviationWeight: params.shareDeviationWeight,
     threatIntensity: params.threatIntensity,
@@ -1096,7 +1096,9 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
 
   return {
     selectedIndices: finalState.indices,
-    bestScore: finalState.score,
+    bestScore: finalState.indices.length > 0
+      ? finalState.score
+      : 0,
     computeLeaveOneOutImpacts,
     scoreItemSubset,
     computeSubsetEhp,

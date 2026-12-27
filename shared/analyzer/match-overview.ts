@@ -11,7 +11,6 @@ import type {
   MatchTimelinePoint,
   MatchTurningPoint,
   NormalizedMatch,
-  PlayerPerformanceRating,
   TeamGoldSourceRow,
   TeamOverviewTotals,
 } from '../types/deadlock'
@@ -19,7 +18,7 @@ import { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from '../constants/analysis-t
 import { formatCountRu } from '../utils/pluralize'
 import { formatDurationShort } from '../utils/time'
 import { extractPlayerGoldSources, overlapsEnemyMidBossKill } from './coaching'
-import { detectEffectiveLane, interpolateSnapshotAtTime, resolveGuardianOutcome } from './coaching-laning'
+import { computeEffectiveLaneMap, interpolateSnapshotAtTime, resolveGuardianOutcome } from './coaching-laning'
 import { computeMatchPlayerRatings, computePlayerHardCcSecondsMap } from './match-ratings'
 
 function formatTeamLabel(team: 0 | 1): string {
@@ -454,16 +453,14 @@ function buildLaneSummaries(
   match: NormalizedMatch,
   catalog: DeadlockCatalog,
   isBrawlMode: boolean,
+  effectiveLaneByAccount: Map<number, number>,
 ): MatchLaneSummary[] {
   if (isBrawlMode || match.durationS < LANE_PHASE_CUTOFF_S)
     return []
 
   const byLane = new Map<number, { team0: MatchPlayer[], team1: MatchPlayer[] }>()
   for (const p of match.players) {
-    const { effectiveLane } = detectEffectiveLane(match, p)
-    const laneIdx = effectiveLane > 0
-      ? effectiveLane
-      : p.assignedLane
+    const laneIdx = effectiveLaneByAccount.get(p.accountId) ?? p.assignedLane
     if (laneIdx <= 0)
       continue
     const group = byLane.get(laneIdx) ?? { team0: [], team1: [] }
@@ -650,8 +647,8 @@ function accumulateMatchObjectivesIntoTeams(
 function buildTeamTotals(
   match: NormalizedMatch,
   isBrawlMode: boolean,
+  hardCcBySlot: Map<number, number>,
 ): [TeamOverviewTotals, TeamOverviewTotals] {
-  const hardCcBySlot = computePlayerHardCcSecondsMap(match)
   const flexDeficit: [number, number] = isBrawlMode
     ? [0, 0]
     : computeFlexSlotDeficitMinutes(match)
@@ -954,15 +951,25 @@ export function buildMatchOverview(params: {
 }): MatchOverviewSummary {
   const { match, catalog, heroBenchmarks } = params
   const isBrawlMode = match.gameMode === 4
+  const hardCcBySlot = computePlayerHardCcSecondsMap(match)
+  const effectiveLaneByAccount = !isBrawlMode && match.durationS >= LANE_PHASE_CUTOFF_S
+    ? computeEffectiveLaneMap(match)
+    : new Map<number, number>()
 
-  const ratingRes = computeMatchPlayerRatings({ match, catalog, heroBenchmarks })
+  const ratingRes = computeMatchPlayerRatings({
+    match,
+    catalog,
+    heroBenchmarks,
+    hardCcBySlot,
+    effectiveLaneByAccount,
+  })
   const timeline = buildMatchTimeline(match)
   const events = buildTimelineEvents(match, isBrawlMode)
   const scenarioInfo = classifyMatchScenario(timeline, match.winningTeam)
   const turningPoint = findTurningPoint(match, timeline, events)
-  const lanes = buildLaneSummaries(match, catalog, isBrawlMode)
+  const lanes = buildLaneSummaries(match, catalog, isBrawlMode, effectiveLaneByAccount)
   const goldSources = buildGoldSourcesComparison(match, isBrawlMode)
-  const teams = buildTeamTotals(match, isBrawlMode)
+  const teams = buildTeamTotals(match, isBrawlMode, hardCcBySlot)
 
   const rootCauses0 = buildRootCausesForTeam({
     team: 0,
@@ -998,7 +1005,7 @@ export function buildMatchOverview(params: {
     lanes,
     goldSources,
     rootCausesByTeam: [rootCauses0, rootCauses1],
-    ratings: ratingRes.ratings as PlayerPerformanceRating[],
+    ratings: ratingRes.ratings,
     mvpAccountId: ratingRes.mvpAccountId,
     svpAccountId: ratingRes.svpAccountId,
     ruinerAccountIds: ratingRes.ruinerAccountIds,

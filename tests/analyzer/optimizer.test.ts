@@ -202,4 +202,82 @@ describe('optimizer', () => {
     expect(opt.computeSubsetEhp([10])).toBe(1200)
     expect(opt.computeSubsetEhp([10, 11])).toBe(1380)
   })
+
+  it('handles zero-bonus curves, extreme NPMI pair probability, and empty candidate pools without NaN', () => {
+    const c1 = makeCandidate(1, 'weapon', 1600, 0.8)
+    const c2 = makeCandidate(2, 'spirit', 1600, 0.7)
+    const pool = [c1, c2]
+    const conflictMask = pool.map(() => BigInt(0))
+    const zeroCurves = [
+      [
+        { goldThreshold: 0, bonus: 0 },
+      ],
+      [
+        { goldThreshold: 0, bonus: 0 },
+      ],
+      [
+        { goldThreshold: 0, bonus: 0 },
+      ],
+    ]
+    // Pair matches === totalMatches -> pij = 1.0 (must NOT divide by 0 in -Math.log(pij))
+    const extremePairs: ItemPairStat[] = [
+      {
+        itemA: 1,
+        itemB: 2,
+        wins: 500,
+        losses: 500,
+        matches: 1000,
+      },
+    ]
+    const syn = buildSynergyMatrix(pool, conflictMask, extremePairs, 1000)
+    for (const val of syn)
+      expect(Number.isFinite(val)).toBe(true)
+
+    const extraPairs = buildPairBonusLookup(
+      new Map([
+        [1, c1],
+        [2, c2],
+      ]),
+      extremePairs,
+      1000,
+    )
+    for (const val of extraPairs.values())
+      expect(Number.isFinite(val)).toBe(true)
+
+    const optZeroCurve = runBuildOptimizer({
+      candidates: pool,
+      conflictMask,
+      synergyMatrix: syn,
+      curves: zeroCurves,
+      targetShare: [0.5, 0, 0.5],
+      shareDeviationWeight: 1,
+      threatIntensity: new Float64Array(COUNTER_KEYS.length),
+      counterWeightMultiplier: 1,
+      budget: 3200,
+      maxBudget: 4000,
+      targetSlots: 2,
+      maxVitalitySlots: 2,
+      maxT4Count: 0,
+    })
+    expect(Number.isFinite(optZeroCurve.bestScore)).toBe(true)
+    expect(optZeroCurve.selectedIndices.length).toBeGreaterThan(0)
+
+    const optEmpty = runBuildOptimizer({
+      candidates: [],
+      conflictMask: [],
+      synergyMatrix: new Float64Array(0),
+      curves: zeroCurves,
+      targetShare: [0.4, 0.3, 0.3],
+      shareDeviationWeight: 1,
+      threatIntensity: new Float64Array(COUNTER_KEYS.length),
+      counterWeightMultiplier: 1,
+      budget: 8000,
+      maxBudget: 9600,
+      targetSlots: 4,
+      maxVitalitySlots: 4,
+      maxT4Count: 1,
+    })
+    expect(optEmpty.selectedIndices).toEqual([])
+    expect(optEmpty.bestScore).toBe(0)
+  })
 })

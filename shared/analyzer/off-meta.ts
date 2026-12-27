@@ -7,6 +7,7 @@ import type {
   OffMetaBuildFlair,
   OffMetaFlairKind,
 } from '../types/deadlock'
+import { formatCountRu } from '../utils/pluralize'
 
 const MIN_OFF_META_INVENTORY_SOULS = 9600
 const MELEE_OFFENSE_ITEM_PATTERN = /melee_charge|melee_lifesteal|lifestrike|spirit_strike|spirit_snatch|crushing_fists|heavy_melee/i
@@ -124,7 +125,7 @@ function detectMeleeOffMeta(
 
   const detail = hasStrongMeleeMix
     ? `Ближний бой на ${heroName} (${Math.round(meleeDmgShare * 100)}% урона с руки)`
-    : `Ближний бой на ${heroName} (${meleeItemCount} melee-слота)`
+    : `Ближний бой на ${heroName} (${formatCountRu(meleeItemCount, 'melee-слот', 'melee-слота', 'melee-слотов')})`
   return {
     archetype: 'melee',
     detail,

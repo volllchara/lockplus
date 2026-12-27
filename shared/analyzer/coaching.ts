@@ -32,6 +32,7 @@ import {
   BURST_DEATH_WARN_COUNT,
   DEFAULT_MAP_RADIUS,
   LANE_PHASE_CUTOFF_S,
+  MID_BOSS_DEATH_WINDOW_S,
   MID_PHASE_CUTOFF_S,
   MIN_ABILITY_TREE_MATCHES,
   MIN_CURVE_POINT_SAMPLES,
@@ -408,6 +409,13 @@ export function computeItemChurn(
       .map(i => i.itemId),
   ).size
 
+  const entriesByItemId = new Map<number, typeof player.items>()
+  for (const entry of player.items) {
+    const list = entriesByItemId.get(entry.itemId) ?? []
+    list.push(entry)
+    entriesByItemId.set(entry.itemId, list)
+  }
+
   let soldCount = 0
   let lostSouls = 0
   let lateT1SwapCount = 0
@@ -419,10 +427,10 @@ export function computeItemChurn(
     if (!item || !item.shopable || item.cost <= 0)
       continue
 
-    const isCorruptedReplacement = player.items.some(
+    const sameIdEntries = entriesByItemId.get(entry.itemId) ?? []
+    const isCorruptedReplacement = sameIdEntries.some(
       other =>
         other !== entry
-        && other.itemId === entry.itemId
         && (other.isCorrupted || Math.abs(other.gameTimeS - entry.soldTimeS) <= 2),
     )
     if (isCorruptedReplacement)
@@ -976,7 +984,7 @@ export function overlapsEnemyMidBossKill(
       mb.teamKilled !== playerTeam
       && deathTimeS <= mb.destroyedTimeS
       && respawnTimeS >= mb.destroyedTimeS
-      && mb.destroyedTimeS - deathTimeS <= 70,
+      && mb.destroyedTimeS - deathTimeS <= MID_BOSS_DEATH_WINDOW_S,
   )
 }
 
@@ -1096,7 +1104,10 @@ function buildPositioningSection(params: {
     : null
 
   const playerBySlot = new Map(match.players.map(p => [p.playerSlot, p]))
-  const mapRadius = catalog.map?.radius ?? DEFAULT_MAP_RADIUS
+  const rawRadius = catalog.map?.radius
+  const mapRadius = typeof rawRadius === 'number' && rawRadius > 0
+    ? rawRadius
+    : DEFAULT_MAP_RADIUS
   const mapImage = catalog.map?.midImage || null
   const mapObjectives: CatalogMapObjectiveMarker[] | undefined = catalog.map?.objectiveMarkers
 
@@ -1181,7 +1192,7 @@ function buildPositioningSection(params: {
       benchDeaths,
       avgTimeToKillS,
       burstDeaths,
-      totalDeadTimeS,
+      totalDeadTimeS: Math.round(totalDeadTimeS),
       deadTimeSharePct,
       deathsByPhase,
       deathsOnEnemyHalf,

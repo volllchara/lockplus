@@ -154,6 +154,14 @@ function onDocumentClick(event: MouseEvent) {
   }
 }
 
+watch(
+  () => props.disabled,
+  (isDisabled) => {
+    if (isDisabled && isOpen.value)
+      closeMenu(false)
+  },
+)
+
 watch(isOpen, (open) => {
   if (!open || !import.meta.client)
     return
@@ -207,7 +215,7 @@ watch([isOpen, activeIndex], ([open]) => {
         :aria-labelledby="label ? `${labelId} ${selectId}` : undefined"
         :aria-expanded="isOpen"
         aria-haspopup="listbox"
-        :aria-controls="listboxId"
+        :aria-controls="isOpen ? listboxId : undefined"
         :aria-activedescendant="activeOptionId"
         @click="toggleMenu"
         @keydown="onTriggerKeydown"
@@ -228,7 +236,10 @@ watch([isOpen, activeIndex], ([open]) => {
         class="ui-select__menu"
         :class="{ 'ui-select__menu--above': openAbove }"
         role="listbox"
+        tabindex="-1"
         :aria-labelledby="label ? labelId : undefined"
+        :aria-label="!label ? (placeholder || 'Выбор значения') : undefined"
+        @keydown="onTriggerKeydown"
       >
         <li
           v-for="(opt, idx) in options"
@@ -307,7 +318,7 @@ watch([isOpen, activeIndex], ([open]) => {
     text-align: left;
     color: var(--color-text-primary);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-default);
+    border: 1px solid var(--color-border-control);
     border-radius: var(--radius-sm);
     cursor: pointer;
     transition:

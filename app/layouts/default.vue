@@ -15,9 +15,8 @@ const route = useRoute()
             <span class="brand__title">LOCK<span class="brand__plus">+</span></span>
           </NuxtLink>
 
-          <nav class="site-nav" aria-label="Основная навигация">
+          <nav v-if="route.path !== '/'" class="site-nav" aria-label="Основная навигация">
             <UiButton
-              v-if="route.path !== '/'"
               to="/"
               variant="ghost"
               size="sm"

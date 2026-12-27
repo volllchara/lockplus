@@ -156,7 +156,7 @@ const activePoint = computed(() => {
   return chart.value.mapped.at(-1) ?? null
 })
 
-function onSvgPointerMove(event: MouseEvent) {
+function onSvgPointerMove(event: PointerEvent) {
   if (!chart.value || !svgEl.value)
     return
   const rect = svgEl.value.getBoundingClientRect()
@@ -277,6 +277,8 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
           ref="svgEl"
           class="coaching-delta-chart__svg"
           :viewBox="`0 0 ${chart.width} ${chart.height}`"
+          role="group"
+          :aria-label="`График экономики: отрыв от нормы ранга для ${heroName}`"
         >
           <defs>
             <clipPath :id="`${clipId}-pos`">
@@ -305,12 +307,13 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
             :x="band.x"
             :y="14"
             text-anchor="middle"
+            aria-hidden="true"
           >
             {{ band.label }}
           </text>
 
           <!-- Vertical 5m gridlines & X-axis labels -->
-          <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`">
+          <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`" aria-hidden="true">
             <line
               class="coaching-delta-chart__vgrid"
               :x1="tick.x"
@@ -329,7 +332,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
           </g>
 
           <!-- 5 Horizontal Y-axis reference lines -->
-          <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`">
+          <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`" aria-hidden="true">
             <line
               class="coaching-delta-chart__grid"
               :class="{ 'coaching-delta-chart__grid--zero': tick.isZero }"
@@ -411,7 +414,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
             r="5"
           />
 
-          <!-- Full-plot accessible hover & keyboard scrubber surface -->
+          <!-- Full-plot accessible hover, touch & keyboard scrubber surface -->
           <rect
             class="coaching-delta-chart__scrubber"
             role="slider"
@@ -425,8 +428,9 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
             :y="chart.padTop"
             :width="chart.innerW"
             :height="chart.innerH"
-            @mousemove="onSvgPointerMove"
-            @mouseleave="onSvgPointerLeave"
+            @pointerdown="onSvgPointerMove"
+            @pointermove="onSvgPointerMove"
+            @pointerleave="onSvgPointerLeave"
             @focus="isHovering = true"
             @blur="onSvgPointerLeave"
             @keydown="onChartKeydown"
@@ -645,6 +649,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   &__scrubber {
     fill: transparent;
     cursor: crosshair;
+    touch-action: pan-y;
     outline: none;
 
     &:focus-visible {

@@ -3,9 +3,9 @@ import type {
   MatchOverviewInteractions,
   MatchRosterPlayer,
 } from '~~/shared/types/deadlock'
-import type { ReplayHeroToken, ReplayLaneLine } from './MatchReplayMap.vue'
+import type { ReplayHeroToken } from './MatchReplayMap.vue'
 import { FastForward, Pause, Play, RefreshCw, Rewind, Skull } from '@lucide/vue'
-import { formatDuration } from '~/utils/formatters'
+import { formatDuration, formatTeamName } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -134,70 +134,25 @@ const laneByAccount = computed(() => {
 
 const LANE_TONE_ORDER = ['yellow', 'blue', 'green'] as const
 
-const mapLanePaths = computed(() => {
+const laneToneByIndex = computed(() => {
   const objs = props.interactions?.mapObjectives ?? []
-  if (objs.length === 0) {
-    return {
-      lines: [] as ReplayLaneLine[],
-      laneToneByIndex: new Map<number, string>(),
-    }
-  }
-
-  const coreTop = objs.find(o => o.kind === 'core' && o.team === 1) ?? { xNorm: 0.5, yNorm: 0.145 }
-  const coreBottom = objs.find(o => o.kind === 'core' && o.team === 0) ?? { xNorm: 0.5, yNorm: 0.855 }
-
-  const byLane = new Map<number, typeof objs>()
+  const lanes = new Set<number>()
   for (const obj of objs) {
-    if (obj.kind === 'core' || obj.kind === 'shrine' || obj.lane === null)
-      continue
-    const list = byLane.get(obj.lane) ?? []
-    list.push(obj)
-    byLane.set(obj.lane, list)
+    if (obj.kind !== 'core' && obj.kind !== 'shrine' && obj.lane !== null)
+      lanes.add(obj.lane)
   }
 
-  const sortedLaneKeys = [
-    ...byLane.keys(),
-  ].sort((a, b) => a - b)
-  const laneToneByIndex = new Map<number, string>()
-  const lines: ReplayLaneLine[] = []
-
+  const sortedLaneKeys = [...lanes].sort((a, b) => a - b)
+  const map = new Map<number, string>()
   sortedLaneKeys.forEach((laneKey, idx) => {
-    const tone = LANE_TONE_ORDER[idx] ?? 'blue'
-    laneToneByIndex.set(laneKey, tone)
-    const nodes = [
-      ...(byLane.get(laneKey) ?? []),
-    ].sort((a, b) => a.yNorm - b.yNorm)
-    const spawnOffsetX = idx === 0
-      ? -0.014
-      : idx === 2
-        ? 0.014
-        : 0
-    const spawnTop = { xNorm: 0.5 + spawnOffsetX, yNorm: 0.06 }
-    const spawnBottom = { xNorm: 0.5 + spawnOffsetX, yNorm: 0.94 }
-    const baseTop = { xNorm: coreTop.xNorm + spawnOffsetX * 1.4, yNorm: coreTop.yNorm }
-    const baseBottom = { xNorm: coreBottom.xNorm + spawnOffsetX * 1.4, yNorm: coreBottom.yNorm }
-    const chain = [
-      spawnTop,
-      baseTop,
-      ...nodes,
-      baseBottom,
-      spawnBottom,
-    ]
-    if (chain.length >= 2) {
-      lines.push({
-        lane: laneKey,
-        tone,
-        points: chain.map(pt => `${(pt.xNorm * 440).toFixed(1)},${(pt.yNorm * 440).toFixed(1)}`).join(' '),
-      })
-    }
+    map.set(laneKey, LANE_TONE_ORDER[idx] ?? 'blue')
   })
-
-  return { lines, laneToneByIndex }
+  return map
 })
 
 function laneToneClass(accountId: number): string {
   const lane = laneByAccount.value.get(accountId) ?? 0
-  const dynamicTone = mapLanePaths.value.laneToneByIndex.get(lane)
+  const dynamicTone = laneToneByIndex.value.get(lane)
   if (dynamicTone)
     return `lane-${dynamicTone}`
   if (lane === 1)
@@ -255,6 +210,17 @@ const aliveMap = computed(() => {
   return map
 })
 
+const killEventsWithPos = computed(() =>
+  (props.interactions?.events ?? []).filter(
+    ev =>
+      ev.kind === 'kill'
+      && ev.xNorm !== null
+      && ev.xNorm !== undefined
+      && ev.yNorm !== null
+      && ev.yNorm !== undefined,
+  ),
+)
+
 const recentKills = computed(() => {
   const data = props.interactions
   if (!data)
@@ -263,16 +229,11 @@ const recentKills = computed(() => {
   const windowS = data.hasMovementPaths
     ? 12
     : 60
-  return data.events
+  return killEventsWithPos.value
     .filter(
       ev =>
-        ev.kind === 'kill'
-        && ev.timeS <= t
+        ev.timeS <= t
         && ev.timeS >= t - windowS
-        && ev.xNorm !== null
-        && ev.xNorm !== undefined
-        && ev.yNorm !== null
-        && ev.yNorm !== undefined
         && (!focusedHeroId.value || ev.actorAccountId === focusedHeroId.value || ev.targetAccountId === focusedHeroId.value),
     )
     .map(ev => ({
@@ -342,6 +303,7 @@ function onScrubberInput(event: Event) {
             },
           ]"
           :aria-pressed="focusedHeroId === p.accountId"
+          :aria-label="`${p.hero.name} (${p.personaName}), ${formatTeamName(p.team)}${aliveMap.get(p.accountId) === false ? ', в таверне' : ''}`"
           :title="`${p.hero.name} (${p.personaName}) - клик для фильтра на карте и в событиях`"
           @click="toggleFocusHero(p.accountId)"
         >
@@ -372,8 +334,7 @@ function onScrubberInput(event: Event) {
           :interactions="interactions"
           :current-time-s="currentTimeS"
           :focused-hero-id="focusedHeroId"
-          :lane-lines="mapLanePaths.lines"
-          :lane-tone-by-index="mapLanePaths.laneToneByIndex"
+          :lane-tone-by-index="laneToneByIndex"
           :live-hero-tokens="liveHeroTokens"
           :recent-kills="recentKills"
           @toggle-focus-hero="toggleFocusHero"
@@ -444,6 +405,7 @@ function onScrubberInput(event: Event) {
                   :step="Number(timestepS) || 5"
                   :value="currentTimeS"
                   aria-label="Позиция времени реплея"
+                  :aria-valuetext="`${formatDuration(currentTimeS)} из ${formatDuration(durationS)}`"
                   @input="onScrubberInput"
                 >
                 <span class="replay-transport__dur">{{ formatDuration(durationS) }}</span>
@@ -649,7 +611,10 @@ function onScrubberInput(event: Event) {
   &__range {
     width: 100%;
     accent-color: var(--color-weapon);
+    border-radius: var(--radius-xs);
     cursor: pointer;
+
+    @include focus-ring;
   }
 }
 </style>

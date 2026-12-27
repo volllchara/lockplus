@@ -15,7 +15,7 @@ withDefaults(
 </script>
 
 <template>
-  <UiPanel :title="title" :heading-id="headingId">
+  <UiPanel v-if="enemies.length > 0" :title="title" :heading-id="headingId">
     <ul class="threat-enemy-items">
       <li v-for="enemy in enemies" :key="enemy.accountId" class="threat-enemy-row">
         <div class="threat-enemy-row__hero">

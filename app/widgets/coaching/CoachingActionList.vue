@@ -4,10 +4,16 @@ import type { CoachingActionItem } from '~~/shared/types/deadlock'
 defineProps<{
   actions: CoachingActionItem[]
 }>()
+
+const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
+  high: 'Высокий приоритет',
+  medium: 'Средний приоритет',
+  low: 'Низкий приоритет',
+}
 </script>
 
 <template>
-  <ol class="coaching-action-list">
+  <ol v-if="actions.length > 0" class="coaching-action-list">
     <li
       v-for="(action, idx) in actions"
       :key="action.id"
@@ -17,6 +23,7 @@ defineProps<{
       <div class="coaching-action-card__head">
         <span class="coaching-action-card__num">{{ String(idx + 1).padStart(2, '0') }}</span>
         <h3 class="coaching-action-card__title">
+          <span class="sr-only">{{ PRIORITY_LABELS[action.priority] }}: </span>
           {{ action.title }}
         </h3>
       </div>

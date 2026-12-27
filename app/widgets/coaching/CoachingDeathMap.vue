@@ -32,11 +32,19 @@ const hasAnyMidBossDeath = computed(() =>
   props.points.some(p => p.beforeEnemyMidBoss),
 )
 
+const hasAnyBurstDeath = computed(() =>
+  props.points.some(p => p.isBurst),
+)
+
 function pointAriaLabel(pt: DeathMapPoint): string {
-  const ttkPart = pt.timeToKillS > 0
-    ? `, TTK ${pt.timeToKillS} с`
-    : ''
-  return `Смерть #${pt.index}: ${formatDuration(pt.gameTimeS)}, ${pt.killerName}${ttkPart}`
+  const parts = [`Смерть #${pt.index}: ${formatDuration(pt.gameTimeS)}`, pt.killerName]
+  if (pt.timeToKillS > 0)
+    parts.push(`TTK ${pt.timeToKillS} с`)
+  if (pt.isBurst)
+    parts.push('берст-смерть')
+  if (pt.beforeEnemyMidBoss)
+    parts.push('перед вражеским Mid Boss')
+  return parts.join(', ')
 }
 </script>
 
@@ -116,6 +124,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
       <span><span class="coaching-death-map__swatch coaching-death-map__swatch--lane" aria-hidden="true" /> Линия</span>
       <span><span class="coaching-death-map__swatch coaching-death-map__swatch--mid" aria-hidden="true" /> Мид</span>
       <span><span class="coaching-death-map__swatch coaching-death-map__swatch--late" aria-hidden="true" /> Лейт</span>
+      <span v-if="hasAnyBurstDeath"><span class="coaching-death-map__swatch coaching-death-map__swatch--burst" aria-hidden="true" /> Берст</span>
     </div>
 
     <div v-if="selectedDeath" class="coaching-death-map__detail" aria-live="polite">
@@ -123,6 +132,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
         <strong>#{{ selectedDeath.index }}</strong>
         <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ formatPhaseLabel(selectedDeath.phase) }})</span>
         <span v-if="selectedDeath.timeToKillS > 0">· TTK {{ selectedDeath.timeToKillS }} с</span>
+        <span v-if="selectedDeath.isBurst" class="coaching-death-map__burst-tag">· берст</span>
       </p>
       <p class="coaching-death-map__detail-row coaching-death-map__detail-row--truncate">
         <span>{{ selectedDeath.killerName }}</span>
@@ -195,6 +205,11 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     cursor: pointer;
     outline: none;
 
+    &:focus-visible {
+      outline: 2px solid var(--color-weapon);
+      outline-offset: 2px;
+    }
+
     &:hover .coaching-death-map__dot,
     &:focus-visible .coaching-death-map__dot {
       stroke: var(--color-text-primary);
@@ -235,7 +250,9 @@ function pointAriaLabel(pt: DeathMapPoint): string {
 
   &__legend {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: var(--space-2xs) var(--space-xs);
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
 
@@ -263,6 +280,19 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     &--late {
       background: var(--color-status-danger);
     }
+
+    &--burst {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1.5px dashed var(--color-status-danger);
+      background: transparent;
+    }
+  }
+
+  &__burst-tag {
+    color: var(--color-status-danger-light);
+    font-weight: 600;
   }
 
   &__detail {
@@ -270,7 +300,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
 
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     padding-top: var(--space-xs);
     border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-2xs);

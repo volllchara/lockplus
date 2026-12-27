@@ -3,6 +3,7 @@ import type {
   MatchOverviewSummary,
   MatchRosterPlayer,
   PlayerPerformanceRating,
+  PlayerVerdictTag,
 } from '~~/shared/types/deadlock'
 import { ArrowDown, ArrowUp, ChefHat } from '@lucide/vue'
 import {
@@ -48,6 +49,7 @@ const groupOptions = computed(() => [
 interface ScoreboardRow {
   player: MatchRosterPlayer
   rating: PlayerPerformanceRating
+  primaryVerdict: PlayerVerdictTag | null
 }
 
 const rows = computed<ScoreboardRow[]>(() => {
@@ -56,7 +58,11 @@ const rows = computed<ScoreboardRow[]>(() => {
     .map((rating) => {
       const player = playerMap.get(rating.accountId)
       return player
-        ? { player, rating }
+        ? {
+            player,
+            rating,
+            primaryVerdict: resolvePrimaryVerdict(rating),
+          }
         : null
     })
     .filter((x): x is ScoreboardRow => x !== null)
@@ -323,7 +329,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
     <div
       class="scoreboard-wrap"
       role="region"
-      aria-labelledby="match-scoreboard-heading"
+      aria-label="Таблица показателей всех игроков"
       tabindex="0"
     >
       <table class="scoreboard-table">
@@ -433,11 +439,11 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                 </UiPopover>
 
                 <UiBadge
-                  v-if="resolvePrimaryVerdict(row.rating)"
-                  :tone="verdictToBadgeTone(resolvePrimaryVerdict(row.rating)!)"
+                  v-if="row.primaryVerdict"
+                  :tone="verdictToBadgeTone(row.primaryVerdict)"
                   size="sm"
                 >
-                  {{ formatVerdictLabel(resolvePrimaryVerdict(row.rating)!, row.rating.abandonMatchTimeS) }}
+                  {{ formatVerdictLabel(row.primaryVerdict, row.rating.abandonMatchTimeS) }}
                 </UiBadge>
                 <UiBadge
                   v-if="row.rating.offMetaFlair?.kind === 'chef'"

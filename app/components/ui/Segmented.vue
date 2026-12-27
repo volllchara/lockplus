@@ -23,7 +23,6 @@ const props = withDefaults(
 const model = defineModel<string>({ required: true })
 const autoPrefix = useId()
 const prefix = computed(() => props.idPrefix ?? autoPrefix)
-const tabButtons = ref<HTMLButtonElement[]>([])
 
 function onKeydown(event: KeyboardEvent, index: number) {
   if (props.variant !== 'tabs')
@@ -49,7 +48,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
   if (target) {
     model.value = target.value
     nextTick(() => {
-      tabButtons.value[nextIdx]?.focus()
+      document.getElementById(`${prefix.value}-tab-${target.value}`)?.focus()
     })
   }
 }
@@ -67,13 +66,12 @@ function onKeydown(event: KeyboardEvent, index: number) {
       v-for="(opt, idx) in options"
       :id="`${prefix}-tab-${opt.value}`"
       :key="opt.value"
-      ref="tabButtons"
       type="button"
       role="tab"
       class="ui-segmented__btn"
       :class="{ 'ui-segmented__btn--active': model === opt.value }"
       :aria-selected="model === opt.value"
-      :aria-controls="`${prefix}-panel-${opt.value}`"
+      :aria-controls="model === opt.value ? `${prefix}-panel-${opt.value}` : undefined"
       :tabindex="model === opt.value ? 0 : -1"
       @click="model = opt.value"
       @keydown="onKeydown($event, idx)"
@@ -106,12 +104,19 @@ function onKeydown(event: KeyboardEvent, index: number) {
 .ui-segmented {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: var(--space-3xs);
   padding: var(--space-3xs);
   margin: 0;
   background: var(--color-bg-inset);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 
   &--tabs {
     width: 100%;
@@ -202,7 +207,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
   }
 
   &--md:not(.ui-segmented--tabs) .ui-segmented__btn {
-    height: var(--control-md);
+    height: calc(var(--control-md) - 6px);
     padding: 0 var(--space-sm);
   }
 

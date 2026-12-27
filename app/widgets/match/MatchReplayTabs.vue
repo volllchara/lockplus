@@ -61,9 +61,26 @@ function eventVerb(kind: MatchReplayEvent['kind']): string {
   return ''
 }
 
+function findLastEventIndexAtOrBefore(list: MatchReplayEvent[], targetS: number): number {
+  let lo = 0
+  let hi = list.length - 1
+  let ans = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1
+    if (list[mid]!.timeS <= targetS) {
+      ans = mid
+      lo = mid + 1
+    }
+    else {
+      hi = mid - 1
+    }
+  }
+  return ans
+}
+
 const visibleEventRows = computed(() => {
   const list = props.interactions.events
-  const t = props.currentTimeS
+  const startIdx = findLastEventIndexAtOrBefore(list, props.currentTimeS)
   const rows: Array<{
     event: MatchReplayEvent
     actor: MatchRosterPlayer | null
@@ -71,10 +88,8 @@ const visibleEventRows = computed(() => {
     verb: string
   }> = []
 
-  for (let i = list.length - 1; i >= 0; i--) {
+  for (let i = startIdx; i >= 0; i--) {
     const ev = list[i]!
-    if (ev.timeS > t)
-      continue
     if (!matchesEventFilter(ev))
       continue
     rows.push({
@@ -175,13 +190,20 @@ const liveTeamTotals = computed(() => {
     <UiSegmented
       v-model="activeTab"
       :options="tabOptions"
+      id-prefix="match-replay"
       legend="Вкладки реплея"
       variant="tabs"
       size="sm"
     />
 
     <!-- Tab 1: Live Events Feed -->
-    <div v-if="activeTab === 'events'" class="replay-events">
+    <div
+      v-if="activeTab === 'events'"
+      id="match-replay-panel-events"
+      class="replay-events"
+      role="tabpanel"
+      aria-labelledby="match-replay-tab-events"
+    >
       <div class="replay-events__filters">
         <UiSegmented
           v-model="eventFilter"
@@ -295,9 +317,10 @@ const liveTeamTotals = computed(() => {
     <!-- Tab 2: Live Stats at Time T -->
     <div
       v-else-if="activeTab === 'stats'"
+      id="match-replay-panel-stats"
       class="replay-stats-wrap"
-      role="region"
-      aria-label="Статистика игроков на выбранной минуте"
+      role="tabpanel"
+      aria-labelledby="match-replay-tab-stats"
       tabindex="0"
     >
       <table class="replay-stats-table">
@@ -306,16 +329,16 @@ const liveTeamTotals = computed(() => {
             <th scope="col">
               Герой
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="replay-stats-table__num">
               K / D / A
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="replay-stats-table__num">
               Души
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="replay-stats-table__num">
               CS / Ден.
             </th>
-            <th scope="col" class="num">
+            <th scope="col" class="replay-stats-table__num">
               Урон
             </th>
           </tr>
@@ -342,18 +365,19 @@ const liveTeamTotals = computed(() => {
                   height="22"
                 >
                 <span>{{ row.player.hero.name }}</span>
+                <span class="sr-only">({{ formatTeamName(row.player.team) }})</span>
               </button>
             </td>
-            <td class="num">
+            <td class="replay-stats-table__num">
               {{ row.snap.kills }} / {{ row.snap.deaths }} / {{ row.snap.assists }}
             </td>
-            <td class="num souls">
+            <td class="replay-stats-table__num replay-stats-table__souls">
               {{ formatSouls(row.snap.netWorth) }}
             </td>
-            <td class="num">
+            <td class="replay-stats-table__num">
               {{ row.snap.creepKills }} / {{ row.snap.denies }}
             </td>
-            <td class="num">
+            <td class="replay-stats-table__num">
               {{ formatSouls(row.snap.playerDamage) }}
             </td>
           </tr>
@@ -362,7 +386,13 @@ const liveTeamTotals = computed(() => {
     </div>
 
     <!-- Tab 3: Live Net Worth Leaderboard at Time T -->
-    <div v-else class="replay-nw">
+    <div
+      v-else
+      id="match-replay-panel-networth"
+      class="replay-nw"
+      role="tabpanel"
+      aria-labelledby="match-replay-tab-networth"
+    >
       <div class="replay-nw__summary">
         <span class="replay-nw__team replay-nw__team--amber">
           {{ formatTeamName(0) }}: {{ formatSouls(liveTeamTotals.nw0) }}
@@ -611,13 +641,13 @@ const liveTeamTotals = computed(() => {
     background: var(--color-bg-surface);
   }
 
-  .num {
+  &__num {
     @include tabular-nums;
 
     text-align: right;
   }
 
-  .souls {
+  &__souls {
     color: var(--color-soul);
     font-weight: 600;
   }

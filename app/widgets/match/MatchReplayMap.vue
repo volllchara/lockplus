@@ -16,17 +16,10 @@ export interface ReplayHeroToken {
   alive: boolean
 }
 
-export interface ReplayLaneLine {
-  lane: number
-  tone: string
-  points: string
-}
-
 const props = defineProps<{
   interactions: MatchOverviewInteractions
   currentTimeS: number
   focusedHeroId: number | null
-  laneLines: ReplayLaneLine[]
   laneToneByIndex: Map<number, string>
   liveHeroTokens: ReplayHeroToken[]
   recentKills: Array<{
@@ -112,6 +105,52 @@ function baseGuardianOffsets(lane: number | null): Array<[number, number]> {
     [5.5, 0],
   ]
 }
+interface RenderedObjectiveShape {
+  key: string
+  destroyedTimeS: number | null
+  toneClass: string
+  x: number
+  y: number
+  size: number
+  transform: string
+}
+
+const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
+  const shapes: RenderedObjectiveShape[] = []
+  for (const obj of props.interactions.mapObjectives) {
+    const toneClass = objectiveToneClass(obj)
+    const cx = obj.xNorm * 440
+    const cy = obj.yNorm * 440
+    if (obj.kind === 'base_guardian') {
+      baseGuardianOffsets(obj.lane).forEach(([ox, oy], pairIdx) => {
+        const px = cx + ox
+        const py = cy + oy
+        shapes.push({
+          key: `${obj.key}-${pairIdx}`,
+          destroyedTimeS: obj.destroyedTimeS,
+          toneClass,
+          x: px - 4.5,
+          y: py - 4.5,
+          size: 9,
+          transform: `rotate(45 ${px} ${py})`,
+        })
+      })
+    }
+    else {
+      const size = objectiveSize(obj.kind)
+      shapes.push({
+        key: obj.key,
+        destroyedTimeS: obj.destroyedTimeS,
+        toneClass,
+        x: cx - size / 2,
+        y: cy - size / 2,
+        size,
+        transform: `rotate(45 ${cx} ${cy})`,
+      })
+    }
+  }
+  return shapes
+})
 </script>
 
 <template>
@@ -164,37 +203,20 @@ function baseGuardianOffsets(lane: number | null): Array<[number, number]> {
         </g>
 
         <g aria-hidden="true">
-          <template v-for="obj in interactions.mapObjectives" :key="obj.key">
-            <template v-if="obj.kind === 'base_guardian'">
-              <rect
-                v-for="([ox, oy], pairIdx) in baseGuardianOffsets(obj.lane)"
-                :key="`${obj.key}-${pairIdx}`"
-                :x="obj.xNorm * 440 + ox - 4.5"
-                :y="obj.yNorm * 440 + oy - 4.5"
-                width="9"
-                height="9"
-                :transform="`rotate(45 ${obj.xNorm * 440 + ox} ${obj.yNorm * 440 + oy})`"
-                class="map-obj"
-                :class="[
-                  objectiveToneClass(obj),
-                  { 'map-obj--fallen': obj.destroyedTimeS !== null && obj.destroyedTimeS <= currentTimeS },
-                ]"
-              />
-            </template>
-            <rect
-              v-else
-              :x="obj.xNorm * 440 - objectiveSize(obj.kind) / 2"
-              :y="obj.yNorm * 440 - objectiveSize(obj.kind) / 2"
-              :width="objectiveSize(obj.kind)"
-              :height="objectiveSize(obj.kind)"
-              :transform="`rotate(45 ${obj.xNorm * 440} ${obj.yNorm * 440})`"
-              class="map-obj"
-              :class="[
-                objectiveToneClass(obj),
-                { 'map-obj--fallen': obj.destroyedTimeS !== null && obj.destroyedTimeS <= currentTimeS },
-              ]"
-            />
-          </template>
+          <rect
+            v-for="shape in renderedObjectives"
+            :key="shape.key"
+            :x="shape.x"
+            :y="shape.y"
+            :width="shape.size"
+            :height="shape.size"
+            :transform="shape.transform"
+            class="map-obj"
+            :class="[
+              shape.toneClass,
+              { 'map-obj--fallen': shape.destroyedTimeS !== null && shape.destroyedTimeS <= currentTimeS },
+            ]"
+          />
         </g>
 
         <g v-for="item in recentKills" :key="`kp-${item.event.id}`" aria-hidden="true">
@@ -208,56 +230,66 @@ function baseGuardianOffsets(lane: number | null): Array<[number, number]> {
       </svg>
 
       <div v-if="interactions.hasMovementPaths" class="replay-map-tokens">
-        <button
+        <div
           v-for="tok in liveHeroTokens"
           :key="tok.accountId"
-          type="button"
-          class="map-token"
-          :class="[
-            tok.team === 0 ? 'map-token--amber' : 'map-token--sapphire',
-            {
-              'map-token--dead': !tok.alive,
-              'map-token--focused': focusedHeroId === tok.accountId,
-              'map-token--dimmed': focusedHeroId !== null && focusedHeroId !== tok.accountId,
-            },
-          ]"
-          :style="{ left: `${tok.xPct}%`, top: `${tok.yPct}%` }"
-          :title="`${tok.heroName}${tok.alive ? '' : ' (в таверне)'}`"
-          :aria-label="tok.heroName"
-          @click="emit('toggleFocusHero', tok.accountId)"
+          class="map-token-anchor"
+          :class="{ 'map-token-anchor--focused': focusedHeroId === tok.accountId }"
+          :style="{ transform: `translate3d(${tok.xPct}%, ${tok.yPct}%, 0)` }"
         >
-          <img
-            v-if="tok.image"
-            :src="tok.image"
-            alt=""
-            aria-hidden="true"
-            width="26"
-            height="26"
+          <button
+            type="button"
+            class="map-token"
+            :class="[
+              tok.team === 0 ? 'map-token--amber' : 'map-token--sapphire',
+              {
+                'map-token--dead': !tok.alive,
+                'map-token--focused': focusedHeroId === tok.accountId,
+                'map-token--dimmed': focusedHeroId !== null && focusedHeroId !== tok.accountId,
+              },
+            ]"
+            :aria-pressed="focusedHeroId === tok.accountId"
+            :title="`${tok.heroName}${tok.alive ? '' : ' (в таверне)'}`"
+            :aria-label="`${tok.heroName}${tok.alive ? '' : ' (в таверне)'}`"
+            @click="emit('toggleFocusHero', tok.accountId)"
           >
-        </button>
+            <img
+              v-if="tok.image"
+              :src="tok.image"
+              alt=""
+              aria-hidden="true"
+              width="26"
+              height="26"
+            >
+          </button>
+        </div>
       </div>
 
       <div v-else class="replay-map-tokens">
-        <button
+        <div
           v-for="item in recentKills"
           :key="`fb-${item.event.id}`"
-          type="button"
-          class="map-token map-token--dead"
-          :class="item.event.team === 0 ? 'map-token--sapphire' : 'map-token--amber'"
-          :style="{ left: `${(item.event.xNorm ?? 0.5) * 100}%`, top: `${(item.event.yNorm ?? 0.5) * 100}%` }"
-          :title="`${formatDuration(item.event.timeS)}: ${item.event.label}`"
-          :aria-label="item.event.label"
-          @click="item.event.targetAccountId && emit('selectPlayer', item.event.targetAccountId)"
+          class="map-token-anchor"
+          :style="{ transform: `translate3d(${(item.event.xNorm ?? 0.5) * 100}%, ${(item.event.yNorm ?? 0.5) * 100}%, 0)` }"
         >
-          <img
-            v-if="item.target?.hero.smallImage || item.target?.hero.cardImage"
-            :src="item.target?.hero.smallImage || item.target?.hero.cardImage"
-            alt=""
-            aria-hidden="true"
-            width="24"
-            height="24"
+          <button
+            type="button"
+            class="map-token map-token--dead"
+            :class="item.event.team === 0 ? 'map-token--sapphire' : 'map-token--amber'"
+            :title="`${formatDuration(item.event.timeS)}: ${item.event.label}`"
+            :aria-label="item.event.label"
+            @click="item.event.targetAccountId && emit('selectPlayer', item.event.targetAccountId)"
           >
-        </button>
+            <img
+              v-if="item.target?.hero.smallImage || item.target?.hero.cardImage"
+              :src="item.target?.hero.smallImage || item.target?.hero.cardImage"
+              alt=""
+              aria-hidden="true"
+              width="24"
+              height="24"
+            >
+          </button>
+        </div>
       </div>
     </div>
 
@@ -391,10 +423,26 @@ function baseGuardianOffsets(lane: number | null): Array<[number, number]> {
 .replay-map-tokens {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+}
+
+.map-token-anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: transform 180ms linear;
+  will-change: transform;
+
+  &--focused {
+    z-index: var(--z-sticky);
+  }
 }
 
 .map-token {
   position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -404,8 +452,6 @@ function baseGuardianOffsets(lane: number | null): Array<[number, number]> {
   background: var(--color-bg-canvas);
   transform: translate(-50%, -50%);
   transition:
-    left 180ms linear,
-    top 180ms linear,
     opacity var(--transition-fast),
     transform var(--transition-fast);
 
