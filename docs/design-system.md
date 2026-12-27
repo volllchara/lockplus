@@ -46,7 +46,7 @@
 - **Souls / Optimal**: `--color-soul`, `--color-soul-soft`, `--color-soul-border`.
 - **Danger**: `--color-status-danger`, `--color-status-danger-light`, `--color-status-danger-soft`, `--color-status-danger-border`.
 - **Factions**: `--color-team-amber*` (The Amber Hand), `--color-team-sapphire*` (The Sapphire Flame).
-- **Бренд `LOCK+`**: знак `+` всегда окрашен в `--color-weapon` во всех контекстах (веб и PDF).
+- **Бренд `LOCK+`**: знак `+` всегда окрашен в `--color-weapon` во всех контекстах.
 
 ---
 

@@ -117,10 +117,6 @@ watch(isOpen, (open) => {
     z-index: var(--z-popover);
   }
 
-  @media print {
-    display: none;
-  }
-
   &__trigger {
     display: inline-flex;
     align-items: center;

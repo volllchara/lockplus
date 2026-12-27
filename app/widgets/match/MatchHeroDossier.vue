@@ -1,17 +1,15 @@
 <script setup lang="ts">
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
-import { formatDuration, formatSoulsExact, formatTeamName } from '~/utils/formatters'
+import { formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
     analysis: MatchBuildAnalysis
-    layout?: 'rail' | 'banner'
     headingTag?: 'h1' | 'h2'
     headingId?: string
     loading?: boolean
   }>(),
   {
-    layout: 'rail',
     headingTag: 'h2',
     headingId: undefined,
     loading: false,
@@ -37,7 +35,6 @@ const rankSampleSub = computed(() => {
   <article
     class="match-hero-dossier"
     :class="[
-      `match-hero-dossier--${layout}`,
       analysis.player.team === 0 ? 'match-hero-dossier--amber' : 'match-hero-dossier--sapphire',
       { 'match-hero-dossier--loading': loading },
     ]"
@@ -66,14 +63,6 @@ const rankSampleSub = computed(() => {
         </figure>
 
         <div class="match-hero-dossier__titles">
-          <p v-if="layout === 'banner'" class="match-hero-dossier__eyebrow">
-            <span class="match-hero-dossier__brand">LOCK<span>+</span></span>
-            <span aria-hidden="true">/</span>
-            <span>Матч #{{ analysis.matchId }}</span>
-            <span aria-hidden="true">/</span>
-            <time :datetime="`PT${analysis.durationS}S`">{{ formatDuration(analysis.durationS) }}</time>
-          </p>
-
           <component :is="headingTag" :id="headingId" class="match-hero-dossier__hero">
             {{ analysis.player.hero.name }}
           </component>
@@ -212,16 +201,6 @@ const rankSampleSub = computed(() => {
     background: linear-gradient(180deg, var(--color-scrim-mid), var(--color-scrim-strong));
   }
 
-  &--banner .match-hero-dossier__inner {
-    @include bp-md {
-      display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
-      gap: var(--space-md) var(--space-lg);
-      padding: var(--space-lg);
-      background: linear-gradient(90deg, var(--color-scrim-strong), var(--color-scrim-mid));
-    }
-  }
-
   &__identity {
     display: flex;
     align-items: center;
@@ -250,27 +229,6 @@ const rankSampleSub = computed(() => {
     flex-direction: column;
     gap: var(--space-2xs);
     min-width: 0;
-  }
-
-  &__eyebrow {
-    @include tabular-nums;
-
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2xs);
-    font-size: var(--text-2xs);
-    color: var(--color-text-secondary);
-  }
-
-  &__brand {
-    font-family: var(--font-display);
-    letter-spacing: 0.1em;
-    color: var(--color-text-primary);
-
-    span {
-      color: var(--color-weapon);
-    }
   }
 
   &__hero {
@@ -345,18 +303,6 @@ const rankSampleSub = computed(() => {
 
     > :last-child {
       grid-column: 1 / -1;
-    }
-  }
-
-  &--banner .match-hero-dossier__kpis {
-    grid-column: 1 / -1;
-
-    @include bp-sm {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-
-      > :last-child {
-        grid-column: auto;
-      }
     }
   }
 

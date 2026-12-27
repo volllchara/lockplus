@@ -417,21 +417,4 @@ const formattedPickRate = computed(() => {
     color: var(--color-text-muted);
   }
 }
-
-@media print {
-  .build-item-card {
-    grid-template-columns: 38px minmax(0, 1fr);
-    padding: var(--space-xs);
-    break-inside: avoid;
-
-    &__art-wrap {
-      width: 38px;
-      height: 38px;
-    }
-
-    &__info {
-      display: none;
-    }
-  }
-}
 </style>

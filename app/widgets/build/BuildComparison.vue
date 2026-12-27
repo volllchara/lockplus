@@ -360,11 +360,6 @@ const actualGroups = computed(() =>
     @container (min-width: 720px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-
-    @media print {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-xs);
-    }
   }
 }
 
@@ -435,10 +430,6 @@ const actualGroups = computed(() =>
   @container (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  @media print {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .build-order-step {
@@ -451,7 +442,6 @@ const actualGroups = computed(() =>
   border: 1px solid var(--color-border-subtle);
   border-left-width: 3px;
   border-radius: var(--radius-xs);
-  break-inside: avoid;
 
   @include category-accent(border-left-color);
 
@@ -535,12 +525,6 @@ const actualGroups = computed(() =>
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
     line-height: 1.4;
-  }
-}
-
-@media print {
-  .build-comparison__switch {
-    display: none;
   }
 }
 </style>

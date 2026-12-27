@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import type { CoachingActionItem } from '~~/shared/types/deadlock'
 
-withDefaults(
-  defineProps<{
-    actions: CoachingActionItem[]
-    compact?: boolean
-  }>(),
-  {
-    compact: false,
-  },
-)
+defineProps<{
+  actions: CoachingActionItem[]
+}>()
 </script>
 
 <template>
-  <ol class="coaching-action-list" :class="{ 'coaching-action-list--compact': compact }">
+  <ol class="coaching-action-list">
     <li
       v-for="(action, idx) in actions"
       :key="action.id"
@@ -37,7 +31,7 @@ withDefaults(
         aria-label="Рекомендуемые предметы"
       >
         <li v-for="item in action.suggestedItems" :key="item.id">
-          <ItemChip :item="item" :show-cost="!compact" />
+          <ItemChip :item="item" show-cost />
         </li>
       </ul>
 
@@ -57,16 +51,6 @@ withDefaults(
   @container (min-width: 720px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  &--compact {
-    @include bp-md {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  @media print {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 .coaching-action-card {
@@ -78,7 +62,6 @@ withDefaults(
   border: 1px solid var(--color-border-subtle);
   border-top-width: 2px;
   border-radius: var(--radius-xs);
-  break-inside: avoid;
 
   &--high {
     border-top-color: var(--color-status-danger);

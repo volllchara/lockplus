@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MatchRosterResponse } from '~~/shared/types/deadlock'
-import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy } from '@lucide/vue'
+import { ArrowLeft, Clock, RefreshCw, Sparkles, Trophy } from '@lucide/vue'
 import {
   DEFAULT_FALLBACK_MIN_BADGE,
   DEFAULT_FALLBACK_RANK_LABEL,
@@ -165,19 +165,6 @@ const analysisTabs = computed(() => {
   return tabs
 })
 
-const shareCardUrl = computed(() => {
-  if (!selectedAccountId.value)
-    return null
-  const params = new URLSearchParams({
-    player: String(selectedAccountId.value),
-  })
-  if (selectedMinBadge.value)
-    params.set('minBadge', String(selectedMinBadge.value))
-  if (groupMode.value !== 'stage')
-    params.set('group', groupMode.value)
-  return `/match/${matchIdParam.value}/card?${params.toString()}`
-})
-
 const rosterErrorMessage = computed(() =>
   rosterError.value
     ? extractApiError(rosterError.value, 'Проверьте корректность Match ID и повторите попытку.')
@@ -307,7 +294,6 @@ useHead(() => ({
           v-if="analysis"
           :analysis="analysis"
           :loading="analysisLoading"
-          layout="rail"
         >
           <template #controls>
             <UiSelect
@@ -318,16 +304,6 @@ useHead(() => ({
               :disabled="analysisLoading"
               :options="rankFilterOptions"
             />
-            <UiButton
-              v-if="shareCardUrl"
-              :to="shareCardUrl"
-              variant="secondary"
-              size="sm"
-              block
-            >
-              <FileText :size="14" :stroke-width="2" aria-hidden="true" />
-              Открыть PDF-отчёт
-            </UiButton>
           </template>
         </MatchHeroDossier>
 

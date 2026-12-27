@@ -80,7 +80,7 @@ Architecture uses 3 runtime layers (`app/` / `server/` / `shared/`) plus `tests/
   - `app/components/ui/`: domain-agnostic minimalist UI primitives (`Button`, `Badge`, `Panel`, `Segmented`, `Input`, `Select`, `State`, `Stat`, `Meter`, `Popover` - auto-imported as `Ui*`). MUST NOT import `server/` or embed domain logic.
   - `app/components/`: reusable game-domain primitives (`CategoryIcon`, `SoulIcon`, `ItemChip`).
   - `app/widgets/`: composite domain widgets grouped by domain area (`match/`, `build/`, `coaching/`, `threats/`), registered in `nuxt.config.ts` with `pathPrefix: false`. MUST reuse `Ui*` primitives instead of hand-styling buttons, badges, inputs, selects, or panels.
-  - `app/pages/`: route composition (`index.vue`, `match/[id]/index.vue`, `match/[id]/card.vue`). MUST NOT call external Deadlock API directly; always fetch via `/api/*` Nitro routes.
+  - `app/pages/`: route composition (`index.vue`, `match/[id]/index.vue`). MUST NOT call external Deadlock API directly; always fetch via `/api/*` Nitro routes.
 - `server/`: Nitro API routes (`server/api/**`) and Deadlock API integration (`server/utils/deadlock-client.ts`) with bounded in-memory caching and ClickHouse concurrency limiting. MUST NOT import from `app/`.
 - `shared/`: pure, framework-agnostic TypeScript (`types/`, `analyzer/`, `utils/`, `constants/`, `generated/`). Contains pure match analysis algorithms (`recommend-build.ts`, `optimizer.ts`, `threat-profile.ts`, `investments.ts`, `purchase-order.ts`, `item-tags.ts`, `ranks.ts`, `upgrade-chains.ts`). MUST NOT import `vue`, `nuxt`, `h3`, `app/`, or `server/`.
 - `public/game-assets/`: locally synced Deadlock icons, heroes, items, and ranks with CDN fallback via `shared/utils/local-assets.ts`.
@@ -101,7 +101,6 @@ Architecture uses 3 runtime layers (`app/` / `server/` / `shared/`) plus `tests/
 - Shared tools (`_breakpoints.scss`, `_mixins.scss`) are auto-injected via `vite.css.preprocessorOptions.scss.additionalData` in `nuxt.config.ts`; they MUST NOT emit raw CSS rules.
 - Component styles MUST use `<style lang="scss" scoped>`, follow BEM (`block__element--modifier`), keep nesting `<= 3` levels (enforced by Stylelint), and consume semantic CSS custom properties (`var(--...)`) from `_tokens.scss`.
 - For UI icons, use named ESM imports from `@lucide/vue` (never wildcard/barrel imports). Use `CategoryIcon` / `SoulIcon` for Deadlock game-semantic icons.
-- Preserve print/PDF compatibility in `app/pages/match/[id]/card.vue` (`@media print`, `@page`, and `:deep(...)` grid rules) when refactoring analysis components.
 
 ### Testing (MUST / MUST NOT)
 

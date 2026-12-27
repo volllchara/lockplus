@@ -58,10 +58,6 @@ withDefaults(
   @container (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  @media print {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .threat-enemy-row {
@@ -72,7 +68,6 @@ withDefaults(
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
-  break-inside: avoid;
 
   &__hero {
     display: flex;

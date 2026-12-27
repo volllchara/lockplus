@@ -14,12 +14,6 @@ export default {
     'alpha-value-notation': null,
     'scss/dollar-variable-empty-line-before': null,
     'no-descending-specificity': null,
-    'property-no-unknown': [
-      true,
-      {
-        ignoreProperties: ['print-color-adjust'],
-      },
-    ],
   },
   overrides: [
     {

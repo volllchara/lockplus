@@ -139,16 +139,4 @@ const route = useRoute()
     }
   }
 }
-
-@media print {
-  .site-header,
-  .site-footer,
-  .skip-link {
-    display: none;
-  }
-
-  .site-main {
-    padding-block: 0;
-  }
-}
 </style>

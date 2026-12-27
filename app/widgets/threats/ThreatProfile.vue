@@ -447,10 +447,6 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   @container (min-width: 780px) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-
-  @media print {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 
 .threat-metric {
@@ -462,7 +458,6 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   border: 1px solid var(--color-border-subtle);
   border-top-width: 2px;
   border-radius: var(--radius-xs);
-  break-inside: avoid;
 
   &--high {
     border-top-color: var(--color-status-danger);
