@@ -1,6 +1,7 @@
 import type {
   DamageMatrixDealer,
   DamageMatrixSourceEntry,
+  MatchMidBossEvent,
   MatchObjectiveEvent,
   MatchObjectiveKind,
   MatchPlayerAbilityStep,
@@ -13,6 +14,7 @@ import type {
 } from '../types/deadlock'
 
 import {
+  CORRUPTED_UPGRADE_INFO_BIT,
   FOUNTAIN_REGEN_SOURCE,
   LANE_PHASE_CUTOFF_S,
   MID_PHASE_CUTOFF_S,
@@ -49,6 +51,12 @@ export interface RawObjectivePayload {
   first_damage_time_s?: number
   player_damage?: number
   creep_damage?: number
+}
+
+export interface RawMidBossPayload {
+  team_killed?: number
+  team_claimed?: number
+  destroyed_time_s?: number
 }
 
 export interface RawPlayerItemPayload {
@@ -111,8 +119,11 @@ export interface RawPlayerStatPayload {
   gold_lane_creep?: number
   gold_lane_creep_orbs?: number
   gold_neutral_creep?: number
+  gold_neutral_creep_orbs?: number
   gold_player?: number
+  gold_player_orbs?: number
   gold_boss?: number
+  gold_boss_orb?: number
   gold_treasure?: number
   gold_denied?: number
   gold_death_loss?: number
@@ -383,6 +394,34 @@ export function normalizeObjectivesAndFlexSlots(
   }
 }
 
+export function normalizeMidBossEvents(
+  rawMidBoss: RawMidBossPayload[] | undefined,
+): MatchMidBossEvent[] {
+  if (!Array.isArray(rawMidBoss) || rawMidBoss.length === 0)
+    return []
+
+  const events: MatchMidBossEvent[] = []
+  for (const mb of rawMidBoss) {
+    const destroyedTimeS = mb.destroyed_time_s ?? 0
+    if (destroyedTimeS <= 0)
+      continue
+    const teamKilled: 0 | 1 = mb.team_killed === 1
+      ? 1
+      : 0
+    const teamClaimed: 0 | 1 | null = mb.team_claimed === 0
+      ? 0
+      : mb.team_claimed === 1
+        ? 1
+        : null
+    events.push({
+      teamKilled,
+      teamClaimed,
+      destroyedTimeS,
+    })
+  }
+  return events.sort((a, b) => a.destroyedTimeS - b.destroyedTimeS)
+}
+
 function decodeAbilityLevelFromUpgradeInfo(upgradeInfo: number | undefined): number {
   const mask = (upgradeInfo ?? 0) >>> 16
   if (mask === 1)
@@ -427,6 +466,7 @@ export function normalizePlayerItemsAndAbilities(
 
     const soldTimeS = it.sold_time_s ?? 0
     const flags = it.flags ?? 0
+    const upgradeInfo = it.upgrade_info ?? 0
     items.push({
       itemId: it.item_id,
       gameTimeS: it.game_time_s ?? 0,
@@ -435,6 +475,7 @@ export function normalizePlayerItemsAndAbilities(
       imbuedAbilityId: it.imbued_ability_id || undefined,
       upgradeInfo: it.upgrade_info,
       isUpgraded: soldTimeS > 0 && flags === 1,
+      isCorrupted: (upgradeInfo & CORRUPTED_UPGRADE_INFO_BIT) !== 0,
     })
   }
 
@@ -442,15 +483,23 @@ export function normalizePlayerItemsAndAbilities(
   return { items, abilityOrder }
 }
 
-function indexGoldSources(sources: RawGoldSourcePayload[] | undefined): Map<number, number> {
-  const map = new Map<number, number>()
+function indexGoldSources(sources: RawGoldSourcePayload[] | undefined): {
+  gold: Map<number, number>
+  orbs: Map<number, number>
+} {
+  const gold = new Map<number, number>()
+  const orbs = new Map<number, number>()
   if (!Array.isArray(sources))
-    return map
+    return { gold, orbs }
   for (const s of sources) {
-    if (typeof s.source === 'number' && typeof s.gold === 'number')
-      map.set(s.source, s.gold)
+    if (typeof s.source !== 'number')
+      continue
+    if (typeof s.gold === 'number')
+      gold.set(s.source, s.gold)
+    if (typeof s.gold_orbs === 'number')
+      orbs.set(s.source, s.gold_orbs)
   }
-  return map
+  return { gold, orbs }
 }
 
 export function normalizePlayerStatSnapshots(
@@ -460,7 +509,8 @@ export function normalizePlayerStatSnapshots(
     return []
 
   return rawStats.map((s) => {
-    const gs = indexGoldSources(s.gold_sources)
+    const { gold: gs, orbs: go } = indexGoldSources(s.gold_sources)
+    const hasTopLevelGoldPlayer = typeof s.gold_player === 'number'
     return {
       timeStampS: s.time_stamp_s ?? 0,
       netWorth: s.net_worth ?? 0,
@@ -491,11 +541,15 @@ export function normalizePlayerStatSnapshots(
       heroBulletsHit: s.hero_bullets_hit ?? 0,
       heroBulletsHitCrit: s.hero_bullets_hit_crit ?? 0,
       goldLaneCreep: s.gold_lane_creep ?? gs.get(2) ?? 0,
-      goldLaneCreepOrbs: s.gold_lane_creep_orbs ?? 0,
+      goldLaneCreepOrbs: s.gold_lane_creep_orbs ?? go.get(2) ?? 0,
       goldNeutralCreep: s.gold_neutral_creep ?? gs.get(3) ?? 0,
+      goldNeutralCreepOrbs: s.gold_neutral_creep_orbs ?? go.get(3) ?? 0,
       goldPlayer: s.gold_player ?? gs.get(1) ?? 0,
+      goldPlayerOrbs: s.gold_player_orbs ?? go.get(1) ?? 0,
       goldAssists: gs.get(6) ?? 0,
+      goldPlayerIncludesAssists: hasTopLevelGoldPlayer,
       goldBoss: s.gold_boss ?? gs.get(4) ?? 0,
+      goldBossOrb: s.gold_boss_orb ?? go.get(4) ?? 0,
       goldTreasure: s.gold_treasure ?? gs.get(5) ?? 0,
       goldBreakable: gs.get(12) ?? 0,
       goldDenied: s.gold_denied ?? gs.get(7) ?? 0,
@@ -552,6 +606,7 @@ export function normalizePlayerDeaths(
     killerSlot: d.killer_player_slot ?? 0,
     deathDurationS: d.death_duration_s ?? 0,
     deathPos: toPos3(d.death_pos),
+    killerPos: toPos3(d.killer_pos),
   }))
 }
 
@@ -610,5 +665,11 @@ export function extractPlayerCustomStats(
     parryMiss: byName.get('Parry Miss') ?? 0,
     heroHitRatePct: byName.get('Bullet Stats##HeroHitRate') ?? fallbackHitRate,
     headshotRatePct: byName.get('Bullet Stats##HeadshotRate') ?? fallbackHeadshotRate,
+    falloffNo: byName.get('Enemy Hero Falloff##No Falloff') ?? 0,
+    falloffPartial: byName.get('Enemy Hero Falloff##Partial Falloff') ?? 0,
+    falloffMax: byName.get('Enemy Hero Falloff##Max Falloff') ?? 0,
+    tempPowerUps: byName.get('PowerUp Temp') ?? 0,
+    goldPowerUps: byName.get('PowerUp Gold') ?? 0,
+    comebackGold: byName.get('Comeback Gold') ?? 0,
   }
 }

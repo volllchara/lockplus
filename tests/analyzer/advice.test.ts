@@ -2,6 +2,7 @@ import type { CandidateItem } from '../../shared/analyzer/optimizer'
 import type {
   AbilitiesCoachingSection,
   CatalogItem,
+  CombatCoachingSection,
   EconomyCoachingSection,
   InvestmentComparisonSummary,
   LaningCoachingSection,
@@ -225,9 +226,38 @@ describe('unified advice engine (advice.ts)', () => {
       summary: 'Норма',
     }
 
+    const neutralCombat: CombatCoachingSection = {
+      playerDamage: 32000,
+      benchPlayerDamage: 32000,
+      damageSharePct: 20,
+      damagePerSoul: 1.0,
+      bossDamage: 9000,
+      benchBossDamage: 9000,
+      bossDamageSharePct: 20,
+      teamBossDamage: 40000,
+      killParticipationPct: 55,
+      kills: 8,
+      assists: 9,
+      playerHealing: 2000,
+      teammateHealing: 0,
+      heroHitRatePct: 40,
+      accuracyPercentile: 55,
+      headshotRatePct: 18,
+      critPercentile: 50,
+      maxFalloffPct: 15,
+      falloffApplicable: true,
+      parrySuccess: 1,
+      parryMiss: 0,
+      midBossKillsAlly: 1,
+      midBossKillsEnemy: 0,
+      midBossStolenByEnemy: 0,
+      summary: 'Норма',
+    }
+
     const actions = buildCoachingActionPlan({
       laning: neutralLaning,
       economy: neutralEconomy,
+      combat: neutralCombat,
       abilities: highUnspentApAbilities,
       positioning: neutralPositioning,
       threatProfile: makeThreat(),
@@ -240,7 +270,7 @@ describe('unified advice engine (advice.ts)', () => {
     expect(actions.some(a => a.id === 'action-unspent-ap')).toBe(true)
   })
 
-  it('emits a low-severity confirmation insight when player already owns an anti-heal item', () => {
+  it('emits a low-severity confirmation insight when player already owns an anti-heal item on time, and flags late purchase', () => {
     const healbane = makeItem(32, 'upgrade_healbane', 'Healbane', 'vitality', 1600)
     const investments: InvestmentComparisonSummary = {
       actual: summarizeBuildInvestments([healbane], DEFAULT_HERO_COST_BONUSES),
@@ -248,7 +278,7 @@ describe('unified advice engine (advice.ts)', () => {
       empiricalShare: { weapon: 0.4, vitality: 0.4, spirit: 0.2 },
     }
 
-    const insights = buildMatchInsights({
+    const onTime = buildMatchInsights({
       threat: makeThreat({ healThreat: 'high', spiritThreat: 'low', ccThreat: 'low' }),
       actualBuild: [
         {
@@ -267,12 +297,181 @@ describe('unified advice engine (advice.ts)', () => {
       investments,
       heroName: 'Vindicta',
       soldMidGameTags: new Set(),
+      durationS: 1800,
       allCandidatesById: new Map(),
     })
 
-    const antiHeal = insights.find(i => i.id === 'anti-heal')
-    expect(antiHeal).toBeDefined()
-    expect(antiHeal!.severity).toBe('low')
-    expect(antiHeal!.suggestedItems).toEqual([])
+    expect(onTime.find(i => i.id === 'anti-heal')?.severity).toBe('low')
+
+    const tooLate = buildMatchInsights({
+      threat: makeThreat({ healThreat: 'high', spiritThreat: 'low', ccThreat: 'low' }),
+      actualBuild: [
+        {
+          item: healbane,
+          boughtAtS: 1500, // 25:00 -> too late!
+          soldAtS: null,
+          stage: 'late',
+          status: 'keep',
+          metaWinRate: 52,
+          pickRatePct: 20,
+          marginalImpact: 0.4,
+          note: 'Поздний выбор',
+        },
+      ],
+      recommendedBuild: [],
+      investments,
+      heroName: 'Vindicta',
+      soldMidGameTags: new Set(),
+      durationS: 1800,
+      allCandidatesById: new Map(),
+    })
+
+    const lateAntiHeal = tooLate.find(i => i.id === 'anti-heal')
+    expect(lateAntiHeal?.severity).toBe('medium')
+    expect(lateAntiHeal?.title).toContain('куплен поздно')
+  })
+
+  it('detects balanced 50/50 incoming damage without resists and does not let permanent buffs suppress high-priority farm pace', () => {
+    const threat = makeThreat({
+      spiritThreat: 'low',
+      bulletThreat: 'low',
+      healThreat: 'low',
+      ccThreat: 'low',
+    })
+    threat.incomingDamage = {
+      bullet: 15000,
+      spirit: 15500,
+      melee: 1500,
+      total: 32000,
+      bulletPct: 47,
+      spiritPct: 48,
+      meleePct: 5,
+    }
+    const investments: InvestmentComparisonSummary = {
+      actual: summarizeBuildInvestments([], DEFAULT_HERO_COST_BONUSES),
+      recommended: summarizeBuildInvestments([], DEFAULT_HERO_COST_BONUSES),
+      empiricalShare: { weapon: 0.5, vitality: 0.25, spirit: 0.25 },
+    }
+    const insights = buildMatchInsights({
+      threat,
+      actualBuild: [],
+      recommendedBuild: [],
+      investments,
+      heroName: 'Vindicta',
+      soldMidGameTags: new Set(),
+    })
+    const hybridInsight = insights.find(i => i.id === 'hybrid-defense')
+    expect(hybridInsight).toBeDefined()
+    expect(hybridInsight?.detail).toContain('эффективное HP (EHP)')
+
+    const actions = buildCoachingActionPlan({
+      laning: {
+        laneName: 'Желтая',
+        laneOpponents: [],
+        netWorthAt9m: 8000,
+        laneDiffAt9m: 0,
+        benchNetWorthAt9m: 8000,
+        creepKillsAt9m: 40,
+        possibleCreepsAt9m: 70,
+        csEfficiencyPct: 57,
+        deniesAt9m: 4,
+        earlyDeaths: 0,
+        verdict: 'even',
+        summary: '',
+      },
+      economy: {
+        soulsPerMin: 850,
+        benchSoulsPerMin: 1200,
+        netWorthZScore: -1.6,
+        goldSources: {
+          laneCreeps: 9000,
+          neutrals: 1000,
+          killsAndAssists: 2000,
+          objectives: 500,
+          breakablesAndUrn: 200,
+          deathLoss: 400,
+        },
+        sourceDiagnoses: [
+          {
+            source: 'neutrals',
+            label: 'Нейтралы',
+            playerValue: 1000,
+            benchValue: 4500,
+            diff: -3500,
+          },
+        ],
+        avgUnspentSouls: 1500,
+        lobbyAvgUnspentSouls: 1600,
+        permanentBuffsCount: 1,
+        benchPermanentBuffs: 10, // Would previously suppress action-farm-pace via early return!
+        topBuffs: [],
+        curveComparison: [],
+        summary: '',
+      },
+      combat: {
+        playerDamage: 25000,
+        benchPlayerDamage: 25000,
+        damageSharePct: 18,
+        damagePerSoul: 0.9,
+        bossDamage: 8000,
+        benchBossDamage: 8000,
+        bossDamageSharePct: 20,
+        teamBossDamage: 40000,
+        killParticipationPct: 50,
+        kills: 5,
+        assists: 6,
+        playerHealing: 1000,
+        teammateHealing: 0,
+        heroHitRatePct: 35,
+        accuracyPercentile: 50,
+        headshotRatePct: 15,
+        critPercentile: 50,
+        maxFalloffPct: null,
+        falloffApplicable: false,
+        parrySuccess: 0,
+        parryMiss: 0,
+        midBossKillsAlly: 0,
+        midBossKillsEnemy: 0,
+        midBossStolenByEnemy: 0,
+        summary: '',
+      },
+      abilities: {
+        maxedFirstAbilityId: 101,
+        maxedFirstName: 'Stake',
+        maxedFirstTimeS: 600,
+        unlockOrder: [],
+        metaBestMaxFirst: null,
+        maxFirstRankings: [],
+        avgUnspentAp: 1.0,
+        lobbyAvgUnspentAp: 1.2,
+        summary: '',
+      },
+      positioning: {
+        totalDeaths: 4,
+        benchDeaths: 5,
+        avgTimeToKillS: 5,
+        burstDeaths: 0,
+        totalDeadTimeS: 100,
+        deadTimeSharePct: 5,
+        deathsByPhase: { lane: 0, mid: 2, late: 2 },
+        parrySuccess: 0,
+        parryMiss: 0,
+        heroHitRatePct: 35,
+        headshotRatePct: 15,
+        mapRadius: null,
+        mapImage: null,
+        deathPoints: [],
+        summary: '',
+      },
+      threatProfile: threat,
+      insights: [],
+      buildAlignmentScore: 85,
+    })
+
+    const farmAction = actions.find(a => a.id === 'action-farm-pace')
+    expect(farmAction).toBeDefined()
+    expect(farmAction?.evidence).toContain('Нейтралы')
+    expect(farmAction?.evidence).toContain('Сильное отставание по экономике')
+    expect(farmAction?.evidence).not.toContain('σ')
   })
 })

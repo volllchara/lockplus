@@ -350,6 +350,9 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
           <span class="coaching-gold-breakdown__dot" :class="`coaching-gold-breakdown__dot--${seg.tone}`" aria-hidden="true" />
           <span>{{ seg.label }} {{ seg.pct }}%</span>
         </li>
+        <li v-if="economy.goldSources.deathLoss > 0" class="coaching-gold-breakdown__item coaching-gold-breakdown__item--loss">
+          <span>Потери на смертях: -{{ formatSoulsExact(economy.goldSources.deathLoss) }}</span>
+        </li>
       </ul>
     </div>
   </div>
@@ -533,6 +536,10 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
+
+    &--loss {
+      color: var(--color-status-danger-light);
+    }
   }
 
   &__dot {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { CoachingActionItem, CoachingDimensionKey } from '~~/shared/types/deadlock'
-import { severityToBadgeTone } from '~/utils/formatters'
+import type { CoachingActionItem } from '~~/shared/types/deadlock'
 
 withDefaults(
   defineProps<{
@@ -11,14 +10,6 @@ withDefaults(
     compact: false,
   },
 )
-
-const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
-  laning: 'Линия',
-  economy: 'Экономика',
-  abilities: 'Способности',
-  positioning: 'Позиция',
-  build: 'Билд',
-}
 </script>
 
 <template>
@@ -31,19 +22,10 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
     >
       <div class="coaching-action-card__head">
         <span class="coaching-action-card__num">{{ String(idx + 1).padStart(2, '0') }}</span>
-        <div class="coaching-action-card__badges">
-          <UiBadge :tone="severityToBadgeTone(action.priority)">
-            {{ DIMENSION_LABELS[action.dimension] }}
-          </UiBadge>
-          <UiBadge tone="neutral">
-            {{ action.impactLabel }}
-          </UiBadge>
-        </div>
+        <h3 class="coaching-action-card__title">
+          {{ action.title }}
+        </h3>
       </div>
-
-      <h3 class="coaching-action-card__title">
-        {{ action.title }}
-      </h3>
 
       <p class="coaching-action-card__evidence">
         {{ action.evidence }}
@@ -112,30 +94,24 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
 
   &__head {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: baseline;
     gap: var(--space-xs);
   }
 
   &__num {
     @include tabular-nums;
 
+    flex-shrink: 0;
     font-family: var(--font-display);
     font-size: var(--text-lg);
     line-height: 1;
     color: var(--color-weapon-light);
   }
 
-  &__badges {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2xs);
-  }
-
   &__title {
     font-size: var(--text-sm);
     font-weight: 600;
+    line-height: 1.3;
     color: var(--color-text-primary);
   }
 

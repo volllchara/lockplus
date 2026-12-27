@@ -1,19 +1,25 @@
 import type {
   AbilityMaxFirstEntry,
+  AbilityOrderTreeEntry,
+  BuffAnalyticsSummary,
   BuildStage,
   CatalogItem,
   DeadlockCatalog,
   EnemyHeroItemStatEntry,
+  ImbuedAbilityStatEntry,
   InvestmentComparisonSummary,
   ItemFlowData,
   ItemPairStat,
   ItemStatEntry,
   ItemWpaEntry,
   ItemWpaStateEntry,
+  LaneMatchupBenchmark,
   MatchBuildAnalysis,
   MatchPlayer,
   NormalizedMatch,
   PerformanceCurvePoint,
+  PlayerHeroBaseline,
+  PlayerHeroMetricsBenchmarks,
   RecommendedItem,
   SlotRole,
   TacticalTag,
@@ -85,6 +91,12 @@ interface AnalyzeBuildInput {
   stateWpaStats?: ItemWpaStateEntry[]
   performanceCurve?: PerformanceCurvePoint[]
   abilityMaxFirstStats?: AbilityMaxFirstEntry[]
+  abilityOrderTree?: AbilityOrderTreeEntry[]
+  imbuedAbilityStats?: ImbuedAbilityStatEntry[]
+  buffAnalytics?: BuffAnalyticsSummary | null
+  metricsBenchmarks?: PlayerHeroMetricsBenchmarks | null
+  laneMatchupBenchmark?: LaneMatchupBenchmark | null
+  playerBaseline?: PlayerHeroBaseline | null
   minBadgeUsed?: number
   rankTierExpanded?: boolean
   timeWindowExpanded?: boolean
@@ -297,6 +309,12 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     stateWpaStats = [],
     performanceCurve = [],
     abilityMaxFirstStats = [],
+    abilityOrderTree = [],
+    imbuedAbilityStats = [],
+    buffAnalytics = null,
+    metricsBenchmarks = null,
+    laneMatchupBenchmark = null,
+    playerBaseline = null,
     minBadgeUsed = match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE,
     rankTierExpanded = false,
     timeWindowExpanded = false,
@@ -497,6 +515,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     investments,
     heroName: playerHero.name,
     soldMidGameTags: invScan.soldMidGameTags,
+    durationS: match.durationS,
     allCandidatesById,
   })
 
@@ -510,6 +529,12 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     efficiencyBreakdown,
     performanceCurve,
     abilityMaxFirstStats,
+    abilityOrderTree,
+    imbuedAbilityStats,
+    buffAnalytics,
+    metricsBenchmarks,
+    laneMatchupBenchmark,
+    playerBaseline,
   })
 
   const enemies = buildEnemySummaries(match, targetPlayer, catalog)

@@ -1,6 +1,7 @@
 import type {
   RawDamageMatrixPayload,
   RawDeathDetailPayload,
+  RawMidBossPayload,
   RawObjectivePayload,
   RawPlayerItemPayload,
   RawPlayerStatPayload,
@@ -12,6 +13,7 @@ import {
   extractPlayerCustomStats,
   extractPlayerTotals,
   normalizeDamageMatrix,
+  normalizeMidBossEvents,
   normalizeObjectivesAndFlexSlots,
   normalizePlayerBuffs,
   normalizePlayerDeaths,
@@ -51,6 +53,7 @@ interface MatchMetadataInfo {
   average_badge_team0?: number
   average_badge_team1?: number
   objectives?: RawObjectivePayload[]
+  mid_boss?: RawMidBossPayload[]
   custom_user_stats?: Array<{ id?: number, name?: string }>
   players?: MatchMetadataPlayer[]
   damage_matrix?: RawDamageMatrixPayload
@@ -233,7 +236,8 @@ export async function fetchNormalizedMatch(
       )
 
       const averageBadge = resolveMatchAverageBadge(info, players)
-      const { unlockedSlotsByTeam } = normalizeObjectivesAndFlexSlots(info.objectives)
+      const { objectives, unlockedSlotsByTeam } = normalizeObjectivesAndFlexSlots(info.objectives)
+      const midBoss = normalizeMidBossEvents(info.mid_boss)
 
       const normalized: NormalizedMatch = {
         matchId: info.match_id || numericId,
@@ -246,6 +250,12 @@ export async function fetchNormalizedMatch(
         matchMode: info.match_mode ?? 1,
         averageBadge,
         unlockedSlotsByTeam,
+        objectives: objectives.length > 0
+          ? objectives
+          : undefined,
+        midBoss: midBoss.length > 0
+          ? midBoss
+          : undefined,
         players,
         damageMatrix: normalizeDamageMatrix(info.damage_matrix),
       }

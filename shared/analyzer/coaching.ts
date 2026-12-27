@@ -2,18 +2,28 @@ import type {
   AbilitiesCoachingSection,
   AbilityMaxFirstEntry,
   AbilityMaxFirstRanking,
+  AbilityOrderTreeEntry,
+  BuffAnalyticsSummary,
   BuildEfficiencyBreakdown,
   BuildInsight,
+  CatalogItem,
+  CatalogMapObjectiveMarker,
   DeadlockCatalog,
   DeathMapPoint,
+  DeathZoneKind,
   EconomyCoachingSection,
   EconomyCurvePoint,
-  LaningCoachingSection,
+  EconomySourceDiagnosis,
+  ImbueAuditItem,
+  ImbuedAbilityStatEntry,
+  LaneMatchupBenchmark,
   MatchCoachingReport,
   MatchPlayer,
   MatchPlayerStatSnapshot,
   NormalizedMatch,
   PerformanceCurvePoint,
+  PlayerHeroBaseline,
+  PlayerHeroMetricsBenchmarks,
   PositioningCoachingSection,
   ThreatProfile,
 } from '../types/deadlock'
@@ -23,12 +33,18 @@ import {
   DEFAULT_MAP_RADIUS,
   LANE_PHASE_CUTOFF_S,
   MID_PHASE_CUTOFF_S,
+  MIN_ABILITY_TREE_MATCHES,
   MIN_CURVE_POINT_SAMPLES,
+  MIN_IMBUE_MATCHES,
   UNSPENT_AP_WARN,
 } from '../constants/analysis-thresholds'
 import { clamp, computeMedian } from '../utils/math'
 import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { buildCoachingActionPlan } from './advice'
+import { wilsonLowerBound } from './candidate-pool'
+import { buildCombatSection } from './coaching-combat'
+import { buildLaningSection, interpolateSnapshotAtTime } from './coaching-laning'
+import { getItemTags } from './item-tags'
 
 function preparePerformanceCurve(curve: PerformanceCurvePoint[]): PerformanceCurvePoint[] {
   if (curve.length === 0)
@@ -38,6 +54,16 @@ function preparePerformanceCurve(curve: PerformanceCurvePoint[]): PerformanceCur
     ? reliable
     : curve
   return [...source].sort((a, b) => a.gameTimeS - b.gameTimeS)
+}
+
+function lerpOpt(a: number | undefined, b: number | undefined, t: number): number | undefined {
+  if (a === undefined && b === undefined)
+    return undefined
+  if (a === undefined)
+    return b
+  if (b === undefined)
+    return a
+  return a + (b - a) * t
 }
 
 function interpolateCurvePoint(
@@ -71,158 +97,36 @@ function interpolateCurvePoint(
     gameTimeS: clampedTimeS,
     netWorthAvg: lerp(lower.netWorthAvg, upper.netWorthAvg),
     netWorthStd: lerp(lower.netWorthStd, upper.netWorthStd),
+    killsAvg: lerpOpt(lower.killsAvg, upper.killsAvg, t),
+    assistsAvg: lerpOpt(lower.assistsAvg, upper.assistsAvg, t),
     creepKillsAvg: lerp(lower.creepKillsAvg, upper.creepKillsAvg),
+    creepKillsStd: lerpOpt(lower.creepKillsStd, upper.creepKillsStd, t),
     neutralKillsAvg: lerp(lower.neutralKillsAvg, upper.neutralKillsAvg),
+    neutralKillsStd: lerpOpt(lower.neutralKillsStd, upper.neutralKillsStd, t),
     deniesAvg: lerp(lower.deniesAvg, upper.deniesAvg),
+    deniesStd: lerpOpt(lower.deniesStd, upper.deniesStd, t),
     playerDamageAvg: lerp(lower.playerDamageAvg, upper.playerDamageAvg),
+    playerDamageStd: lerpOpt(lower.playerDamageStd, upper.playerDamageStd, t),
     bossDamageAvg: lerp(lower.bossDamageAvg, upper.bossDamageAvg),
+    bossDamageStd: lerpOpt(lower.bossDamageStd, upper.bossDamageStd, t),
+    bossKillsAvg: lerpOpt(lower.bossKillsAvg, upper.bossKillsAvg, t),
     deathsAvg: lerp(lower.deathsAvg, upper.deathsAvg),
+    deathsStd: lerpOpt(lower.deathsStd, upper.deathsStd, t),
+    playerHealingAvg: lerpOpt(lower.playerHealingAvg, upper.playerHealingAvg, t),
     goldLaneCreepAvg: lerp(lower.goldLaneCreepAvg, upper.goldLaneCreepAvg),
+    goldLaneCreepOrbsAvg: lerpOpt(lower.goldLaneCreepOrbsAvg, upper.goldLaneCreepOrbsAvg, t),
     goldNeutralCreepAvg: lerp(lower.goldNeutralCreepAvg, upper.goldNeutralCreepAvg),
+    goldNeutralCreepOrbsAvg: lerpOpt(lower.goldNeutralCreepOrbsAvg, upper.goldNeutralCreepOrbsAvg, t),
+    goldPlayerAvg: lerpOpt(lower.goldPlayerAvg, upper.goldPlayerAvg, t),
+    goldPlayerOrbsAvg: lerpOpt(lower.goldPlayerOrbsAvg, upper.goldPlayerOrbsAvg, t),
     goldBreakableAvg: lerp(lower.goldBreakableAvg, upper.goldBreakableAvg),
+    goldTreasureAvg: lerpOpt(lower.goldTreasureAvg, upper.goldTreasureAvg, t),
     goldBossAvg: lerp(lower.goldBossAvg, upper.goldBossAvg),
+    goldBossOrbAvg: lerpOpt(lower.goldBossOrbAvg, upper.goldBossOrbAvg, t),
+    goldDeathLossAvg: lerpOpt(lower.goldDeathLossAvg, upper.goldDeathLossAvg, t),
+    goldDeniedAvg: lerpOpt(lower.goldDeniedAvg, upper.goldDeniedAvg, t),
     permanentBuffsAvg: permBuffs,
     samples: Math.round(lerp(lower.samples, upper.samples)),
-  }
-}
-
-function findSnapshotNearTime(
-  snapshots: MatchPlayerStatSnapshot[] | undefined,
-  targetS: number,
-): MatchPlayerStatSnapshot | null {
-  if (!snapshots || snapshots.length === 0)
-    return null
-  let best = snapshots[0]!
-  let bestDist = Math.abs(best.timeStampS - targetS)
-  for (const snap of snapshots) {
-    const dist = Math.abs(snap.timeStampS - targetS)
-    if (dist < bestDist) {
-      best = snap
-      bestDist = dist
-    }
-  }
-  return bestDist <= 180
-    ? best
-    : null
-}
-
-function resolveLaningVerdict(
-  laneDiffAt9m: number | null,
-  earlyDeaths: number,
-): LaningCoachingSection['verdict'] {
-  if ((laneDiffAt9m !== null && laneDiffAt9m >= 650) || (earlyDeaths === 0 && (laneDiffAt9m ?? 0) >= 300))
-    return 'won'
-  if ((laneDiffAt9m !== null && laneDiffAt9m <= -650) || earlyDeaths >= 2)
-    return 'lost'
-  return 'even'
-}
-
-function formatLaningSummary(
-  verdict: LaningCoachingSection['verdict'],
-  laneDiffAt9m: number | null,
-  earlyDeaths: number,
-  csEfficiencyPct: number | null,
-): string {
-  if (verdict === 'won') {
-    const diffText = laneDiffAt9m !== null
-      ? ` (+${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00)`
-      : ''
-    return `Уверенная линия${diffText}. Темп позволяет диктовать ранние ротации.`
-  }
-  if (verdict === 'lost') {
-    const diffText = laneDiffAt9m !== null
-      ? ` (${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00)`
-      : ''
-    const deathsText = earlyDeaths >= 2
-      ? `, ${formatCountRu(earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
-      : ''
-    return `Сложная стадия линии${diffText}${deathsText}. Важно снизить риск на волнах и добрать защитный T1.`
-  }
-  const csText = csEfficiencyPct !== null
-    ? ` (${csEfficiencyPct}% добитых крипов)`
-    : ''
-  return `Ровная линия к 9:00${csText}.`
-}
-
-function computeLaningScore(
-  laneDiffAt9m: number | null,
-  csEfficiencyPct: number | null,
-  earlyDeaths: number,
-  deniesAt9m: number | null,
-): number {
-  let score = 68 - earlyDeaths * 9
-  if (laneDiffAt9m !== null)
-    score += clamp(laneDiffAt9m / 90, -22, 22)
-  if (csEfficiencyPct !== null)
-    score += clamp((csEfficiencyPct - 55) * 0.45, -14, 14)
-  if (deniesAt9m !== null)
-    score += Math.min(8, deniesAt9m * 1.5)
-  return Math.round(clamp(score, 15, 100))
-}
-
-function buildLaningSection(
-  match: NormalizedMatch,
-  player: MatchPlayer,
-  catalog: DeadlockCatalog,
-  curve: PerformanceCurvePoint[],
-): { section: LaningCoachingSection, score: number } {
-  const laneName = catalog.lanes?.[player.assignedLane]?.name
-    ?? (player.assignedLane > 0
-      ? `Линия #${player.assignedLane}`
-      : 'Линия')
-
-  const laneEnemies = player.assignedLane > 0
-    ? match.players.filter(p => p.team !== player.team && p.assignedLane === player.assignedLane)
-    : []
-  const laneOpponents = laneEnemies.map(e => catalog.heroes[e.heroId]?.name ?? e.personaName)
-
-  const snap9m = findSnapshotNearTime(player.statSnapshots, LANE_PHASE_CUTOFF_S)
-  const netWorthAt9m = snap9m
-    ? Math.round(snap9m.netWorth)
-    : null
-
-  const enemy9mValues = laneEnemies
-    .map(e => findSnapshotNearTime(e.statSnapshots, LANE_PHASE_CUTOFF_S)?.netWorth)
-    .filter((v): v is number => typeof v === 'number' && v > 0)
-  const laneDiffAt9m = netWorthAt9m !== null && enemy9mValues.length > 0
-    ? Math.round(netWorthAt9m - computeMedian(enemy9mValues))
-    : null
-
-  const bench9m = interpolateCurvePoint(curve, LANE_PHASE_CUTOFF_S)
-  const benchNetWorthAt9m = bench9m
-    ? Math.round(bench9m.netWorthAvg)
-    : null
-
-  const creepKillsAt9m = snap9m?.creepKills ?? null
-  const possibleCreepsAt9m = snap9m && snap9m.possibleCreeps > 0
-    ? snap9m.possibleCreeps
-    : null
-  const csEfficiencyPct = creepKillsAt9m !== null && possibleCreepsAt9m !== null
-    ? Math.min(100, Math.round((creepKillsAt9m / possibleCreepsAt9m) * 100))
-    : null
-  const deniesAt9m = snap9m?.denies ?? null
-  const earlyDeaths = (player.deathDetails ?? []).filter(d => d.gameTimeS <= LANE_PHASE_CUTOFF_S).length
-
-  const verdict = resolveLaningVerdict(laneDiffAt9m, earlyDeaths)
-  const score = computeLaningScore(laneDiffAt9m, csEfficiencyPct, earlyDeaths, deniesAt9m)
-  const summary = formatLaningSummary(verdict, laneDiffAt9m, earlyDeaths, csEfficiencyPct)
-
-  return {
-    section: {
-      laneName,
-      laneOpponents,
-      netWorthAt9m,
-      laneDiffAt9m,
-      benchNetWorthAt9m,
-      creepKillsAt9m,
-      possibleCreepsAt9m,
-      csEfficiencyPct,
-      deniesAt9m,
-      earlyDeaths,
-      verdict,
-      summary,
-    },
-    score,
   }
 }
 
@@ -280,26 +184,21 @@ function aggregateTopPermanentBuffs(
   }
 }
 
-function formatEconomySummary(soulsPerMin: number, benchSoulsPerMin: number | null): string {
-  if (benchSoulsPerMin === null)
-    return `Средний темп экономики: ${soulsPerMin.toLocaleString('ru-RU')} душ/мин.`
-  const delta = soulsPerMin - benchSoulsPerMin
-  if (delta >= 60)
-    return `Сильный темп фарма: ${soulsPerMin.toLocaleString('ru-RU')} душ/мин (+${delta} к среднему на ранге).`
-  if (delta <= -60)
-    return `Темп фарма отстаёт на ${Math.abs(delta)} душ/мин от среднего на ранге (${benchSoulsPerMin.toLocaleString('ru-RU')}/мин).`
-  return `Темп фарма на уровне ранга (${soulsPerMin.toLocaleString('ru-RU')} душ/мин).`
-}
-
 function computeLobbyUnspentMedians(
   match: NormalizedMatch,
+  targetAccountId: number,
   durationMin: number,
 ): { lobbyAvgUnspentSouls: number | null, lobbyAvgUnspentAp: number | null } {
-  const soulsValues = match.players
+  const others = match.players.filter(p => p.accountId !== targetAccountId)
+  const source = others.length > 0
+    ? others
+    : match.players
+
+  const soulsValues = source
     .map(p => p.customStats?.unspentGoldMinutes ?? 0)
     .filter(v => v > 0)
     .map(v => v / durationMin)
-  const apValues = match.players
+  const apValues = source
     .map(p => p.customStats?.unspentApMinutes ?? 0)
     .filter(v => v > 0)
     .map(v => v / durationMin)
@@ -314,16 +213,273 @@ function computeLobbyUnspentMedians(
   }
 }
 
-function buildEconomySection(
-  match: NormalizedMatch,
+function extractPlayerGoldSources(lastSnap: MatchPlayerStatSnapshot | undefined): EconomyCoachingSection['goldSources'] {
+  if (!lastSnap) {
+    return {
+      laneCreeps: 0,
+      neutrals: 0,
+      killsAndAssists: 0,
+      objectives: 0,
+      breakablesAndUrn: 0,
+      deathLoss: 0,
+    }
+  }
+
+  // `gold_player` from Valve already includes `gold_assists`; only add `goldAssists` when falling back to gold_sources[1]
+  const killsAndAssists = lastSnap.goldPlayerIncludesAssists === false
+    ? lastSnap.goldPlayer + lastSnap.goldAssists + (lastSnap.goldPlayerOrbs ?? 0)
+    : lastSnap.goldPlayer + (lastSnap.goldPlayerOrbs ?? 0)
+
+  return {
+    laneCreeps: Math.round(lastSnap.goldLaneCreep + lastSnap.goldLaneCreepOrbs),
+    neutrals: Math.round(lastSnap.goldNeutralCreep + (lastSnap.goldNeutralCreepOrbs ?? 0)),
+    killsAndAssists: Math.round(killsAndAssists),
+    objectives: Math.round(lastSnap.goldBoss + (lastSnap.goldBossOrb ?? 0)),
+    breakablesAndUrn: Math.round(lastSnap.goldBreakable + lastSnap.goldTreasure),
+    deathLoss: Math.round(lastSnap.goldDeathLoss),
+  }
+}
+
+function buildEconomySourceDiagnoses(
+  goldSources: EconomyCoachingSection['goldSources'],
+  endBench: PerformanceCurvePoint | null,
+  isBrawlMode: boolean,
+): EconomySourceDiagnosis[] {
+  if (!endBench || isBrawlMode)
+    return []
+
+  const benchLane = Math.round(endBench.goldLaneCreepAvg + (endBench.goldLaneCreepOrbsAvg ?? 0))
+  const benchNeutrals = Math.round(endBench.goldNeutralCreepAvg + (endBench.goldNeutralCreepOrbsAvg ?? 0))
+  const benchObjectives = Math.round(endBench.goldBossAvg + (endBench.goldBossOrbAvg ?? 0))
+  const benchBreakables = Math.round(endBench.goldBreakableAvg + (endBench.goldTreasureAvg ?? 0))
+  const benchDeathLoss = endBench.goldDeathLossAvg !== undefined
+    ? Math.round(endBench.goldDeathLossAvg)
+    : 0
+
+  const rows: EconomySourceDiagnosis[] = []
+  if (benchLane >= 2000) {
+    rows.push({
+      source: 'lane',
+      label: 'Волны крипов',
+      playerValue: goldSources.laneCreeps,
+      benchValue: benchLane,
+      diff: goldSources.laneCreeps - benchLane,
+    })
+  }
+  if (benchNeutrals >= 1200) {
+    rows.push({
+      source: 'neutrals',
+      label: 'Нейтралы',
+      playerValue: goldSources.neutrals,
+      benchValue: benchNeutrals,
+      diff: goldSources.neutrals - benchNeutrals,
+    })
+  }
+  if (benchObjectives >= 800) {
+    rows.push({
+      source: 'objectives',
+      label: 'Объективы',
+      playerValue: goldSources.objectives,
+      benchValue: benchObjectives,
+      diff: goldSources.objectives - benchObjectives,
+    })
+  }
+  if (benchBreakables >= 600) {
+    rows.push({
+      source: 'breakables',
+      label: 'Ящики и урна',
+      playerValue: goldSources.breakablesAndUrn,
+      benchValue: benchBreakables,
+      diff: goldSources.breakablesAndUrn - benchBreakables,
+    })
+  }
+  if (benchDeathLoss >= 300) {
+    rows.push({
+      source: 'deathLoss',
+      label: 'Потери на смертях',
+      playerValue: goldSources.deathLoss,
+      benchValue: benchDeathLoss,
+      diff: benchDeathLoss - goldSources.deathLoss, // negative = lost more than benchmark
+    })
+  }
+
+  return rows.sort((a, b) => a.diff - b.diff)
+}
+
+function analyzeEconomyPhaseTrend(
+  snapshots: MatchPlayerStatSnapshot[] | undefined,
+  durationS: number,
+  curve: PerformanceCurvePoint[],
+  isBrawlMode: boolean,
+): { phaseTrend: EconomyCoachingSection['phaseTrend'], laneToMidDelta: number | null } {
+  if (isBrawlMode || durationS < MID_PHASE_CUTOFF_S + 180 || curve.length === 0)
+    return { phaseTrend: null, laneToMidDelta: null }
+
+  const snap9m = interpolateSnapshotAtTime(snapshots, LANE_PHASE_CUTOFF_S)
+  const snap20m = interpolateSnapshotAtTime(snapshots, MID_PHASE_CUTOFF_S)
+  const bench9m = interpolateCurvePoint(curve, LANE_PHASE_CUTOFF_S)
+  const bench20m = interpolateCurvePoint(curve, MID_PHASE_CUTOFF_S)
+  if (!snap9m || !snap20m || !bench9m || !bench20m)
+    return { phaseTrend: null, laneToMidDelta: null }
+
+  const diff9m = snap9m.netWorth - bench9m.netWorthAvg
+  const diff20m = snap20m.netWorth - bench20m.netWorthAvg
+  const laneToMidDelta = Math.round(diff20m - diff9m)
+
+  if (diff9m >= 500 && diff20m <= -1200 && laneToMidDelta <= -2200)
+    return { phaseTrend: 'fell_off', laneToMidDelta }
+  if (diff9m <= -600 && diff20m >= 800 && laneToMidDelta >= 2000)
+    return { phaseTrend: 'comeback', laneToMidDelta }
+  if (diff9m >= 600 && laneToMidDelta >= 2200)
+    return { phaseTrend: 'snowball', laneToMidDelta }
+  return { phaseTrend: 'steady', laneToMidDelta }
+}
+
+/**
+ * Counts non-upgraded sold items and 50% soul loss while excluding:
+ * - Broker corrupted item swaps (same `itemId` replaced within ±2s or bit 23 set)
+ * - Normal single T1 late-game slot swap when inventory is full (12 slots, 28m+)
+ */
+function computeItemChurn(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
-  curve: PerformanceCurvePoint[],
-  lobbyAvgUnspentSouls: number | null,
-): { section: EconomyCoachingSection, score: number } {
+  durationS: number,
+): { soldCount: number, lostSouls: number } {
+  const activeCount = new Set(
+    player.items
+      .filter(i => i.soldTimeS === 0 && catalog.items[i.itemId]?.shopable)
+      .map(i => i.itemId),
+  ).size
+
+  let soldCount = 0
+  let lostSouls = 0
+  let lateT1SwapCount = 0
+
+  for (const entry of player.items) {
+    if (entry.soldTimeS <= 0 || entry.isUpgraded || entry.isCorrupted)
+      continue
+    const item = catalog.items[entry.itemId]
+    if (!item || !item.shopable || item.cost <= 0)
+      continue
+
+    const isCorruptedReplacement = player.items.some(
+      other =>
+        other !== entry
+        && other.itemId === entry.itemId
+        && (other.isCorrupted || Math.abs(other.gameTimeS - entry.soldTimeS) <= 2),
+    )
+    if (isCorruptedReplacement)
+      continue
+
+    const isNormalLateT1SlotFree = item.tier === 1 && activeCount >= 11 && entry.soldTimeS >= 1620 && durationS >= 1680
+    if (isNormalLateT1SlotFree && lateT1SwapCount < 2) {
+      lateT1SwapCount += 1
+      continue
+    }
+
+    soldCount += 1
+    lostSouls += Math.round(item.cost * 0.5)
+  }
+
+  return { soldCount, lostSouls }
+}
+
+function formatEconomySummary(soulsPerMin: number, benchSoulsPerMin: number | null): string {
+  if (benchSoulsPerMin === null)
+    return `Средний темп экономики: ${soulsPerMin.toLocaleString('ru-RU')} душ/мин.`
+  const delta = soulsPerMin - benchSoulsPerMin
+  if (delta >= 60)
+    return `Сильный темп фарма: ${soulsPerMin.toLocaleString('ru-RU')} душ/мин (+${delta} к среднему на ранге).`
+  if (delta <= -60)
+    return `Темп фарма отстаёт на ${Math.abs(delta)} душ/мин от среднего на ранге (${benchSoulsPerMin.toLocaleString('ru-RU')}/мин).`
+  return `Темп фарма на уровне ранга (${soulsPerMin.toLocaleString('ru-RU')} душ/мин).`
+}
+
+function resolveBuffBenchmarks(
+  buffAnalytics: BuffAnalyticsSummary | null | undefined,
+  endBench: PerformanceCurvePoint | null,
+  durationMin: number,
+  isBrawlMode: boolean,
+): { benchPermanentBuffs: number | null, benchTempBuffs: number | null } {
+  if (isBrawlMode)
+    return { benchPermanentBuffs: null, benchTempBuffs: null }
+
+  const durationScale = clamp(durationMin / 30, 0.5, 1.6)
+  const unbiasedPerm = typeof buffAnalytics?.avgPermanentBuffs === 'number'
+    ? Number((buffAnalytics.avgPermanentBuffs * durationScale).toFixed(1))
+    : null
+  const curvePerm = typeof endBench?.permanentBuffsAvg === 'number'
+    ? Number(endBench.permanentBuffsAvg.toFixed(1))
+    : null
+  const benchTempBuffs = typeof buffAnalytics?.avgTempBuffs === 'number'
+    ? Number((buffAnalytics.avgTempBuffs * durationScale).toFixed(1))
+    : null
+
+  return {
+    benchPermanentBuffs: unbiasedPerm ?? curvePerm,
+    benchTempBuffs,
+  }
+}
+
+function computeEconomyScore(params: {
+  netWorthZScore: number | null
+  avgUnspentSouls: number | null
+  lobbyAvgUnspentSouls: number | null
+  durationMin: number
+  permanentBuffsCount: number
+  benchPermanentBuffs: number | null
+  itemChurnLostSouls: number
+  isBrawlMode: boolean
+}): number {
+  const {
+    netWorthZScore,
+    avgUnspentSouls,
+    lobbyAvgUnspentSouls,
+    durationMin,
+    permanentBuffsCount,
+    benchPermanentBuffs,
+    itemChurnLostSouls,
+    isBrawlMode,
+  } = params
+
+  let score = 68
+  if (netWorthZScore !== null)
+    score += clamp(netWorthZScore * 16, -24, 24)
+  if (avgUnspentSouls !== null) {
+    const durationFloor = clamp(Math.round(1350 + durationMin * 25), 1600, 2500)
+    const baseline = Math.max(durationFloor, lobbyAvgUnspentSouls ?? durationFloor)
+    if (avgUnspentSouls > baseline + 350)
+      score -= clamp((avgUnspentSouls - baseline - 350) / 140, 0, 12)
+  }
+  if (!isBrawlMode && benchPermanentBuffs !== null && benchPermanentBuffs >= 4)
+    score += clamp((permanentBuffsCount - benchPermanentBuffs) * 1.4, -8, 8)
+  if (itemChurnLostSouls >= 2000)
+    score -= clamp((itemChurnLostSouls - 1600) / 600, 0, 8)
+  return Math.round(clamp(score, 15, 100))
+}
+
+function buildEconomySection(params: {
+  match: NormalizedMatch
+  player: MatchPlayer
+  catalog: DeadlockCatalog
+  curve: PerformanceCurvePoint[]
+  endBench: PerformanceCurvePoint | null
+  buffAnalytics?: BuffAnalyticsSummary | null
+  lobbyAvgUnspentSouls: number | null
+  isBrawlMode: boolean
+}): { section: EconomyCoachingSection, score: number } {
+  const {
+    match,
+    player,
+    catalog,
+    curve,
+    endBench,
+    buffAnalytics,
+    lobbyAvgUnspentSouls,
+    isBrawlMode,
+  } = params
   const durationMin = Math.max(1, match.durationS / 60)
   const soulsPerMin = Math.round(player.netWorth / durationMin)
-  const endBench = interpolateCurvePoint(curve, match.durationS)
   const benchSoulsPerMin = endBench
     ? Math.round(endBench.netWorthAvg / durationMin)
     : null
@@ -331,36 +487,29 @@ function buildEconomySection(
     ? Number(((player.netWorth - endBench.netWorthAvg) / endBench.netWorthStd).toFixed(2))
     : null
 
-  const lastSnap = player.statSnapshots?.at(-1)
-  const goldSources = {
-    laneCreeps: (lastSnap?.goldLaneCreep ?? 0) + (lastSnap?.goldLaneCreepOrbs ?? 0),
-    neutrals: lastSnap?.goldNeutralCreep ?? 0,
-    killsAndAssists: (lastSnap?.goldPlayer ?? 0) + (lastSnap?.goldAssists ?? 0),
-    objectives: lastSnap?.goldBoss ?? 0,
-    breakablesAndUrn: (lastSnap?.goldBreakable ?? 0) + (lastSnap?.goldTreasure ?? 0),
-    deathLoss: lastSnap?.goldDeathLoss ?? 0,
-  }
+  const goldSources = extractPlayerGoldSources(player.statSnapshots?.at(-1))
+  const sourceDiagnoses = buildEconomySourceDiagnoses(goldSources, endBench, isBrawlMode)
+  const { phaseTrend, laneToMidDelta } = analyzeEconomyPhaseTrend(player.statSnapshots, match.durationS, curve, isBrawlMode)
 
   const rawUnspentGoldMin = player.customStats?.unspentGoldMinutes ?? 0
   const avgUnspentSouls = rawUnspentGoldMin > 0
     ? Math.round(rawUnspentGoldMin / durationMin)
     : null
   const { count: permanentBuffsCount, topBuffs } = aggregateTopPermanentBuffs(player, catalog)
-  const benchPermanentBuffs = endBench?.permanentBuffsAvg !== null && endBench?.permanentBuffsAvg !== undefined
-    ? Number(endBench.permanentBuffsAvg.toFixed(1))
-    : null
+  const { benchPermanentBuffs, benchTempBuffs } = resolveBuffBenchmarks(buffAnalytics, endBench, durationMin, isBrawlMode)
+  const tempBuffsCount = player.customStats?.tempPowerUps ?? 0
+  const { soldCount: itemChurnSoldCount, lostSouls: itemChurnLostSouls } = computeItemChurn(player, catalog, match.durationS)
 
-  let score = 68
-  if (netWorthZScore !== null)
-    score += clamp(netWorthZScore * 16, -24, 24)
-  if (avgUnspentSouls !== null) {
-    const baseline = Math.max(2000, lobbyAvgUnspentSouls ?? 2000)
-    if (avgUnspentSouls > baseline + 350)
-      score -= clamp((avgUnspentSouls - baseline - 350) / 140, 0, 12)
-  }
-  if (benchPermanentBuffs !== null && benchPermanentBuffs >= 4)
-    score += clamp((permanentBuffsCount - benchPermanentBuffs) * 1.4, -10, 10)
-  score = Math.round(clamp(score, 15, 100))
+  const score = computeEconomyScore({
+    netWorthZScore,
+    avgUnspentSouls,
+    lobbyAvgUnspentSouls,
+    durationMin,
+    permanentBuffsCount,
+    benchPermanentBuffs,
+    itemChurnLostSouls,
+    isBrawlMode,
+  })
 
   return {
     section: {
@@ -368,10 +517,19 @@ function buildEconomySection(
       benchSoulsPerMin,
       netWorthZScore,
       goldSources,
+      sourceDiagnoses: sourceDiagnoses.length > 0
+        ? sourceDiagnoses
+        : undefined,
+      phaseTrend,
+      laneToMidDelta,
       avgUnspentSouls,
       lobbyAvgUnspentSouls,
       permanentBuffsCount,
       benchPermanentBuffs,
+      tempBuffsCount,
+      benchTempBuffs,
+      itemChurnSoldCount,
+      itemChurnLostSouls,
       topBuffs,
       curveComparison: buildEconomyCurve(player.statSnapshots, match.durationS, curve),
       summary: formatEconomySummary(soulsPerMin, benchSoulsPerMin),
@@ -413,14 +571,143 @@ function parsePlayerAbilityOrder(
   return { unlockOrder, maxedFirstAbilityId, maxedFirstTimeS }
 }
 
-function formatAbilitiesSummary(
-  maxedFirstName: string | null,
-  maxedFirstAbilityId: number | null,
-  metaBestMaxFirst: AbilityMaxFirstRanking | null,
-  playerChoiceRow: AbilityMaxFirstRanking | null,
-): string {
-  if (!maxedFirstName)
-    return 'Нет данных о порядке прокачки способностей в этом матче.'
+function resolveRecommendedUnlockOrder(
+  tree: AbilityOrderTreeEntry[],
+  catalog: DeadlockCatalog,
+): Array<{ abilityId: number, name: string, image: string }> {
+  const unlockNodes = tree.filter((node) => {
+    if (node.abilities.length !== 4 || node.matches < MIN_ABILITY_TREE_MATCHES)
+      return false
+    return new Set(node.abilities).size === 4
+  })
+  if (unlockNodes.length === 0)
+    return []
+
+  const best = [...unlockNodes].sort(
+    (a, b) => wilsonLowerBound(b.wins, b.matches) - wilsonLowerBound(a.wins, a.matches),
+  )[0]!
+
+  return best.abilities.map((id) => {
+    const ab = catalog.abilities?.[id]
+    return {
+      abilityId: id,
+      name: ab?.name ?? `Способность #${id}`,
+      image: ab?.image ?? '',
+    }
+  })
+}
+
+function evaluateSingleItemImbue(
+  item: CatalogItem,
+  playerAbilityId: number,
+  candidates: ImbuedAbilityStatEntry[],
+  catalog: DeadlockCatalog,
+): ImbueAuditItem | null {
+  if (candidates.length < 2)
+    return null
+
+  const totalMatches = candidates.reduce((sum, r) => sum + r.matches, 0)
+  const ranked = candidates
+    .map(r => ({
+      ...r,
+      winRatePct: Number(((r.wins / r.matches) * 100).toFixed(1)),
+      pickPct: Number(((r.matches / Math.max(1, totalMatches)) * 100).toFixed(1)),
+      wilson: wilsonLowerBound(r.wins, r.matches),
+    }))
+    .filter(r => r.pickPct >= 10)
+    .sort((a, b) => b.wilson - a.wilson)
+
+  const best = ranked[0]
+  if (!best || best.abilityId === playerAbilityId)
+    return null
+
+  const playerRow = candidates.find(r => r.abilityId === playerAbilityId)
+  const playerWr = playerRow
+    ? Number(((playerRow.wins / playerRow.matches) * 100).toFixed(1))
+    : null
+  const playerWilson = playerRow
+    ? wilsonLowerBound(playerRow.wins, playerRow.matches)
+    : 0
+  const wrGapPct = playerWr !== null
+    ? Number((best.winRatePct - playerWr).toFixed(1))
+    : 0
+
+  if (playerWr !== null && (wrGapPct < 2.5 || best.wilson - playerWilson < 0.015))
+    return null
+
+  return {
+    itemId: item.id,
+    itemName: item.name,
+    playerAbilityId,
+    playerAbilityName: catalog.abilities?.[playerAbilityId]?.name ?? `Способность #${playerAbilityId}`,
+    playerWinRatePct: playerWr,
+    bestAbilityId: best.abilityId,
+    bestAbilityName: catalog.abilities?.[best.abilityId]?.name ?? `Способность #${best.abilityId}`,
+    bestWinRatePct: best.winRatePct,
+    bestPickPct: best.pickPct,
+    wrGapPct,
+  }
+}
+
+function buildImbueAudits(
+  player: MatchPlayer,
+  catalog: DeadlockCatalog,
+  imbuedStats: ImbuedAbilityStatEntry[],
+): ImbueAuditItem[] {
+  if (imbuedStats.length === 0)
+    return []
+
+  const byItem = new Map<number, ImbuedAbilityStatEntry[]>()
+  for (const row of imbuedStats) {
+    if (row.matches < MIN_IMBUE_MATCHES)
+      continue
+    const list = byItem.get(row.itemId) ?? []
+    list.push(row)
+    byItem.set(row.itemId, list)
+  }
+
+  const audits: ImbueAuditItem[] = []
+  const seenItems = new Set<number>()
+  for (const entry of player.items) {
+    if (entry.soldTimeS !== 0 || !entry.imbuedAbilityId || seenItems.has(entry.itemId))
+      continue
+    const item = catalog.items[entry.itemId]
+    const candidates = byItem.get(entry.itemId)
+    if (!item || !candidates)
+      continue
+    seenItems.add(entry.itemId)
+    const audit = evaluateSingleItemImbue(item, entry.imbuedAbilityId, candidates, catalog)
+    if (audit)
+      audits.push(audit)
+  }
+
+  return audits.sort((a, b) => b.wrGapPct - a.wrGapPct).slice(0, 3)
+}
+
+function formatAbilitiesSummary(params: {
+  maxedFirstName: string | null
+  maxedFirstAbilityId: number | null
+  unlockCount: number
+  metaBestMaxFirst: AbilityMaxFirstRanking | null
+  playerChoiceRow: AbilityMaxFirstRanking | null
+  isBrawlMode: boolean
+}): string {
+  const {
+    maxedFirstName,
+    maxedFirstAbilityId,
+    unlockCount,
+    metaBestMaxFirst,
+    playerChoiceRow,
+    isBrawlMode,
+  } = params
+
+  if (isBrawlMode)
+    return 'В режиме Street Brawl очки способностей выдаются блоками - оцениваем только Imbue и трату AP.'
+  if (!maxedFirstName) {
+    return unlockCount > 0
+      ? 'Ни одна способность не доведена до T3 за матч; порядок открытия зафиксирован.'
+      : 'Нет данных о порядке прокачки способностей в этом матче.'
+  }
   if (!metaBestMaxFirst)
     return `Первой до T3 прокачана "${maxedFirstName}".`
   if (maxedFirstAbilityId === metaBestMaxFirst.abilityId)
@@ -431,21 +718,71 @@ function formatAbilitiesSummary(
   return `Первой замакшена "${maxedFirstName}"${choiceWr}, тогда как "${metaBestMaxFirst.name}" показывает ${metaBestMaxFirst.winRatePct}% WR.`
 }
 
-function buildAbilitiesSection(
-  match: NormalizedMatch,
-  player: MatchPlayer,
-  catalog: DeadlockCatalog,
-  maxFirstStats: AbilityMaxFirstEntry[],
-  lobbyAvgUnspentAp: number | null,
-): { section: AbilitiesCoachingSection, score: number } {
+function computeAbilitiesScore(params: {
+  playerChoiceRow: AbilityMaxFirstRanking | null
+  metaBestMaxFirst: AbilityMaxFirstRanking | null
+  imbueAuditsCount: number
+  avgUnspentAp: number | null
+  lobbyAvgUnspentAp: number | null
+  isBrawlMode: boolean
+}): number {
+  const {
+    playerChoiceRow,
+    metaBestMaxFirst,
+    imbueAuditsCount,
+    avgUnspentAp,
+    lobbyAvgUnspentAp,
+    isBrawlMode,
+  } = params
+
+  let score = 74
+  if (!isBrawlMode && playerChoiceRow && metaBestMaxFirst) {
+    const wrGap = metaBestMaxFirst.winRatePct - playerChoiceRow.winRatePct
+    score += playerChoiceRow.abilityId === metaBestMaxFirst.abilityId
+      ? 14
+      : -clamp(wrGap * 3.2, 0, 20)
+  }
+  if (imbueAuditsCount > 0)
+    score -= Math.min(8, imbueAuditsCount * 4)
+  if (avgUnspentAp !== null && avgUnspentAp >= UNSPENT_AP_WARN) {
+    const apBaseline = Math.max(1.8, lobbyAvgUnspentAp ?? 1.8)
+    if (avgUnspentAp > apBaseline + 0.6)
+      score -= clamp((avgUnspentAp - apBaseline - 0.6) * 6, 0, 12)
+  }
+  return Math.round(clamp(score, 20, 100))
+}
+
+function buildAbilitiesSection(params: {
+  match: NormalizedMatch
+  player: MatchPlayer
+  catalog: DeadlockCatalog
+  maxFirstStats: AbilityMaxFirstEntry[]
+  abilityOrderTree: AbilityOrderTreeEntry[]
+  imbuedAbilityStats: ImbuedAbilityStatEntry[]
+  lobbyAvgUnspentAp: number | null
+  isBrawlMode: boolean
+}): { section: AbilitiesCoachingSection, score: number } {
+  const {
+    match,
+    player,
+    catalog,
+    maxFirstStats,
+    abilityOrderTree,
+    imbuedAbilityStats,
+    lobbyAvgUnspentAp,
+    isBrawlMode,
+  } = params
   const durationMin = Math.max(1, match.durationS / 60)
   const { unlockOrder, maxedFirstAbilityId, maxedFirstTimeS } = parsePlayerAbilityOrder(player, catalog)
 
-  const totalMetaMatches = maxFirstStats.reduce((sum, s) => sum + s.matches, 0)
-  const maxFirstRankings: AbilityMaxFirstRanking[] = maxFirstStats
-    .filter((entry): entry is AbilityMaxFirstEntry & { abilityId: number } =>
-      entry.abilityId !== null && entry.matches >= 25,
-    )
+  // Exclude null rows ("maxed none") from the pickPct denominator so percentages reflect real first-max choices
+  const validMaxRows = maxFirstStats.filter(
+    (entry): entry is AbilityMaxFirstEntry & { abilityId: number } =>
+      entry.abilityId !== null && entry.matches >= 35,
+  )
+  const totalMaxedMatches = validMaxRows.reduce((sum, s) => sum + s.matches, 0)
+
+  const rankedWithWilson = validMaxRows
     .map((entry) => {
       const ab = catalog.abilities?.[entry.abilityId]
       return {
@@ -453,39 +790,48 @@ function buildAbilitiesSection(
         name: ab?.name ?? `Способность #${entry.abilityId}`,
         image: ab?.image ?? '',
         winRatePct: Number(((entry.wins / Math.max(1, entry.matches)) * 100).toFixed(1)),
-        pickPct: totalMetaMatches > 0
-          ? Number(((entry.matches / totalMetaMatches) * 100).toFixed(1))
+        pickPct: totalMaxedMatches > 0
+          ? Number(((entry.matches / totalMaxedMatches) * 100).toFixed(1))
           : 0,
         matches: entry.matches,
         isPlayerChoice: entry.abilityId === maxedFirstAbilityId,
+        wilson: wilsonLowerBound(entry.wins, entry.matches),
       }
     })
-    .sort((a, b) => b.winRatePct - a.winRatePct)
+    .sort((a, b) => b.wilson - a.wilson)
 
-  const viableMeta = maxFirstRankings.filter(r => r.pickPct >= 8)
-  const metaBestMaxFirst = viableMeta[0] ?? maxFirstRankings[0] ?? null
+  const maxFirstRankings: AbilityMaxFirstRanking[] = rankedWithWilson.map(({ wilson: _, ...rest }) => rest)
+  const viableMeta = rankedWithWilson.filter(r => r.pickPct >= 10)
+  const metaBestId = (viableMeta[0] ?? rankedWithWilson[0])?.abilityId ?? null
+  const metaBestMaxFirst = metaBestId !== null
+    ? maxFirstRankings.find(r => r.abilityId === metaBestId) ?? null
+    : null
   const playerChoiceRow = maxFirstRankings.find(r => r.isPlayerChoice) ?? null
   const maxedFirstName = maxedFirstAbilityId !== null
     ? (catalog.abilities?.[maxedFirstAbilityId]?.name ?? `Способность #${maxedFirstAbilityId}`)
     : null
+
+  const recommendedUnlockOrder = !isBrawlMode
+    ? resolveRecommendedUnlockOrder(abilityOrderTree, catalog)
+    : []
+  const unlockOrderMatchesMeta = recommendedUnlockOrder.length === 4 && unlockOrder.length >= 4
+    ? recommendedUnlockOrder.every((ab, idx) => unlockOrder[idx]?.abilityId === ab.abilityId)
+    : null
+  const imbueAudits = buildImbueAudits(player, catalog, imbuedAbilityStats)
+
   const rawUnspentApMin = player.customStats?.unspentApMinutes ?? 0
   const avgUnspentAp = rawUnspentApMin > 0
     ? Number((rawUnspentApMin / durationMin).toFixed(1))
     : null
 
-  let score = 74
-  if (playerChoiceRow && metaBestMaxFirst) {
-    const wrGap = metaBestMaxFirst.winRatePct - playerChoiceRow.winRatePct
-    score += playerChoiceRow.abilityId === metaBestMaxFirst.abilityId
-      ? 14
-      : -clamp(wrGap * 3.5, 0, 22)
-  }
-  if (avgUnspentAp !== null && avgUnspentAp >= UNSPENT_AP_WARN) {
-    const apBaseline = Math.max(1.8, lobbyAvgUnspentAp ?? 1.8)
-    if (avgUnspentAp > apBaseline + 0.6)
-      score -= clamp((avgUnspentAp - apBaseline - 0.6) * 6, 0, 12)
-  }
-  score = Math.round(clamp(score, 20, 100))
+  const score = computeAbilitiesScore({
+    playerChoiceRow,
+    metaBestMaxFirst,
+    imbueAuditsCount: imbueAudits.length,
+    avgUnspentAp,
+    lobbyAvgUnspentAp,
+    isBrawlMode,
+  })
 
   return {
     section: {
@@ -493,11 +839,25 @@ function buildAbilitiesSection(
       maxedFirstName,
       maxedFirstTimeS,
       unlockOrder: unlockOrder.slice(0, 4),
+      recommendedUnlockOrder: recommendedUnlockOrder.length > 0
+        ? recommendedUnlockOrder
+        : undefined,
+      unlockOrderMatchesMeta,
       metaBestMaxFirst,
       maxFirstRankings: maxFirstRankings.slice(0, 4),
+      imbueAudits: imbueAudits.length > 0
+        ? imbueAudits
+        : undefined,
       avgUnspentAp,
       lobbyAvgUnspentAp,
-      summary: formatAbilitiesSummary(maxedFirstName, maxedFirstAbilityId, metaBestMaxFirst, playerChoiceRow),
+      summary: formatAbilitiesSummary({
+        maxedFirstName,
+        maxedFirstAbilityId,
+        unlockCount: unlockOrder.length,
+        metaBestMaxFirst,
+        playerChoiceRow,
+        isBrawlMode,
+      }),
     },
     score,
   }
@@ -511,15 +871,158 @@ function classifyDeathPhase(gameTimeS: number): 'lane' | 'mid' | 'late' {
   return 'late'
 }
 
-function buildPositioningSection(
+function classifyDeathZone(
+  yNorm: number,
+  playerTeam: 0 | 1,
+  teamCoreYNorm: [number, number] | undefined,
+): DeathZoneKind {
+  // Default Deadlock layout: Team 0 (Amber) at bottom (yNorm > 0.5), Team 1 (Sapphire) at top (yNorm < 0.5)
+  const allyCoreY = teamCoreYNorm?.[playerTeam] ?? (playerTeam === 0
+    ? 0.9
+    : 0.1)
+  const enemyCoreY = teamCoreYNorm?.[playerTeam === 0
+    ? 1
+    : 0] ?? (playerTeam === 0
+    ? 0.1
+    : 0.9)
+  const distToAlly = Math.abs(yNorm - allyCoreY)
+  const distToEnemy = Math.abs(yNorm - enemyCoreY)
+  const span = Math.max(0.2, Math.abs(allyCoreY - enemyCoreY))
+
+  if (distToEnemy / span <= 0.38)
+    return 'enemy_side'
+  if (distToAlly / span <= 0.38)
+    return 'ally_side'
+  return 'mid_zone'
+}
+
+function overlapsEnemyMidBossKill(
+  deathTimeS: number,
+  deathDurationS: number,
   match: NormalizedMatch,
-  player: MatchPlayer,
-  catalog: DeadlockCatalog,
-  curve: PerformanceCurvePoint[],
-): { section: PositioningCoachingSection, score: number } {
+  playerTeam: 0 | 1,
+): boolean {
+  const respawnTimeS = deathTimeS + Math.max(20, deathDurationS)
+  return (match.midBoss ?? []).some(
+    mb =>
+      mb.teamKilled !== playerTeam
+      && deathTimeS <= mb.destroyedTimeS
+      && respawnTimeS >= mb.destroyedTimeS
+      && mb.destroyedTimeS - deathTimeS <= 70,
+  )
+}
+
+function computePositioningScore(params: {
+  totalDeaths: number
+  benchDeaths: number | null
+  deathsStd: number | undefined
+  burstDeaths: number
+  burstWarnThreshold: number
+  deathsBeforeEnemyMidBoss: number
+}): number {
+  const { totalDeaths, benchDeaths, deathsStd, burstDeaths, burstWarnThreshold, deathsBeforeEnemyMidBoss } = params
+  let score = 74
+  if (benchDeaths !== null) {
+    const std = Math.max(1.5, deathsStd ?? 2.2)
+    score += clamp(((benchDeaths - totalDeaths) / std) * 14, -26, 20)
+  }
+  else {
+    score += clamp((6 - totalDeaths) * 6, -24, 18)
+  }
+  if (burstDeaths >= burstWarnThreshold)
+    score -= (burstDeaths - burstWarnThreshold + 1) * 4
+  if (deathsBeforeEnemyMidBoss > 0)
+    score -= Math.min(10, deathsBeforeEnemyMidBoss * 6)
+  return Math.round(clamp(score, 15, 100))
+}
+
+function formatPositioningSummary(params: {
+  totalDeaths: number
+  benchDeaths: number | null
+  avgTimeToKillS: number | null
+  burstDeaths: number
+  burstWarnThreshold: number
+  deadTimeSharePct: number
+  deathsOnEnemyHalf: number
+  deathsBeforeEnemyMidBoss: number
+}): string {
+  const {
+    totalDeaths,
+    benchDeaths,
+    avgTimeToKillS,
+    burstDeaths,
+    burstWarnThreshold,
+    deadTimeSharePct,
+    deathsOnEnemyHalf,
+    deathsBeforeEnemyMidBoss,
+  } = params
+
+  if (deathsBeforeEnemyMidBoss > 0)
+    return `${formatCountRu(deathsBeforeEnemyMidBoss, 'смерть', 'смерти', 'смертей')} пришлась на окно вражеского Mid Boss (${totalDeaths} всего, ${deadTimeSharePct}% матча в таверне).`
+
+  if (burstDeaths >= burstWarnThreshold)
+    return `${burstDeaths} из ${totalDeaths} ${pluralizeRu(totalDeaths, 'смерти', 'смертей', 'смертей')} быстрее ${BURST_DEATH_TTK_S} с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.`
+
+  if (totalDeaths <= (benchDeaths ?? 5)) {
+    const ttkPart = avgTimeToKillS !== null
+      ? `, средний TTK ${avgTimeToKillS} с`
+      : ''
+    return `Хорошая выживаемость: ${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')}${ttkPart}.`
+  }
+
+  const enemyHalfPart = deathsOnEnemyHalf >= 3
+    ? `, из них ${deathsOnEnemyHalf} на вражеской половине`
+    : ''
+  return `${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')} (${deadTimeSharePct}% матча в таверне${enemyHalfPart}).`
+}
+
+function buildDeathMapPoint(params: {
+  death: NonNullable<MatchPlayer['deathDetails']>[number]
+  index: number
+  phase: 'lane' | 'mid' | 'late'
+  isBurst: boolean
+  beforeEnemyMidBoss: boolean
+  playerTeam: 0 | 1
+  playerBySlot: Map<number, MatchPlayer>
+  catalog: DeadlockCatalog
+  mapRadius: number
+}): DeathMapPoint | null {
+  const { death, index, phase, isBurst, beforeEnemyMidBoss, playerTeam, playerBySlot, catalog, mapRadius } = params
+  if (!death.deathPos)
+    return null
+
+  const killer = playerBySlot.get(death.killerSlot)
+  const killerName = killer
+    ? (catalog.heroes[killer.heroId]?.name ?? killer.personaName)
+    : 'Противник'
+  const xNorm = clamp((death.deathPos.x + mapRadius) / (2 * mapRadius), 0.04, 0.96)
+  const yNorm = clamp(1 - (death.deathPos.y + mapRadius) / (2 * mapRadius), 0.04, 0.96)
+  const zone = classifyDeathZone(yNorm, playerTeam, catalog.map?.teamCoreYNorm)
+
+  return {
+    index,
+    gameTimeS: death.gameTimeS,
+    timeToKillS: death.timeToKillS,
+    phase,
+    killerName,
+    xNorm: Number(xNorm.toFixed(4)),
+    yNorm: Number(yNorm.toFixed(4)),
+    isBurst,
+    zone,
+    beforeEnemyMidBoss: beforeEnemyMidBoss || undefined,
+  }
+}
+
+function buildPositioningSection(params: {
+  match: NormalizedMatch
+  player: MatchPlayer
+  catalog: DeadlockCatalog
+  endBench: PerformanceCurvePoint | null
+  isBrawlMode: boolean
+}): { section: PositioningCoachingSection, score: number } {
+  const { match, player, catalog, endBench, isBrawlMode } = params
   const deaths = player.deathDetails ?? []
   const totalDeaths = Math.max(player.deaths, deaths.length)
-  const endBench = interpolateCurvePoint(curve, match.durationS)
   const benchDeaths = endBench
     ? Number(endBench.deathsAvg.toFixed(1))
     : null
@@ -527,11 +1030,14 @@ function buildPositioningSection(
   const playerBySlot = new Map(match.players.map(p => [p.playerSlot, p]))
   const mapRadius = catalog.map?.radius ?? DEFAULT_MAP_RADIUS
   const mapImage = catalog.map?.midImage || null
+  const mapObjectives: CatalogMapObjectiveMarker[] | undefined = catalog.map?.objectiveMarkers
 
   let ttkSum = 0
   let ttkCount = 0
   let burstDeaths = 0
   let totalDeadTimeS = 0
+  let deathsOnEnemyHalf = 0
+  let deathsBeforeEnemyMidBoss = 0
   const deathsByPhase = { lane: 0, mid: 0, late: 0 }
   const deathPoints: DeathMapPoint[] = []
 
@@ -547,23 +1053,25 @@ function buildPositioningSection(
     if (isBurst)
       burstDeaths += 1
 
-    if (d.deathPos) {
-      const killer = playerBySlot.get(d.killerSlot)
-      const killerName = killer
-        ? (catalog.heroes[killer.heroId]?.name ?? killer.personaName)
-        : 'Противник'
-      const xNorm = clamp((d.deathPos.x + mapRadius) / (2 * mapRadius), 0.04, 0.96)
-      const yNorm = clamp(1 - (d.deathPos.y + mapRadius) / (2 * mapRadius), 0.04, 0.96)
-      deathPoints.push({
-        index: idx + 1,
-        gameTimeS: d.gameTimeS,
-        timeToKillS: d.timeToKillS,
-        phase,
-        killerName,
-        xNorm: Number(xNorm.toFixed(4)),
-        yNorm: Number(yNorm.toFixed(4)),
-        isBurst,
-      })
+    const beforeEnemyMidBoss = !isBrawlMode && overlapsEnemyMidBossKill(d.gameTimeS, d.deathDurationS, match, player.team)
+    if (beforeEnemyMidBoss)
+      deathsBeforeEnemyMidBoss += 1
+
+    const pt = buildDeathMapPoint({
+      death: d,
+      index: idx + 1,
+      phase,
+      isBurst,
+      beforeEnemyMidBoss,
+      playerTeam: player.team,
+      playerBySlot,
+      catalog,
+      mapRadius,
+    })
+    if (pt) {
+      if (pt.zone === 'enemy_side')
+        deathsOnEnemyHalf += 1
+      deathPoints.push(pt)
     }
   })
 
@@ -573,22 +1081,28 @@ function buildPositioningSection(
   const deadTimeSharePct = match.durationS > 0
     ? Number(((totalDeadTimeS / match.durationS) * 100).toFixed(1))
     : 0
+  const burstWarnThreshold = match.durationS >= 2100
+    ? BURST_DEATH_WARN_COUNT + 1
+    : BURST_DEATH_WARN_COUNT
 
-  let score = 74
-  if (benchDeaths !== null)
-    score += clamp((benchDeaths - totalDeaths) * 7.5, -26, 20)
-  else score += clamp((6 - totalDeaths) * 6, -24, 18)
-  if (burstDeaths >= BURST_DEATH_WARN_COUNT)
-    score -= (burstDeaths - 2) * 5
-  score = Math.round(clamp(score, 15, 100))
-
-  const summary = burstDeaths >= BURST_DEATH_WARN_COUNT
-    ? `${burstDeaths} из ${totalDeaths} ${pluralizeRu(totalDeaths, 'смерти', 'смертей', 'смертей')} быстрее ${BURST_DEATH_TTK_S} с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.`
-    : totalDeaths <= (benchDeaths ?? 5)
-      ? `Хорошая выживаемость: ${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')}${avgTimeToKillS !== null
-        ? `, средний TTK ${avgTimeToKillS} с`
-        : ''}.`
-      : `${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')} (${deadTimeSharePct}% матча в таверне). Важно сократить лишние выходы без команды в мид/лейтгейме.`
+  const score = computePositioningScore({
+    totalDeaths,
+    benchDeaths,
+    deathsStd: endBench?.deathsStd,
+    burstDeaths,
+    burstWarnThreshold,
+    deathsBeforeEnemyMidBoss,
+  })
+  const summary = formatPositioningSummary({
+    totalDeaths,
+    benchDeaths,
+    avgTimeToKillS,
+    burstDeaths,
+    burstWarnThreshold,
+    deadTimeSharePct,
+    deathsOnEnemyHalf,
+    deathsBeforeEnemyMidBoss,
+  })
 
   return {
     section: {
@@ -599,6 +1113,8 @@ function buildPositioningSection(
       totalDeadTimeS,
       deadTimeSharePct,
       deathsByPhase,
+      deathsOnEnemyHalf,
+      deathsBeforeEnemyMidBoss,
       parrySuccess: player.customStats?.parrySuccess ?? 0,
       parryMiss: player.customStats?.parryMiss ?? 0,
       heroHitRatePct: player.customStats?.heroHitRatePct ?? null,
@@ -607,6 +1123,7 @@ function buildPositioningSection(
         ? mapRadius
         : null,
       mapImage,
+      mapObjectives,
       deathPoints,
       summary,
     },
@@ -614,9 +1131,29 @@ function buildPositioningSection(
   }
 }
 
+function hasEarlyDefensiveOrSustainT1(player: MatchPlayer, catalog: DeadlockCatalog): boolean {
+  for (const entry of player.items) {
+    if (entry.gameTimeS > LANE_PHASE_CUTOFF_S)
+      continue
+    const item: CatalogItem | undefined = catalog.items[entry.itemId]
+    if (!item || item.tier > 2)
+      continue
+    const tags = getItemTags(item)
+    if (
+      item.slotType === 'vitality'
+      || tags.includes('sustain_source')
+      || tags.includes('bullet_defense')
+      || tags.includes('spirit_defense')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
- * Synthesizes a 5-dimensional coaching report (Laning, Economy, Abilities, Positioning, Build)
- * with a unified, prioritized Top-3 concrete action plan explaining how to improve next match.
+ * Synthesizes a 6-dimensional coaching report (Laning, Economy, Combat & Objectives,
+ * Abilities & Imbue, Positioning, Build) with personal baseline habit context and Top-3 action plan.
  */
 export function buildMatchCoachingReport(params: {
   match: NormalizedMatch
@@ -628,6 +1165,12 @@ export function buildMatchCoachingReport(params: {
   efficiencyBreakdown?: BuildEfficiencyBreakdown
   performanceCurve?: PerformanceCurvePoint[]
   abilityMaxFirstStats?: AbilityMaxFirstEntry[]
+  abilityOrderTree?: AbilityOrderTreeEntry[]
+  imbuedAbilityStats?: ImbuedAbilityStatEntry[]
+  buffAnalytics?: BuffAnalyticsSummary | null
+  metricsBenchmarks?: PlayerHeroMetricsBenchmarks | null
+  laneMatchupBenchmark?: LaneMatchupBenchmark | null
+  playerBaseline?: PlayerHeroBaseline | null
 }): MatchCoachingReport {
   const {
     match,
@@ -639,41 +1182,107 @@ export function buildMatchCoachingReport(params: {
     efficiencyBreakdown,
     performanceCurve = [],
     abilityMaxFirstStats = [],
+    abilityOrderTree = [],
+    imbuedAbilityStats = [],
+    buffAnalytics = null,
+    metricsBenchmarks = null,
+    laneMatchupBenchmark = null,
+    playerBaseline = null,
   } = params
 
+  const isBrawlMode = match.gameMode === 4
   const durationMin = Math.max(1, match.durationS / 60)
-  const { lobbyAvgUnspentSouls, lobbyAvgUnspentAp } = computeLobbyUnspentMedians(match, durationMin)
+  const { lobbyAvgUnspentSouls, lobbyAvgUnspentAp } = computeLobbyUnspentMedians(
+    match,
+    targetPlayer.accountId,
+    durationMin,
+  )
   const preparedCurve = preparePerformanceCurve(performanceCurve)
+  const bench9m = interpolateCurvePoint(preparedCurve, LANE_PHASE_CUTOFF_S)
+  const endBench = interpolateCurvePoint(preparedCurve, match.durationS)
 
-  const laningRes = buildLaningSection(match, targetPlayer, catalog, preparedCurve)
-  const economyRes = buildEconomySection(match, targetPlayer, catalog, preparedCurve, lobbyAvgUnspentSouls)
-  const abilitiesRes = buildAbilitiesSection(match, targetPlayer, catalog, abilityMaxFirstStats, lobbyAvgUnspentAp)
-  const positioningRes = buildPositioningSection(match, targetPlayer, catalog, preparedCurve)
+  const laningRes = buildLaningSection({
+    match,
+    player: targetPlayer,
+    catalog,
+    bench9m,
+    laneMatchupBenchmark,
+  })
+  const economyRes = buildEconomySection({
+    match,
+    player: targetPlayer,
+    catalog,
+    curve: preparedCurve,
+    endBench,
+    buffAnalytics,
+    lobbyAvgUnspentSouls,
+    isBrawlMode,
+  })
+  const combatRes = buildCombatSection({
+    match,
+    player: targetPlayer,
+    threatProfile,
+    endBench,
+    metricsBenchmarks,
+    isBrawlMode,
+  })
+  const abilitiesRes = buildAbilitiesSection({
+    match,
+    player: targetPlayer,
+    catalog,
+    maxFirstStats: abilityMaxFirstStats,
+    abilityOrderTree,
+    imbuedAbilityStats,
+    lobbyAvgUnspentAp,
+    isBrawlMode,
+  })
+  const positioningRes = buildPositioningSection({
+    match,
+    player: targetPlayer,
+    catalog,
+    endBench,
+    isBrawlMode,
+  })
 
   const topActions = buildCoachingActionPlan({
     laning: laningRes.section,
     economy: economyRes.section,
+    combat: combatRes.section,
     abilities: abilitiesRes.section,
     positioning: positioningRes.section,
     threatProfile,
     insights,
     buildAlignmentScore,
     efficiencyBreakdown,
+    durationS: match.durationS,
+    boughtEarlyDefensiveT1: hasEarlyDefensiveOrSustainT1(targetPlayer, catalog),
+    isBrawlMode,
+    playerBaseline,
   })
 
-  const overall = Math.round(
-    laningRes.score * 0.2
-    + economyRes.score * 0.22
-    + abilitiesRes.score * 0.13
-    + positioningRes.score * 0.2
-    + buildAlignmentScore * 0.25,
-  )
+  const overall = isBrawlMode
+    ? Math.round(
+        economyRes.score * 0.2
+        + combatRes.score * 0.3
+        + positioningRes.score * 0.22
+        + buildAlignmentScore * 0.28,
+      )
+    : Math.round(
+        laningRes.score * 0.16
+        + economyRes.score * 0.18
+        + combatRes.score * 0.18
+        + abilitiesRes.score * 0.12
+        + positioningRes.score * 0.16
+        + buildAlignmentScore * 0.2,
+      )
 
   return {
+    isBrawlMode: isBrawlMode || undefined,
     topActions,
     scores: {
       laning: laningRes.score,
       economy: economyRes.score,
+      combat: combatRes.score,
       abilities: abilitiesRes.score,
       positioning: positioningRes.score,
       build: buildAlignmentScore,
@@ -681,9 +1290,15 @@ export function buildMatchCoachingReport(params: {
     },
     laning: laningRes.section,
     economy: economyRes.section,
+    combat: combatRes.section,
     abilities: abilitiesRes.section,
     positioning: positioningRes.section,
+    playerBaseline: playerBaseline ?? undefined,
     usedPerformanceCurve: performanceCurve.length > 0,
-    usedAbilityStats: abilityMaxFirstStats.length > 0,
+    usedAbilityStats: abilityMaxFirstStats.length > 0 || abilityOrderTree.length > 0,
+    usedPlayerBaseline: Boolean(playerBaseline),
+    usedBuffStats: Boolean(buffAnalytics),
+    usedMetricsBenchmarks: Boolean(metricsBenchmarks),
+    usedLaneMatchup: Boolean(laneMatchupBenchmark),
   }
 }

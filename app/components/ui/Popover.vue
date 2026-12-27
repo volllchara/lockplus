@@ -3,9 +3,11 @@ const props = withDefaults(
   defineProps<{
     label: string
     align?: 'left' | 'right'
+    size?: 'sm' | 'md'
   }>(),
   {
     align: 'right',
+    size: 'md',
   },
 )
 
@@ -80,6 +82,7 @@ watch(isOpen, (open) => {
       ref="triggerEl"
       type="button"
       class="ui-popover__trigger"
+      :class="`ui-popover__trigger--${props.size}`"
       :aria-label="props.label"
       :aria-expanded="isOpen"
       :aria-controls="panelId"
@@ -114,12 +117,14 @@ watch(isOpen, (open) => {
     z-index: var(--z-popover);
   }
 
+  @media print {
+    display: none;
+  }
+
   &__trigger {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
     padding: 0;
     color: var(--color-text-muted);
     background: transparent;
@@ -131,6 +136,16 @@ watch(isOpen, (open) => {
       border-color var(--transition-fast);
 
     @include focus-ring;
+
+    &--md {
+      width: 26px;
+      height: 26px;
+    }
+
+    &--sm {
+      width: 18px;
+      height: 18px;
+    }
 
     &:hover,
     &[aria-expanded='true'] {

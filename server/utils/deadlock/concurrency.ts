@@ -3,7 +3,7 @@ import { createAbortError, raceWithAbort } from '../../../shared/utils/abort'
 /**
  * Concurrency semaphore to avoid triggering Deadlock API ClickHouse load shedding.
  */
-const MAX_CONCURRENT_CLICKHOUSE = 2
+const MAX_CONCURRENT_CLICKHOUSE = 3
 let activeClickhouseCount = 0
 const clickhouseWaitQueue: Array<() => void> = []
 

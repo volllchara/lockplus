@@ -15,6 +15,15 @@ export const UNSPENT_AP_WARN = 2.5
 
 export const MIN_CURVE_POINT_SAMPLES = 10
 export const DEFAULT_MAP_RADIUS = 10752
+export const MIN_PLAYER_BASELINE_MATCHES = 10
+export const MIN_IMBUE_MATCHES = 45
+export const MIN_ABILITY_TREE_MATCHES = 60
+export const ITEM_CHURN_LOST_SOULS_WARN = 2000
+export const ITEM_CHURN_SOLD_COUNT_WARN = 3
+export const FALLOFF_MAX_WARN_PCT = 38
+export const FALLOFF_MIN_HITS = 150
+export const PARRY_MISS_WARN_COUNT = 4
+export const CORRUPTED_UPGRADE_INFO_BIT = 1 << 23
 
 export const FALLBACK_HERO_BASE_HP = 650
 export const FALLBACK_HERO_HP_PER_LEVEL = 38

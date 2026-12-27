@@ -302,7 +302,8 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       />
       <UiStat
         v-if="threat.playerCombatEhp"
-        label="Финальный EHP"
+        label="Финальное эфф. HP"
+        hint="Эффективное здоровье (EHP) в конце матча с учётом реального HP, резистов к пулям/духу и шреда врагов."
         :value="threat.playerCombatEhp.weightedEhp.toLocaleString('ru-RU')"
         :sub="`(${Math.round(threat.playerCombatEhp.bulletResistPct)}% B / ${Math.round(threat.playerCombatEhp.spiritResistPct)}% S)`"
         tone="soul"

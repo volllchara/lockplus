@@ -120,7 +120,9 @@ const rankSampleSub = computed(() => {
           />
           <UiStat
             v-if="analysis.efficiencyBreakdown.recommendedEhp > 0"
-            label="EHP билда"
+            label="Эфф. HP билда"
+            hint="Эффективное здоровье (EHP) - сколько урона выдерживает билд с учётом HP, барьеров и резистов против профиля урона врагов в этом матче."
+            hint-align="right"
             :value="analysis.efficiencyBreakdown.actualEhp.toLocaleString('ru-RU')"
             :sub="`/ ${analysis.efficiencyBreakdown.recommendedEhp.toLocaleString('ru-RU')}`"
             layout="inline"

@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import type { CatalogHero, ItemStatEntry, MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { createError, getQuery, getRouterParam } from 'h3'
 import { BoundedTtlCache } from '~~/server/utils/cache'
-import { fetchRankFilteredHeroAnalytics } from '~~/server/utils/deadlock/analytics'
+import { fetchPlayerHeroBaseline, fetchRankFilteredHeroAnalytics } from '~~/server/utils/deadlock/analytics'
 import { fetchDeadlockCatalog } from '~~/server/utils/deadlock/catalog'
 import { CancellableInFlightMap } from '~~/server/utils/deadlock/concurrency'
 import { fetchNormalizedMatch } from '~~/server/utils/deadlock/match'
@@ -137,16 +137,30 @@ async function computeMatchAnalysis(params: {
         .filter(p => p.assignedLane === targetPlayer.assignedLane)
         .map(p => p.heroId)
     : []
+  const laneAllyHeroIds = targetPlayer.assignedLane > 0
+    ? match.players
+        .filter(p => p.team === targetPlayer.team && p.assignedLane === targetPlayer.assignedLane)
+        .map(p => p.heroId)
+    : []
 
-  const analytics = await fetchRankFilteredHeroAnalytics({
-    heroId: targetPlayer.heroId,
-    requestedMinBadge: explicitBadge ?? match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE,
-    enemyHeroIds,
-    laneEnemyHeroIds,
-    gameMode: match.gameMode,
-    latestBigPatchTs: catalog.latestBigPatchTs,
-    signal,
-  })
+  const [analytics, playerBaseline] = await Promise.all([
+    fetchRankFilteredHeroAnalytics({
+      heroId: targetPlayer.heroId,
+      requestedMinBadge: explicitBadge ?? match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE,
+      enemyHeroIds,
+      laneEnemyHeroIds,
+      laneAllyHeroIds,
+      gameMode: match.gameMode,
+      latestBigPatchTs: catalog.latestBigPatchTs,
+      signal,
+    }),
+    fetchPlayerHeroBaseline({
+      accountId: targetPlayer.accountId,
+      heroId: targetPlayer.heroId,
+      gameMode: match.gameMode,
+      signal,
+    }),
+  ])
 
   const usedPopularFallback = analytics.baselineStats.length === 0
   const baselineItemStats = usedPopularFallback
@@ -167,6 +181,12 @@ async function computeMatchAnalysis(params: {
     stateWpaStats: analytics.stateWpaStats,
     performanceCurve: analytics.performanceCurve,
     abilityMaxFirstStats: analytics.abilityMaxFirstStats,
+    abilityOrderTree: analytics.abilityOrderTree,
+    imbuedAbilityStats: analytics.imbuedAbilityStats,
+    buffAnalytics: analytics.buffAnalytics,
+    metricsBenchmarks: analytics.metricsBenchmarks,
+    laneMatchupBenchmark: analytics.laneMatchupBenchmark,
+    playerBaseline,
     minBadgeUsed: analytics.effectiveMinBadge,
     rankTierExpanded: analytics.rankTierExpanded,
     timeWindowExpanded: analytics.timeWindowExpanded,

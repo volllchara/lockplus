@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   computePatchAwareMinTimestamp,
+  extractPlayerCustomStats,
   normalizeDamageMatrix,
+  normalizeMidBossEvents,
   normalizeObjectivesAndFlexSlots,
+  normalizePlayerDeaths,
   normalizePlayerItemsAndAbilities,
+  normalizePlayerStatSnapshots,
   parseLatestBigPatchTimestamp,
   sliceDamageMatrixSeries,
 } from '../../shared/analyzer/match-normalizer'
+import { CORRUPTED_UPGRADE_INFO_BIT } from '../../shared/constants/analysis-thresholds'
 
 describe('patch-aware analytics timestamp window', () => {
   it('parses latest big patch date independent of array sort order', () => {
@@ -237,5 +242,80 @@ describe('normalizePlayerItemsAndAbilities', () => {
     const soldItem = items.find(i => i.itemId === 501)
     expect(upgradedItem?.isUpgraded).toBe(true)
     expect(soldItem?.isUpgraded).toBe(false)
+    expect(soldItem?.isCorrupted).toBe(false)
+  })
+
+  it('decodes corrupted items (bit 23), mid boss events, killerPos, gold sources without double-counting assists, and extended custom stats', () => {
+    const { items } = normalizePlayerItemsAndAbilities([
+      {
+        item_id: 900,
+        game_time_s: 1500,
+        upgrade_id: 1,
+        upgrade_info: CORRUPTED_UPGRADE_INFO_BIT,
+        flags: 0,
+        sold_time_s: 0,
+      },
+    ])
+    expect(items[0]?.isCorrupted).toBe(true)
+
+    const midBoss = normalizeMidBossEvents([
+      { team_killed: 1, team_claimed: 0, destroyed_time_s: 1450 },
+      { team_killed: 0, team_claimed: 0, destroyed_time_s: 920 },
+    ])
+    expect(midBoss).toEqual([
+      { teamKilled: 0, teamClaimed: 0, destroyedTimeS: 920 },
+      { teamKilled: 1, teamClaimed: 0, destroyedTimeS: 1450 },
+    ])
+
+    const deaths = normalizePlayerDeaths([
+      {
+        game_time_s: 600,
+        time_to_kill_s: 2.5,
+        killer_player_slot: 7,
+        death_duration_s: 30,
+        death_pos: { x: 100, y: 200, z: 0 },
+        killer_pos: { x: 150, y: 250, z: 0 },
+      },
+    ])
+    expect(deaths[0]?.killerPos).toEqual({ x: 150, y: 250, z: 0 })
+
+    const snaps = normalizePlayerStatSnapshots([
+      {
+        time_stamp_s: 900,
+        gold_player: 3500,
+        gold_sources: [
+          { source: 2, gold: 4000, gold_orbs: 1500 },
+          { source: 3, gold: 1200, gold_orbs: 400 },
+          { source: 6, gold: 1100 },
+        ],
+      },
+    ])
+    expect(snaps[0]?.goldPlayerIncludesAssists).toBe(true)
+    expect(snaps[0]?.goldLaneCreepOrbs).toBe(1500)
+    expect(snaps[0]?.goldNeutralCreepOrbs).toBe(400)
+
+    const statNames = new Map<number, string>([
+      [1, 'Enemy Hero Falloff##No Falloff'],
+      [2, 'Enemy Hero Falloff##Partial Falloff'],
+      [3, 'Enemy Hero Falloff##Max Falloff'],
+      [4, 'PowerUp Temp'],
+      [5, 'Comeback Gold'],
+    ])
+    const custom = extractPlayerCustomStats(
+      {
+        custom_user_stats: [
+          { id: 1, value: 120 },
+          { id: 2, value: 40 },
+          { id: 3, value: 90 },
+          { id: 4, value: 3 },
+          { id: 5, value: 1400 },
+        ],
+      },
+      statNames,
+    )
+    expect(custom?.falloffNo).toBe(120)
+    expect(custom?.falloffMax).toBe(90)
+    expect(custom?.tempPowerUps).toBe(3)
+    expect(custom?.comebackGold).toBe(1400)
   })
 })

@@ -9,6 +9,7 @@ import {
   MatchesApi,
   MiscEntitiesApi,
   PatchesApi,
+  PlayersApi,
   RanksApi,
   SteamApi,
 } from 'deadlock_api_client'
@@ -29,6 +30,7 @@ export interface DeadlockApiClients {
   genericData: GenericDataApi
   miscEntities: MiscEntitiesApi
   patches: PatchesApi
+  players: PlayersApi
   map: MapApi
 }
 
@@ -72,6 +74,7 @@ export function getApiClients(): DeadlockApiClients {
     genericData: new GenericDataApi(configuration),
     miscEntities: new MiscEntitiesApi(configuration),
     patches: new PatchesApi(configuration),
+    players: new PlayersApi(configuration),
     map: new MapApi(configuration),
   }
 

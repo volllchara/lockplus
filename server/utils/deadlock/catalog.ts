@@ -16,6 +16,7 @@ import type {
   CatalogItem,
   CatalogLaneInfo,
   CatalogMapInfo,
+  CatalogMapObjectiveMarker,
   CostBonusStep,
   DeadlockCatalog,
   DeadlockSemanticIcons,
@@ -34,6 +35,7 @@ import {
   resolveHeroSmallImage,
   resolveItemImage,
 } from '~~/shared/utils/local-assets'
+import { clamp } from '~~/shared/utils/math'
 import { createLogger, serializeError } from '../logger'
 import { getApiClients, runApiCall } from './api'
 
@@ -333,12 +335,74 @@ function buildCatalogItems(
   return items
 }
 
+function parseMapObjectiveMarker(
+  key: string,
+  pos: { left_relative?: number, top_relative?: number } | undefined,
+): CatalogMapObjectiveMarker | null {
+  if (!pos || typeof pos.left_relative !== 'number' || typeof pos.top_relative !== 'number')
+    return null
+  const lower = key.toLowerCase()
+  const team: 0 | 1 | null = lower.includes('team0')
+    ? 0
+    : lower.includes('team1')
+      ? 1
+      : null
+  if (team === null)
+    return null
+
+  let kind: CatalogMapObjectiveMarker['kind'] | null = null
+  let offsetX = 0.05
+  let offsetY = 0.05
+  if (lower.includes('core')) {
+    kind = 'core'
+    offsetX = 0.15
+    offsetY = 0.04
+  }
+  else if (lower.includes('tier1')) {
+    kind = 'guardian'
+  }
+  else if (lower.includes('tier2')) {
+    kind = 'walker'
+  }
+  if (!kind)
+    return null
+
+  return {
+    key,
+    team,
+    kind,
+    xNorm: Number(clamp(pos.left_relative + offsetX, 0.04, 0.96).toFixed(4)),
+    yNorm: Number(clamp(pos.top_relative + offsetY, 0.04, 0.96).toFixed(4)),
+  }
+}
+
 function buildCatalogMap(rawMap: MapData | null): CatalogMapInfo | null {
   if (!rawMap || !rawMap.radius)
     return null
+
+  const markers: CatalogMapObjectiveMarker[] = []
+  let team0CoreY: number | null = null
+  let team1CoreY: number | null = null
+  for (const [key, pos] of Object.entries(rawMap.objective_positions ?? {})) {
+    const marker = parseMapObjectiveMarker(key, pos)
+    if (!marker)
+      continue
+    markers.push(marker)
+    if (marker.kind === 'core' && marker.team === 0)
+      team0CoreY = marker.yNorm
+    else if (marker.kind === 'core' && marker.team === 1)
+      team1CoreY = marker.yNorm
+  }
+
   return {
     radius: rawMap.radius,
     midImage: rawMap.images.mid || rawMap.images.minimap || rawMap.images.plain || '',
+    objectiveMarkers: markers.length > 0
+      ? markers
+      : undefined,
+    teamCoreYNorm: team0CoreY !== null && team1CoreY !== null
+      ? [team0CoreY, team1CoreY]
+      : undefined,
   }
 }
 

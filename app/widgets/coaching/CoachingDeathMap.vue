@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import type { DeathMapPoint } from '~~/shared/types/deadlock'
+import type { CatalogMapObjectiveMarker, DeathMapPoint, DeathZoneKind } from '~~/shared/types/deadlock'
 import { formatCountRu } from '~~/shared/utils/pluralize'
 import { formatDuration, formatPhaseLabel } from '~/utils/formatters'
 
 const props = defineProps<{
   points: DeathMapPoint[]
   mapImage?: string | null
+  objectives?: CatalogMapObjectiveMarker[]
 }>()
+
+const ZONE_LABELS: Record<DeathZoneKind, string> = {
+  ally_side: 'своя сторона',
+  mid_zone: 'центр',
+  enemy_side: 'вражеская половина',
+}
 
 const selectedIndex = ref<number | null>(props.points[0]?.index ?? null)
 
@@ -19,6 +26,10 @@ watch(
 
 const selectedDeath = computed(() =>
   props.points.find(p => p.index === selectedIndex.value) ?? props.points[0] ?? null,
+)
+
+const hasAnyMidBossDeath = computed(() =>
+  props.points.some(p => p.beforeEnemyMidBoss),
 )
 
 function pointAriaLabel(pt: DeathMapPoint): string {
@@ -49,6 +60,19 @@ function pointAriaLabel(pt: DeathMapPoint): string {
         role="group"
         :aria-label="`Карта смертей: ${formatCountRu(points.length, 'точка', 'точки', 'точек')}`"
       >
+        <g v-if="objectives && objectives.length > 0" aria-hidden="true">
+          <rect
+            v-for="obj in objectives"
+            :key="obj.key"
+            :x="obj.xNorm * 240 - (obj.kind === 'core' ? 4 : 2.5)"
+            :y="obj.yNorm * 240 - (obj.kind === 'core' ? 4 : 2.5)"
+            :width="obj.kind === 'core' ? 8 : 5"
+            :height="obj.kind === 'core' ? 8 : 5"
+            rx="1"
+            class="coaching-death-map__obj"
+            :class="`coaching-death-map__obj--team${obj.team}`"
+          />
+        </g>
         <g
           v-for="pt in points"
           :key="pt.index"
@@ -94,12 +118,23 @@ function pointAriaLabel(pt: DeathMapPoint): string {
       <span><span class="coaching-death-map__swatch coaching-death-map__swatch--late" aria-hidden="true" /> Лейт</span>
     </div>
 
-    <p v-if="selectedDeath" class="coaching-death-map__detail" aria-live="polite">
-      <strong>#{{ selectedDeath.index }}</strong>
-      <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ formatPhaseLabel(selectedDeath.phase) }})</span>
-      <span>· {{ selectedDeath.killerName }}</span>
-      <span v-if="selectedDeath.timeToKillS > 0">· TTK {{ selectedDeath.timeToKillS }} с</span>
-    </p>
+    <div v-if="selectedDeath" class="coaching-death-map__detail" aria-live="polite">
+      <p class="coaching-death-map__detail-row">
+        <strong>#{{ selectedDeath.index }}</strong>
+        <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ formatPhaseLabel(selectedDeath.phase) }})</span>
+        <span v-if="selectedDeath.timeToKillS > 0">· TTK {{ selectedDeath.timeToKillS }} с</span>
+      </p>
+      <p class="coaching-death-map__detail-row coaching-death-map__detail-row--truncate">
+        <span>{{ selectedDeath.killerName }}</span>
+        <span v-if="selectedDeath.zone">· {{ ZONE_LABELS[selectedDeath.zone] }}</span>
+      </p>
+      <p
+        v-if="hasAnyMidBossDeath"
+        class="coaching-death-map__detail-row coaching-death-map__midboss"
+      >
+        {{ selectedDeath.beforeEnemyMidBoss ? 'Перед вражеским Mid Boss' : '' }}
+      </p>
+    </div>
   </div>
 </template>
 
@@ -135,6 +170,25 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     width: 100%;
     height: 100%;
     display: block;
+  }
+
+  &__obj {
+    opacity: 0.45;
+    stroke: var(--color-bg-canvas);
+    stroke-width: 0.8;
+
+    &--team0 {
+      fill: var(--color-team-amber-bright);
+    }
+
+    &--team1 {
+      fill: var(--color-team-sapphire-bright);
+    }
+  }
+
+  &__midboss {
+    color: var(--color-status-danger-light);
+    font-weight: 600;
   }
 
   &__point {
@@ -215,15 +269,34 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     @include tabular-nums;
 
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2xs);
+    flex-direction: column;
+    gap: 2px;
     padding-top: var(--space-xs);
     border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-2xs);
+    line-height: 1.4;
     color: var(--color-text-secondary);
 
     strong {
       color: var(--color-text-primary);
+    }
+  }
+
+  &__detail-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    min-height: 1.4em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &--truncate {
+      display: block;
+
+      span + span {
+        margin-left: var(--space-2xs);
+      }
     }
   }
 }

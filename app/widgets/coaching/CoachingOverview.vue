@@ -1,55 +1,68 @@
 <script setup lang="ts">
 import type { MatchCoachingReport } from '~~/shared/types/deadlock'
-import { Coins, Compass, Crosshair, Flame, Sparkles, Swords } from '@lucide/vue'
+import { Coins, Compass, Crosshair, Flame, Info, Sparkles, Swords, Target } from '@lucide/vue'
 import {
   BURST_DEATH_WARN_COUNT,
+  FALLOFF_MAX_WARN_PCT,
   UNSPENT_AP_WARN,
 } from '~~/shared/constants/analysis-thresholds'
-import { formatSoulsExact } from '~/utils/formatters'
+import { formatDuration, formatSoulsExact } from '~/utils/formatters'
 
 const props = defineProps<{
   coaching: MatchCoachingReport
   heroName: string
 }>()
 
-const scoreCards = computed(() => [
-  {
-    key: 'overall',
-    label: 'Общая оценка',
-    value: props.coaching.scores.overall,
-    primary: true,
-  },
-  {
-    key: 'laning',
-    label: 'Линия',
-    value: props.coaching.scores.laning,
-    primary: false,
-  },
-  {
-    key: 'economy',
-    label: 'Экономика',
-    value: props.coaching.scores.economy,
-    primary: false,
-  },
-  {
-    key: 'abilities',
-    label: 'Способности',
-    value: props.coaching.scores.abilities,
-    primary: false,
-  },
-  {
-    key: 'positioning',
-    label: 'Позиция',
-    value: props.coaching.scores.positioning,
-    primary: false,
-  },
-  {
-    key: 'build',
-    label: 'Билд',
-    value: props.coaching.scores.build,
-    primary: false,
-  },
-])
+const scoreCards = computed(() => {
+  const s = props.coaching.scores
+  const all = [
+    {
+      key: 'overall',
+      label: 'Общая оценка',
+      value: s.overall,
+      primary: true,
+    },
+    {
+      key: 'laning',
+      label: 'Линия',
+      value: s.laning,
+      primary: false,
+    },
+    {
+      key: 'economy',
+      label: 'Экономика',
+      value: s.economy,
+      primary: false,
+    },
+    {
+      key: 'combat',
+      label: 'Бой и объекты',
+      value: s.combat,
+      primary: false,
+    },
+    {
+      key: 'abilities',
+      label: 'Способности',
+      value: s.abilities,
+      primary: false,
+    },
+    {
+      key: 'positioning',
+      label: 'Позиция',
+      value: s.positioning,
+      primary: false,
+    },
+    {
+      key: 'build',
+      label: 'Билд',
+      value: s.build,
+      primary: false,
+    },
+  ]
+  if (props.coaching.isBrawlMode)
+    return all.filter(c => c.key !== 'laning')
+  return all
+})
 
 function scoreMeterTone(score: number): 'vitality' | 'weapon' | 'danger' {
   if (score >= 75)
@@ -67,6 +80,106 @@ const laningVerdictMeta = computed(() => {
     return { label: 'Линия проиграна', tone: 'danger' as const }
   return { label: 'Ровная линия', tone: 'warn' as const }
 })
+
+const guardianOutcomeText = computed(() => {
+  const { guardianOutcome, guardianEventTimeS } = props.coaching.laning
+  const timePart = guardianEventTimeS
+    ? ` (${formatDuration(guardianEventTimeS)})`
+    : ''
+  if (guardianOutcome === 'destroyed_first')
+    return `Снесён первым${timePart}`
+  if (guardianOutcome === 'lost_first')
+    return `Потерян первым${timePart}`
+  if (guardianOutcome === 'intact')
+    return 'Устоял до 12:00'
+  return null
+})
+
+const topSourceDeficits = computed(() =>
+  (props.coaching.economy.sourceDiagnoses ?? [])
+    .filter(d => Math.abs(d.diff) >= 600)
+    .slice(0, 3),
+)
+
+const accuracyMeta = computed(() => {
+  const p = props.coaching.combat.accuracyPercentile
+  if (p === null)
+    return null
+  if (p >= 75) {
+    const topPct = Math.max(1, 100 - p)
+    return {
+      label: `Точность: топ-${topPct}%`,
+      tone: 'good' as const,
+      hint: `Твоя точность попаданий по героям выше, чем у ${p}% игроков на этом герое и ранге (перцентиль P${p}).`,
+    }
+  }
+  if (p >= 40) {
+    return {
+      label: `Точность: лучше ${p}% ранга`,
+      tone: 'neutral' as const,
+      hint: `Твоя точность попаданий по героям выше, чем у ${p}% игроков на этом герое и ранге (перцентиль P${p}).`,
+    }
+  }
+  const belowPct = Math.max(1, 100 - p)
+  return {
+    label: `Точность: ниже ${belowPct}% ранга`,
+    tone: 'warn' as const,
+    hint: `Твоя точность попаданий по героям уступает ${belowPct}% игроков на этом герое и ранге (перцентиль P${p} из 100).`,
+  }
+})
+
+const economyPaceMeta = computed(() => {
+  const z = props.coaching.economy.netWorthZScore
+  if (z === null)
+    return null
+  const sign = z >= 0
+    ? '+'
+    : ''
+  const signedZ = `${sign}${z}σ`
+  const hint = `Сравнение итогового нетворса со средним по герою на этом ранге (отклонение ${signedZ}, где 0 - средний уровень ранга).`
+  if (z >= 1)
+    return { label: 'Фарм сильно выше нормы', tone: 'good' as const, hint }
+  if (z >= 0.35)
+    return { label: 'Фарм выше нормы', tone: 'good' as const, hint }
+  if (z > -0.35)
+    return { label: 'Фарм в норме ранга', tone: 'neutral' as const, hint }
+  if (z > -1)
+    return { label: 'Фарм ниже нормы', tone: 'warn' as const, hint }
+  return { label: 'Сильное отставание по фарму', tone: 'danger' as const, hint }
+})
+const scoresListEl = ref<HTMLUListElement | null>(null)
+
+function syncTruncatedLabels() {
+  if (!scoresListEl.value)
+    return
+  const labels = scoresListEl.value.querySelectorAll<HTMLElement>('.coaching-score__label')
+  for (const el of labels) {
+    const text = el.textContent?.trim() ?? ''
+    if (el.scrollWidth > el.clientWidth && text)
+      el.title = text
+    else
+      el.removeAttribute('title')
+  }
+}
+
+let scoresResizeObserver: ResizeObserver | null = null
+
+onMounted(() => {
+  syncTruncatedLabels()
+  if (!scoresListEl.value || typeof ResizeObserver === 'undefined')
+    return
+  scoresResizeObserver = new ResizeObserver(syncTruncatedLabels)
+  scoresResizeObserver.observe(scoresListEl.value)
+})
+
+onBeforeUnmount(() => {
+  scoresResizeObserver?.disconnect()
+  scoresResizeObserver = null
+})
+
+watch(scoreCards, () => {
+  nextTick(syncTruncatedLabels)
+})
 </script>
 
 <template>
@@ -74,15 +187,28 @@ const laningVerdictMeta = computed(() => {
     <!-- Top-3 Prioritized Action Plan -->
     <UiPanel
       title="Что сделать лучше в следующем матче"
-      subtitle="Топ приоритетных точек роста по всем аспектам игры"
+      subtitle="Топ приоритетных точек роста по всем 6 осям игры"
       heading-id="coaching-actions-heading"
       tone="accent"
     >
+      <template #actions>
+        <UiBadge v-if="coaching.isBrawlMode" tone="neutral">
+          Street Brawl
+        </UiBadge>
+        <UiBadge v-if="coaching.playerBaseline" tone="neutral">
+          Твой профиль: {{ coaching.playerBaseline.matchesPlayed }} игр · {{ coaching.playerBaseline.winRatePct }}% WR
+        </UiBadge>
+      </template>
       <CoachingActionList :actions="coaching.topActions" />
     </UiPanel>
 
-    <!-- 5-Dimension Scorecard -->
-    <ul class="coaching-scores" aria-label="Оценки по 5 измерениям матча">
+    <!-- 6-Dimension Scorecard -->
+    <ul
+      ref="scoresListEl"
+      class="coaching-scores"
+      :class="{ 'coaching-scores--brawl': coaching.isBrawlMode }"
+      aria-label="Оценки по 6 измерениям матча"
+    >
       <li
         v-for="card in scoreCards"
         :key="card.key"
@@ -97,11 +223,18 @@ const laningVerdictMeta = computed(() => {
       </li>
     </ul>
 
-    <!-- Deep-Dive Coaching Panels (2-col top row + full-width Economy & Positioning) -->
+    <!-- Deep-Dive Coaching Panels -->
     <div class="coaching-grid">
-      <!-- 1. Laning (0-9m) -->
-      <UiPanel title="Лайнинг (0-9 мин)" heading-id="coaching-laning-heading">
+      <!-- 1. Laning (0-9m, hidden in Street Brawl) -->
+      <UiPanel
+        v-if="!coaching.isBrawlMode"
+        title="Лайнинг (0-9 мин)"
+        heading-id="coaching-laning-heading"
+      >
         <template #actions>
+          <UiBadge v-if="coaching.laning.laneSwapped" tone="neutral">
+            Свап линии
+          </UiBadge>
           <UiBadge :tone="laningVerdictMeta.tone">
             {{ laningVerdictMeta.label }}
           </UiBadge>
@@ -129,10 +262,17 @@ const laningVerdictMeta = computed(() => {
             </span>
           </UiStat>
           <UiStat
-            v-if="coaching.laning.csEfficiencyPct !== null"
-            label="Добивание крипов"
-            :value="`${coaching.laning.csEfficiencyPct}%`"
-            :sub="`(${coaching.laning.creepKillsAt9m}/${coaching.laning.possibleCreepsAt9m})`"
+            v-if="coaching.laning.laneGoldAt9m !== null && coaching.laning.laneGoldAt9m !== undefined"
+            label="Души с волн"
+            :value="formatSoulsExact(coaching.laning.laneGoldAt9m)"
+            :sub="coaching.laning.benchLaneGoldAt9m ? `/ ${formatSoulsExact(coaching.laning.benchLaneGoldAt9m)}` : undefined"
+            boxed
+          />
+          <UiStat
+            v-if="coaching.laning.creepKillsAt9m !== null"
+            label="Крипы (0-9 мин)"
+            :value="coaching.laning.creepKillsAt9m"
+            :sub="coaching.laning.benchCreepKillsAt9m !== null && coaching.laning.benchCreepKillsAt9m !== undefined ? `/ ${coaching.laning.benchCreepKillsAt9m} норма` : undefined"
             boxed
           />
           <UiStat
@@ -143,6 +283,12 @@ const laningVerdictMeta = computed(() => {
           />
           <UiStat label="Ранние смерти" :value="coaching.laning.earlyDeaths" boxed />
           <UiStat
+            v-if="guardianOutcomeText"
+            label="Guardian линии"
+            :value="guardianOutcomeText"
+            boxed
+          />
+          <UiStat
             v-if="coaching.laning.benchNetWorthAt9m !== null"
             label="Норма ранга (9:00)"
             :value="formatSoulsExact(coaching.laning.benchNetWorthAt9m)"
@@ -151,8 +297,12 @@ const laningVerdictMeta = computed(() => {
         </dl>
       </UiPanel>
 
-      <!-- 2. Ability Upgrade Order -->
-      <UiPanel title="Прокачка способностей" heading-id="coaching-abilities-heading">
+      <!-- 2. Ability Upgrade Order & Imbue -->
+      <UiPanel
+        :class="{ 'coaching-grid__wide': coaching.isBrawlMode }"
+        title="Способности и Imbue"
+        heading-id="coaching-abilities-heading"
+      >
         <template #actions>
           <UiBadge
             v-if="coaching.abilities.avgUnspentAp !== null && coaching.abilities.avgUnspentAp >= UNSPENT_AP_WARN"
@@ -212,18 +362,130 @@ const laningVerdictMeta = computed(() => {
             />
           </li>
         </ul>
+
+        <div v-if="coaching.abilities.imbueAudits && coaching.abilities.imbueAudits.length > 0" class="coaching-imbue-list">
+          <span class="coaching-unlock-strip__label">Аудит Imbue</span>
+          <ul class="coaching-imbue-list__items">
+            <li v-for="audit in coaching.abilities.imbueAudits" :key="audit.itemId" class="coaching-imbue-row">
+              <strong>{{ audit.itemName }}</strong>
+              <span>{{ audit.playerAbilityName }} -> {{ audit.bestAbilityName }}</span>
+              <UiBadge v-if="audit.wrGapPct > 0" tone="warn">
+                +{{ audit.wrGapPct }}% WR
+              </UiBadge>
+            </li>
+          </ul>
+        </div>
       </UiPanel>
 
-      <!-- 3. Economy & Tempo (Full Width) -->
+      <!-- 3. Combat & Objectives (New 6th Dimension, Full Width) -->
+      <UiPanel
+        class="coaching-grid__wide"
+        title="Бой и объективы"
+        heading-id="coaching-combat-heading"
+      >
+        <template #actions>
+          <span v-if="accuracyMeta" class="coaching-badge-hint">
+            <UiBadge :tone="accuracyMeta.tone">
+              {{ accuracyMeta.label }}
+            </UiBadge>
+            <UiPopover label="Пояснение: точность относительно ранга" size="sm">
+              <template #trigger>
+                <Info :size="13" :stroke-width="2" aria-hidden="true" />
+              </template>
+              <p class="coaching-badge-hint__text">
+                {{ accuracyMeta.hint }}
+              </p>
+            </UiPopover>
+          </span>
+          <UiBadge v-if="coaching.combat.midBossStolenByEnemy > 0" tone="danger">
+            Mid Boss украден
+          </UiBadge>
+        </template>
+
+        <p class="coaching-dim-summary">
+          <Target :size="14" :stroke-width="2" aria-hidden="true" />
+          {{ coaching.combat.summary }}
+        </p>
+
+        <dl class="coaching-dim-kpis coaching-dim-kpis--combat">
+          <UiStat
+            label="Урон по героям"
+            :value="coaching.combat.playerDamage.toLocaleString('ru-RU')"
+            :sub="coaching.combat.benchPlayerDamage ? `/ ${coaching.combat.benchPlayerDamage.toLocaleString('ru-RU')} · ${coaching.combat.damageSharePct}% ком.` : `${coaching.combat.damageSharePct}% команды`"
+            boxed
+          />
+          <UiStat
+            v-if="!coaching.isBrawlMode"
+            label="Урон по объективам"
+            :value="coaching.combat.bossDamage.toLocaleString('ru-RU')"
+            :sub="coaching.combat.benchBossDamage ? `/ ${coaching.combat.benchBossDamage.toLocaleString('ru-RU')} норма` : `${coaching.combat.bossDamageSharePct}% команды`"
+            boxed
+          />
+          <UiStat
+            label="Участие в киллах"
+            :value="`${coaching.combat.killParticipationPct}%`"
+            :sub="`${coaching.combat.damagePerSoul} ур./душу`"
+            boxed
+          />
+          <UiStat
+            v-if="coaching.combat.heroHitRatePct !== null"
+            label="Точность / Крит"
+            boxed
+          >
+            <span class="coaching-dim-inline-val">
+              <Crosshair :size="12" aria-hidden="true" />
+              <span>
+                {{ coaching.combat.heroHitRatePct }}%<template v-if="coaching.combat.headshotRatePct !== null"> / {{ coaching.combat.headshotRatePct }}% HS</template>
+              </span>
+            </span>
+          </UiStat>
+          <UiStat
+            v-if="coaching.combat.falloffApplicable && coaching.combat.maxFalloffPct !== null"
+            label="Max Falloff (Gun)"
+            :value="`${coaching.combat.maxFalloffPct}%`"
+            :sub="coaching.combat.maxFalloffPct >= FALLOFF_MAX_WARN_PCT ? 'слишком далеко' : 'в норме'"
+            boxed
+          />
+          <UiStat
+            v-if="coaching.combat.parrySuccess + coaching.combat.parryMiss > 0"
+            label="Парирования"
+            boxed
+          >
+            <span class="coaching-dim-inline-val">
+              <Flame :size="12" aria-hidden="true" />
+              <span>{{ coaching.combat.parrySuccess }} усп. / {{ coaching.combat.parryMiss }} пром.</span>
+            </span>
+          </UiStat>
+          <UiStat
+            v-if="!coaching.isBrawlMode && (coaching.combat.midBossKillsAlly + coaching.combat.midBossKillsEnemy > 0)"
+            label="Mid Boss"
+            :value="`${coaching.combat.midBossKillsAlly} : ${coaching.combat.midBossKillsEnemy}`"
+            :sub="coaching.combat.midBossStolenByEnemy > 0 ? 'украден врагом' : 'союзн. / враг'"
+            boxed
+          />
+        </dl>
+      </UiPanel>
+
+      <!-- 4. Economy & Tempo (Full Width) -->
       <UiPanel
         class="coaching-grid__wide"
         title="Экономика и темп"
         heading-id="coaching-economy-heading"
       >
         <template #actions>
-          <UiBadge v-if="coaching.economy.netWorthZScore !== null" tone="neutral">
-            {{ coaching.economy.netWorthZScore >= 0 ? '+' : '' }}{{ coaching.economy.netWorthZScore }}σ к рангу
-          </UiBadge>
+          <span v-if="economyPaceMeta" class="coaching-badge-hint">
+            <UiBadge :tone="economyPaceMeta.tone">
+              {{ economyPaceMeta.label }}
+            </UiBadge>
+            <UiPopover label="Пояснение: темп фарма относительно ранга" size="sm">
+              <template #trigger>
+                <Info :size="13" :stroke-width="2" aria-hidden="true" />
+              </template>
+              <p class="coaching-badge-hint__text">
+                {{ economyPaceMeta.hint }}
+              </p>
+            </UiPopover>
+          </span>
           <UiBadge v-else-if="!coaching.usedPerformanceCurve" tone="neutral">
             Без нормы ранга
           </UiBadge>
@@ -235,6 +497,18 @@ const laningVerdictMeta = computed(() => {
         </p>
 
         <CoachingEconomyChart :economy="coaching.economy" :hero-name="heroName" />
+
+        <ul v-if="topSourceDeficits.length > 0" class="coaching-source-diffs" aria-label="Сравнение источников душ с нормой">
+          <li v-for="src in topSourceDeficits" :key="src.source" class="coaching-source-diff">
+            <span>{{ src.label }}</span>
+            <strong
+              class="coaching-dim-delta"
+              :class="src.diff >= 0 ? 'coaching-dim-delta--pos' : 'coaching-dim-delta--neg'"
+            >
+              {{ src.diff >= 0 ? '+' : '' }}{{ src.diff.toLocaleString('ru-RU') }}
+            </strong>
+          </li>
+        </ul>
 
         <dl class="coaching-dim-kpis coaching-dim-kpis--economy">
           <UiStat
@@ -251,21 +525,32 @@ const laningVerdictMeta = computed(() => {
             boxed
           />
           <UiStat
+            v-if="!coaching.isBrawlMode"
             label="Вечные баффы"
             :value="coaching.economy.permanentBuffsCount"
             :sub="coaching.economy.benchPermanentBuffs !== null ? `/ ${coaching.economy.benchPermanentBuffs} норма` : undefined"
             boxed
           />
+          <UiStat
+            v-if="(coaching.economy.itemChurnLostSouls ?? 0) > 0"
+            label="Потери на продажах"
+            :value="`-${coaching.economy.itemChurnLostSouls!.toLocaleString('ru-RU')}`"
+            :sub="`${coaching.economy.itemChurnSoldCount} сл.`"
+            boxed
+          />
         </dl>
       </UiPanel>
 
-      <!-- 4. Positioning & Deaths Map (Full Width) -->
+      <!-- 5. Positioning & Deaths Map (Full Width) -->
       <UiPanel
         class="coaching-grid__wide"
         title="Позиционирование и смерти"
         heading-id="coaching-pos-heading"
       >
         <template #actions>
+          <UiBadge v-if="(coaching.positioning.deathsBeforeEnemyMidBoss ?? 0) > 0" tone="danger">
+            Перед Mid Boss: {{ coaching.positioning.deathsBeforeEnemyMidBoss }}
+          </UiBadge>
           <UiBadge :tone="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'danger' : 'neutral'">
             Берст-смерти: {{ coaching.positioning.burstDeaths }}
           </UiBadge>
@@ -284,6 +569,7 @@ const laningVerdictMeta = computed(() => {
             v-if="coaching.positioning.deathPoints.length > 0"
             :points="coaching.positioning.deathPoints"
             :map-image="coaching.positioning.mapImage"
+            :objectives="coaching.positioning.mapObjectives"
           />
 
           <dl class="coaching-pos-kpis">
@@ -310,27 +596,18 @@ const laningVerdictMeta = computed(() => {
               boxed
             />
             <UiStat
-              v-if="coaching.positioning.parrySuccess + coaching.positioning.parryMiss > 0"
-              label="Парирования"
+              v-if="coaching.positioning.deathsOnEnemyHalf !== undefined && coaching.positioning.deathPoints.length > 0"
+              label="На враж. половине"
+              :value="coaching.positioning.deathsOnEnemyHalf"
+              :sub="`из ${coaching.positioning.deathPoints.length}`"
               boxed
-            >
-              <span class="coaching-dim-inline-val">
-                <Flame :size="12" aria-hidden="true" />
-                <span>{{ coaching.positioning.parrySuccess }} усп. / {{ coaching.positioning.parryMiss }} пром.</span>
-              </span>
-            </UiStat>
+            />
             <UiStat
-              v-if="coaching.positioning.heroHitRatePct !== null"
-              label="Точность / Крит"
+              v-if="!coaching.isBrawlMode && (coaching.positioning.deathsBeforeEnemyMidBoss ?? 0) > 0"
+              label="Перед враж. Mid Boss"
+              :value="coaching.positioning.deathsBeforeEnemyMidBoss!"
               boxed
-            >
-              <span class="coaching-dim-inline-val">
-                <Crosshair :size="12" aria-hidden="true" />
-                <span>
-                  {{ coaching.positioning.heroHitRatePct }}%<template v-if="coaching.positioning.headshotRatePct !== null"> / {{ coaching.positioning.headshotRatePct }}% HS</template>
-                </span>
-              </span>
-            </UiStat>
+            />
           </dl>
         </div>
       </UiPanel>
@@ -351,11 +628,17 @@ const laningVerdictMeta = computed(() => {
   gap: var(--space-xs);
 
   @container (min-width: 480px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  @container (min-width: 780px) {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+  @container (min-width: 820px) {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  &--brawl {
+    @container (min-width: 820px) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
   }
 }
 
@@ -431,11 +714,16 @@ const laningVerdictMeta = computed(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
 
-  &--economy {
+  &--economy,
+  &--combat {
     grid-template-columns: 1fr;
 
     @container (min-width: 440px) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @container (min-width: 720px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 }
@@ -462,6 +750,26 @@ const laningVerdictMeta = computed(() => {
   svg {
     flex-shrink: 0;
   }
+}
+
+.coaching-source-diffs {
+  @include tabular-nums;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.coaching-source-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-3xs) var(--space-xs);
+  font-size: var(--text-2xs);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
 }
 
 .coaching-unlock-strip {
@@ -558,6 +866,36 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
+.coaching-imbue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+
+  &__items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
+}
+
+.coaching-imbue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+
+  strong {
+    color: var(--color-text-primary);
+  }
+}
+
 .coaching-pos-layout {
   display: grid;
   grid-template-columns: 1fr;
@@ -582,6 +920,16 @@ const laningVerdictMeta = computed(() => {
 
   @container (min-width: 680px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.coaching-badge-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs);
+
+  &__text {
+    margin: 0;
   }
 }
 </style>

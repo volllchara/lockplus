@@ -1,11 +1,15 @@
 import type {
   AbilityMaxFirstEntry,
+  BuffAnalyticsSummary,
   DeadlockCatalog,
+  ImbuedAbilityStatEntry,
   NormalizedMatch,
   PerformanceCurvePoint,
+  PlayerHeroBaseline,
 } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
 import { buildMatchCoachingReport } from '../../shared/analyzer/coaching'
+import { resolveObjectiveLaneForAssignedLane } from '../../shared/analyzer/coaching-laning'
 import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
 import { buildThreatProfile } from '../../shared/analyzer/threat-profile'
 
@@ -439,7 +443,10 @@ describe('buildMatchCoachingReport', () => {
     expect(report.laning.laneDiffAt9m).toBe(-1900)
     expect(report.laning.csEfficiencyPct).toBe(47)
     expect(report.economy.avgUnspentSouls).toBe(3010)
-    expect(report.economy.lobbyAvgUnspentSouls).toBe(2355)
+    // Lobby median now excludes targetPlayer -> equals enemy laner's 1700
+    expect(report.economy.lobbyAvgUnspentSouls).toBe(1700)
+    expect(report.scores.combat).toBeGreaterThanOrEqual(15)
+    expect(report.scores.combat).toBeLessThanOrEqual(100)
     expect(report.abilities.avgUnspentAp).toBe(1.4)
     expect(report.economy.permanentBuffsCount).toBe(2)
     expect(report.economy.curveComparison.length).toBe(2)
@@ -617,5 +624,234 @@ describe('buildMatchCoachingReport', () => {
     expect(longReport.economy.benchSoulsPerMin).toBe(1200)
     expect(longReport.economy.netWorthZScore).toBe(0)
     expect(longReport.positioning.benchDeaths).toBe(6.4)
+  })
+
+  it('guards 2v2 laning gold, objective blowout, Mid Boss death timing, Imbue audit, corrupted item churn, Street Brawl, and personal habits', () => {
+    const match = createRichMatch()
+    const catalog = createCoachingCatalog()
+    catalog.items = {
+      500: {
+        id: 500,
+        className: 'upgrade_improved_burst',
+        name: 'Improved Burst',
+        slotType: 'spirit',
+        tier: 3,
+        cost: 3200,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+      501: {
+        id: 501,
+        className: 'upgrade_some_t3',
+        name: 'Corrupted T3',
+        slotType: 'weapon',
+        tier: 3,
+        cost: 3200,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+    }
+
+    const target = match.players[0]!
+    // Player has low individual CS% (47%), but healthy wave gold (6000 vs 6000 bench) -> must NOT fire lane-gold warning
+    // Also has Improved Burst imbued on ability 101 (47% WR) vs 104 (55% WR), and corrupted item swap on 501
+    target.items = [
+      {
+        itemId: 500,
+        gameTimeS: 700,
+        soldTimeS: 0,
+        imbuedAbilityId: 101,
+      },
+      {
+        itemId: 501,
+        gameTimeS: 800,
+        soldTimeS: 1400,
+        isUpgraded: false,
+        isCorrupted: false,
+      },
+      {
+        itemId: 501,
+        gameTimeS: 1400,
+        soldTimeS: 0,
+        isUpgraded: false,
+        isCorrupted: true,
+      },
+    ]
+    // Enemy killed Mid Boss while player was dead (death at 1520s, duration 55s -> dead until 1575s)
+    match.midBoss = [
+      { teamKilled: 1, teamClaimed: 1, destroyedTimeS: 1550 },
+    ]
+    // Blowout team boss damage = 6000 (< 12000 threshold -> must NOT fire action-objective-damage)
+    match.objectives = [
+      {
+        team: 0,
+        objectiveId: 1,
+        kind: 'guardian',
+        lane: 1,
+        destroyedTimeS: 500,
+        firstDamageTimeS: 300,
+        playerDamage: 2000,
+        creepDamage: 1000,
+      },
+      {
+        team: 0,
+        objectiveId: 3,
+        kind: 'guardian',
+        lane: 3,
+        destroyedTimeS: 0,
+        firstDamageTimeS: 0,
+        playerDamage: 0,
+        creepDamage: 0,
+      },
+      {
+        team: 0,
+        objectiveId: 4,
+        kind: 'guardian',
+        lane: 4,
+        destroyedTimeS: 0,
+        firstDamageTimeS: 0,
+        playerDamage: 0,
+        creepDamage: 0,
+      },
+    ]
+
+    // Verify assigned_lane 1, 4, 6 -> objective lane 1, 3, 4 mapping
+    expect(resolveObjectiveLaneForAssignedLane(match, 1)).toBe(1)
+    expect(resolveObjectiveLaneForAssignedLane(match, 4)).toBe(3)
+    expect(resolveObjectiveLaneForAssignedLane(match, 6)).toBe(4)
+
+    const curve: PerformanceCurvePoint[] = [
+      {
+        gameTimeS: 540,
+        netWorthAvg: 7200,
+        netWorthStd: 1000,
+        creepKillsAvg: 34,
+        neutralKillsAvg: 2,
+        deniesAvg: 2,
+        playerDamageAvg: 5000,
+        bossDamageAvg: 500,
+        deathsAvg: 1.0,
+        goldLaneCreepAvg: 4200,
+        goldLaneCreepOrbsAvg: 1800,
+        goldNeutralCreepAvg: 400,
+        goldBreakableAvg: 300,
+        goldBossAvg: 0,
+        permanentBuffsAvg: 3,
+        samples: 500,
+      },
+      {
+        gameTimeS: 1800,
+        netWorthAvg: 38000,
+        netWorthStd: 5000,
+        creepKillsAvg: 150,
+        neutralKillsAvg: 35,
+        deniesAvg: 8,
+        playerDamageAvg: 30000,
+        bossDamageAvg: 15000,
+        deathsAvg: 4.0,
+        goldLaneCreepAvg: 13000,
+        goldLaneCreepOrbsAvg: 5000,
+        goldNeutralCreepAvg: 7500,
+        goldBreakableAvg: 2000,
+        goldBossAvg: 3000,
+        permanentBuffsAvg: 14, // Biased curve average
+        samples: 500,
+      },
+    ]
+
+    const buffAnalytics: BuffAnalyticsSummary = {
+      avgPermanentBuffs: 6.5, // Unbiased buffStats average
+      avgTempBuffs: 2.0,
+      avgFirstPermanentBuffTimeS: 600,
+      matches: 1000,
+    }
+
+    const imbuedAbilityStats: ImbuedAbilityStatEntry[] = [
+      {
+        itemId: 500,
+        abilityId: 101,
+        wins: 94,
+        losses: 106,
+        matches: 200,
+      }, // 47% WR
+      {
+        itemId: 500,
+        abilityId: 104,
+        wins: 220,
+        losses: 180,
+        matches: 400,
+      }, // 55% WR
+    ]
+
+    const playerBaseline: PlayerHeroBaseline = {
+      matchesPlayed: 24,
+      wins: 12,
+      winRatePct: 50,
+      avgNetworthPerMin: 940, // Consistently below 1267/min rank bench -> recurring
+      avgDeathsPerMin: 0.22,
+      avgObjDamagePerMin: 300,
+      avgDamagePerMin: 1000,
+      avgDamagePerSoul: 1.0,
+      avgAccuracyPct: 44,
+      avgCritRatePct: 22,
+      avgPermanentBuffsPerMin: 0.25,
+      mvpRatePct: 18,
+    }
+
+    const report = buildMatchCoachingReport({
+      match,
+      targetPlayer: target,
+      catalog,
+      threatProfile: buildThreatProfile(match, target, catalog),
+      insights: [],
+      buildAlignmentScore: 82,
+      performanceCurve: curve,
+      imbuedAbilityStats,
+      buffAnalytics,
+      playerBaseline,
+    })
+
+    // Corrupted swap must NOT count as item churn
+    expect(report.economy.itemChurnSoldCount).toBe(0)
+    expect(report.economy.itemChurnLostSouls).toBe(0)
+    // Unbiased buffStats (6.5) replaces biased curve (14)
+    expect(report.economy.benchPermanentBuffs).toBe(6.5)
+    // `goldPlayer` (2900) without double-counting `goldAssists` (1600)
+    expect(report.economy.goldSources.killsAndAssists).toBe(2900)
+    // Imbue audit detected
+    expect(report.abilities.imbueAudits?.[0]?.bestAbilityId).toBe(104)
+    // Mid Boss death detected
+    expect(report.positioning.deathsBeforeEnemyMidBoss).toBe(1)
+    expect(report.topActions.some(a => a.id === 'action-midboss-death')).toBe(true)
+    // Blowout guard prevents objective damage action when team boss damage < 12k
+    expect(report.topActions.some(a => a.id === 'action-objective-damage')).toBe(false)
+    // Personal habit badge applied on farm pace
+    const farmAction = report.topActions.find(a => a.id === 'action-farm-pace')
+    expect(farmAction?.habitContext?.kind).toBe('recurring')
+
+    // Street Brawl mode disables laning/statue/midboss actions
+    const brawlMatch: NormalizedMatch = { ...match, gameMode: 4 }
+    const brawlReport = buildMatchCoachingReport({
+      match: brawlMatch,
+      targetPlayer: target,
+      catalog,
+      threatProfile: buildThreatProfile(brawlMatch, target, catalog),
+      insights: [],
+      buildAlignmentScore: 82,
+      performanceCurve: curve,
+      buffAnalytics,
+    })
+    expect(brawlReport.isBrawlMode).toBe(true)
+    expect(brawlReport.topActions.some(a => a.dimension === 'laning')).toBe(false)
+    expect(brawlReport.topActions.some(a => a.id === 'action-midboss-death')).toBe(false)
+    expect(brawlReport.topActions.some(a => a.id === 'action-permanent-buffs')).toBe(false)
   })
 })

@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { Info } from '@lucide/vue'
+
 withDefaults(
   defineProps<{
     as?: 'dl-item' | 'div'
     label: string
+    hint?: string
+    hintAlign?: 'left' | 'right'
     value?: string | number
     sub?: string
     tone?: 'default' | 'soul' | 'good' | 'warn' | 'danger'
@@ -12,6 +16,8 @@ withDefaults(
   }>(),
   {
     as: 'dl-item',
+    hint: undefined,
+    hintAlign: 'left',
     value: undefined,
     sub: undefined,
     tone: 'default',
@@ -32,8 +38,21 @@ withDefaults(
       { 'ui-stat--boxed': boxed },
     ]"
   >
-    <component :is="as === 'dl-item' ? 'dt' : 'span'" class="ui-stat__label" :title="label">
-      {{ label }}
+    <component :is="as === 'dl-item' ? 'dt' : 'span'" class="ui-stat__label" :title="hint ? undefined : label">
+      <span>{{ label }}</span>
+      <UiPopover
+        v-if="hint"
+        :label="`Пояснение: ${label}`"
+        :align="hintAlign"
+        size="sm"
+      >
+        <template #trigger>
+          <Info :size="12" :stroke-width="2" aria-hidden="true" />
+        </template>
+        <p class="ui-stat__hint-text">
+          {{ hint }}
+        </p>
+      </UiPopover>
     </component>
     <component :is="as === 'dl-item' ? 'dd' : 'span'" class="ui-stat__value">
       <slot>{{ value }}</slot>
@@ -72,10 +91,17 @@ withDefaults(
   }
 
   &__label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
     font-size: var(--text-2xs);
     line-height: 1.3;
     color: var(--color-text-muted);
     letter-spacing: 0.02em;
+  }
+
+  &__hint-text {
+    margin: 0;
   }
 
   &__value {
