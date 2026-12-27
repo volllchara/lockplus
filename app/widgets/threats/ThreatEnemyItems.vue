@@ -8,7 +8,7 @@ withDefaults(
     title?: string
   }>(),
   {
-    headingId: 'enemy-items-heading',
+    headingId: 'threat-enemy-items-heading',
     title: 'Предметы врагов',
   },
 )
@@ -16,12 +16,12 @@ withDefaults(
 
 <template>
   <UiPanel :title="title" :heading-id="headingId">
-    <ul class="enemy-list">
-      <li v-for="enemy in enemies" :key="enemy.accountId" class="enemy-row">
-        <div class="enemy-row__hero">
+    <ul class="threat-enemy-items">
+      <li v-for="enemy in enemies" :key="enemy.accountId" class="threat-enemy-row">
+        <div class="threat-enemy-row__hero">
           <img
             v-if="enemy.hero.smallImage || enemy.hero.cardImage"
-            class="enemy-row__portrait"
+            class="threat-enemy-row__portrait"
             :src="enemy.hero.smallImage || enemy.hero.cardImage"
             alt=""
             aria-hidden="true"
@@ -29,17 +29,17 @@ withDefaults(
             height="34"
             loading="lazy"
           >
-          <div class="enemy-row__meta">
-            <p class="enemy-row__name">
+          <div class="threat-enemy-row__meta">
+            <p class="threat-enemy-row__name">
               {{ enemy.hero.name }}
             </p>
-            <p class="enemy-row__kda">
+            <p class="threat-enemy-row__kda">
               {{ enemy.kills }} / {{ enemy.deaths }} / {{ enemy.assists }}
             </p>
           </div>
         </div>
 
-        <ul class="enemy-row__items" :aria-label="`Предметы ${enemy.hero.name}`">
+        <ul class="threat-enemy-row__items" :aria-label="`Предметы ${enemy.hero.name}`">
           <li v-for="item in enemy.keyItems" :key="item.id">
             <ItemChip :item="item" />
           </li>
@@ -50,7 +50,7 @@ withDefaults(
 </template>
 
 <style lang="scss" scoped>
-.enemy-list {
+.threat-enemy-items {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-sm);
@@ -64,7 +64,7 @@ withDefaults(
   }
 }
 
-.enemy-row {
+.threat-enemy-row {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);

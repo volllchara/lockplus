@@ -303,7 +303,7 @@ useHead(() => ({
       :aria-busy="analysisLoading"
     >
       <aside class="workspace__rail" aria-label="Досье героя и выбор игрока">
-        <HeroDossier
+        <MatchHeroDossier
           v-if="analysis"
           :analysis="analysis"
           :loading="analysisLoading"
@@ -329,7 +329,7 @@ useHead(() => ({
               Открыть PDF-отчёт
             </UiButton>
           </template>
-        </HeroDossier>
+        </MatchHeroDossier>
 
         <MatchRoster
           :players="roster.players"
@@ -389,7 +389,7 @@ useHead(() => ({
               @update:group-mode="groupMode = $event"
             />
 
-            <InvestmentComparison :investments="analysis.investments" />
+            <BuildInvestments :investments="analysis.investments" />
           </div>
 
           <div
@@ -412,11 +412,11 @@ useHead(() => ({
             role="tabpanel"
             aria-labelledby="match-analysis-tab-threats"
           >
-            <ThreatProfileCard :threat="analysis.threatProfile" />
+            <ThreatProfile :threat="analysis.threatProfile" />
 
-            <BuildInsights :insights="analysis.insights" />
+            <ThreatInsights :insights="analysis.insights" />
 
-            <EnemyItemsList :enemies="analysis.enemies" />
+            <ThreatEnemyItems :enemies="analysis.enemies" />
           </div>
         </div>
       </div>

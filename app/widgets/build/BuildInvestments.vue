@@ -8,9 +8,15 @@ import {
 } from '~~/shared/constants/analysis-thresholds'
 import { formatSlotLabel, formatSoulsExact } from '~/utils/formatters'
 
-defineProps<{
-  investments: InvestmentComparisonSummary
-}>()
+withDefaults(
+  defineProps<{
+    investments: InvestmentComparisonSummary
+    headingId?: string
+  }>(),
+  {
+    headingId: 'build-investments-heading',
+  },
+)
 
 const SPIKE_MARKERS: MeterMarker[] = [
   { pct: (INVESTMENT_SPIKE_4800 / INVESTMENT_MAX_TRACK_SOULS) * 100, label: 'Порог 4 800 (главный спайк)', accent: true },
@@ -29,36 +35,36 @@ function barPct(souls: number): number {
 </script>
 
 <template>
-  <UiPanel title="Инвесты по веткам" heading-id="invest-heading">
+  <UiPanel title="Инвесты по веткам" :heading-id="headingId">
     <template #actions>
-      <span class="invest-legend">Пороги: 4.8k · 16k · 28.8k</span>
+      <span class="build-investments__legend">Пороги: 4.8k · 16k · 28.8k</span>
     </template>
 
-    <ul class="invest-panel__grid">
+    <ul class="build-investments__grid">
       <li
         v-for="track in tracks"
         :key="track.key"
-        class="invest-track"
-        :class="`invest-track--${track.key}`"
+        class="build-investments-track"
+        :class="`build-investments-track--${track.key}`"
       >
-        <header class="invest-track__head">
-          <h3 class="invest-track__name">
+        <header class="build-investments-track__head">
+          <h3 class="build-investments-track__name">
             <CategoryIcon :name="track.key" :size="16" />
             {{ formatSlotLabel(track.key) }}
           </h3>
-          <span class="invest-track__meta-share">
+          <span class="build-investments-track__meta-share">
             Мета: {{ Math.round(investments.empiricalShare[track.key] * 100) }}%
           </span>
         </header>
 
-        <div class="invest-row">
-          <div class="invest-row__top">
-            <span class="invest-row__label">Оптимальный</span>
-            <span class="invest-row__values">
-              <strong class="invest-row__bonus">
+        <div class="build-investments-row">
+          <div class="build-investments-row__top">
+            <span class="build-investments-row__label">Оптимальный</span>
+            <span class="build-investments-row__values">
+              <strong class="build-investments-row__bonus">
                 +{{ investments.recommended[track.key].bonusValue }}{{ investments.recommended[track.key].bonusUnit }}
               </strong>
-              <span class="invest-row__souls">
+              <span class="build-investments-row__souls">
                 <SoulIcon :size="11" />
                 {{ formatSoulsExact(investments.recommended[track.key].souls) }}
                 ({{ investments.recommended[track.key].slotCount }})
@@ -75,14 +81,14 @@ function barPct(souls: number): number {
           />
         </div>
 
-        <div class="invest-row">
-          <div class="invest-row__top">
-            <span class="invest-row__label invest-row__label--muted">Твой билд</span>
-            <span class="invest-row__values">
-              <strong class="invest-row__bonus invest-row__bonus--actual">
+        <div class="build-investments-row">
+          <div class="build-investments-row__top">
+            <span class="build-investments-row__label build-investments-row__label--muted">Твой билд</span>
+            <span class="build-investments-row__values">
+              <strong class="build-investments-row__bonus build-investments-row__bonus--actual">
                 +{{ investments.actual[track.key].bonusValue }}{{ investments.actual[track.key].bonusUnit }}
               </strong>
-              <span class="invest-row__souls">
+              <span class="build-investments-row__souls">
                 <SoulIcon :size="11" />
                 {{ formatSoulsExact(investments.actual[track.key].souls) }}
                 ({{ investments.actual[track.key].slotCount }})
@@ -99,7 +105,7 @@ function barPct(souls: number): number {
           />
         </div>
 
-        <footer class="invest-track__foot">
+        <footer class="build-investments-track__foot">
           <UiBadge
             v-if="investments.actual[track.key].inDeadZoneBefore4800"
             tone="danger"
@@ -112,7 +118,7 @@ function barPct(souls: number): number {
           >
             4.8k закрыт
           </UiBadge>
-          <span class="invest-track__unit">{{ track.bonusLabel }}</span>
+          <span class="build-investments-track__unit">{{ track.bonusLabel }}</span>
         </footer>
       </li>
     </ul>
@@ -120,14 +126,14 @@ function barPct(souls: number): number {
 </template>
 
 <style lang="scss" scoped>
-.invest-legend {
+.build-investments__legend {
   @include tabular-nums;
 
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
 
-.invest-panel__grid {
+.build-investments__grid {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-sm);
@@ -141,7 +147,7 @@ function barPct(souls: number): number {
   }
 }
 
-.invest-track {
+.build-investments-track {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
@@ -154,15 +160,15 @@ function barPct(souls: number): number {
 
   @include category-accent(border-top-color);
 
-  &--weapon .invest-row__bonus {
+  &--weapon .build-investments-row__bonus {
     color: var(--color-weapon-light);
   }
 
-  &--vitality .invest-row__bonus {
+  &--vitality .build-investments-row__bonus {
     color: var(--color-vitality-light);
   }
 
-  &--spirit .invest-row__bonus {
+  &--spirit .build-investments-row__bonus {
     color: var(--color-spirit-light);
   }
 
@@ -205,7 +211,7 @@ function barPct(souls: number): number {
   }
 }
 
-.invest-row {
+.build-investments-row {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);

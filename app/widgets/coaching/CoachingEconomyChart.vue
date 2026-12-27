@@ -197,27 +197,27 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 </script>
 
 <template>
-  <div class="economy-visuals">
-    <div v-if="chart" class="delta-chart">
-      <div class="delta-chart__head">
-        <span class="delta-chart__title">Отрыв от нормы ранга ({{ heroName }})</span>
+  <div class="coaching-economy-chart">
+    <div v-if="chart" class="coaching-delta-chart">
+      <div class="coaching-delta-chart__head">
+        <span class="coaching-delta-chart__title">Отрыв от нормы ранга ({{ heroName }})</span>
 
-        <p v-if="activePoint" class="delta-chart__readout" aria-live="polite">
-          <span class="delta-chart__min">{{ activePoint.minute }} мин</span>
+        <p v-if="activePoint" class="coaching-delta-chart__readout" aria-live="polite">
+          <span class="coaching-delta-chart__min">{{ activePoint.minute }} мин</span>
           <strong
-            class="delta-chart__delta"
-            :class="activePoint.delta >= 0 ? 'delta-chart__delta--pos' : 'delta-chart__delta--neg'"
+            class="coaching-delta-chart__delta"
+            :class="activePoint.delta >= 0 ? 'coaching-delta-chart__delta--pos' : 'coaching-delta-chart__delta--neg'"
           >
             {{ activePoint.delta >= 0 ? '+' : '' }}{{ formatSoulsExact(activePoint.delta) }}
           </strong>
-          <span class="delta-chart__abs">
+          <span class="coaching-delta-chart__abs">
             ({{ formatSoulsExact(activePoint.playerNw) }} vs {{ formatSoulsExact(activePoint.benchNw) }})
           </span>
         </p>
       </div>
 
       <svg
-        class="delta-chart__svg"
+        class="coaching-delta-chart__svg"
         :viewBox="`0 0 ${chart.width} ${chart.height}`"
         role="group"
         aria-label="График отрыва душ от нормы ранга по минутам"
@@ -244,14 +244,14 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         <!-- Horizontal grid & zero baseline -->
         <g v-for="tick in chart.yTicks" :key="tick.label">
           <line
-            class="delta-chart__grid"
-            :class="{ 'delta-chart__grid--zero': tick.label === '0' }"
+            class="coaching-delta-chart__grid"
+            :class="{ 'coaching-delta-chart__grid--zero': tick.label === '0' }"
             :x1="chart.padLeft"
             :x2="chart.width - chart.padRight"
             :y1="tick.y"
             :y2="tick.y"
           />
-          <text class="delta-chart__axis" :x="chart.padLeft - 6" :y="tick.y + 3" text-anchor="end">
+          <text class="coaching-delta-chart__axis" :x="chart.padLeft - 6" :y="tick.y + 3" text-anchor="end">
             {{ tick.label }}
           </text>
         </g>
@@ -260,7 +260,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         <line
           v-for="ms in chart.milestones"
           :key="ms.minute"
-          class="delta-chart__milestone"
+          class="coaching-delta-chart__milestone"
           :x1="ms.x"
           :x2="ms.x"
           :y1="chart.padTop"
@@ -271,7 +271,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         <text
           v-for="tick in chart.xTicks"
           :key="tick.label"
-          class="delta-chart__axis"
+          class="coaching-delta-chart__axis"
           :x="tick.x"
           :y="chart.height - 4"
           text-anchor="middle"
@@ -281,25 +281,25 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
         <!-- Positive & negative shaded delta zones -->
         <polygon
-          class="delta-chart__area delta-chart__area--pos"
+          class="coaching-delta-chart__area coaching-delta-chart__area--pos"
           :points="chart.areaPoints"
           :clip-path="`url(#${clipId}-pos)`"
         />
         <polygon
-          class="delta-chart__area delta-chart__area--neg"
+          class="coaching-delta-chart__area coaching-delta-chart__area--neg"
           :points="chart.areaPoints"
           :clip-path="`url(#${clipId}-neg)`"
         />
 
         <!-- Positive & negative line strokes -->
         <polyline
-          class="delta-chart__line delta-chart__line--pos"
+          class="coaching-delta-chart__line coaching-delta-chart__line--pos"
           fill="none"
           :points="chart.linePoints"
           :clip-path="`url(#${clipId}-pos)`"
         />
         <polyline
-          class="delta-chart__line delta-chart__line--neg"
+          class="coaching-delta-chart__line coaching-delta-chart__line--neg"
           fill="none"
           :points="chart.linePoints"
           :clip-path="`url(#${clipId}-neg)`"
@@ -308,7 +308,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         <!-- Active crosshair -->
         <line
           v-if="activePoint"
-          class="delta-chart__cursor"
+          class="coaching-delta-chart__cursor"
           :x1="activePoint.x"
           :x2="activePoint.x"
           :y1="chart.padTop"
@@ -319,7 +319,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         <g v-for="pt in chart.mapped" :key="pt.idx">
           <circle
             ref="hitEls"
-            class="delta-chart__hit"
+            class="coaching-delta-chart__hit"
             role="button"
             :tabindex="activePoint?.idx === pt.idx ? 0 : -1"
             :aria-label="`${pt.minute} мин: ${pt.delta >= 0 ? '+' : ''}${formatSoulsExact(pt.delta)} от нормы`"
@@ -333,8 +333,8 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
           />
           <circle
             v-if="activePoint?.idx === pt.idx"
-            class="delta-chart__dot"
-            :class="pt.delta >= 0 ? 'delta-chart__dot--pos' : 'delta-chart__dot--neg'"
+            class="coaching-delta-chart__dot"
+            :class="pt.delta >= 0 ? 'coaching-delta-chart__dot--pos' : 'coaching-delta-chart__dot--neg'"
             :cx="pt.x"
             :cy="pt.y"
             r="4"
@@ -343,11 +343,11 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
       </svg>
     </div>
 
-    <div v-if="goldSources.length > 0" class="gold-breakdown">
+    <div v-if="goldSources.length > 0" class="coaching-gold-breakdown">
       <UiMeter :segments="goldMeterSegments" height="sm" aria-label="Источники душ" />
-      <ul class="gold-breakdown__legend">
-        <li v-for="seg in goldSources" :key="seg.key" class="gold-breakdown__item">
-          <span class="gold-breakdown__dot" :class="`gold-breakdown__dot--${seg.tone}`" aria-hidden="true" />
+      <ul class="coaching-gold-breakdown__legend">
+        <li v-for="seg in goldSources" :key="seg.key" class="coaching-gold-breakdown__item">
+          <span class="coaching-gold-breakdown__dot" :class="`coaching-gold-breakdown__dot--${seg.tone}`" aria-hidden="true" />
           <span>{{ seg.label }} {{ seg.pct }}%</span>
         </li>
       </ul>
@@ -356,13 +356,13 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 </template>
 
 <style lang="scss" scoped>
-.economy-visuals {
+.coaching-economy-chart {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
 }
 
-.delta-chart {
+.coaching-delta-chart {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -493,7 +493,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
       stroke-dasharray: 2 2;
     }
 
-    &:focus-visible + .delta-chart__dot {
+    &:focus-visible + .coaching-delta-chart__dot {
       stroke: var(--color-text-primary);
       stroke-width: 2.2;
     }
@@ -514,7 +514,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   }
 }
 
-.gold-breakdown {
+.coaching-gold-breakdown {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);

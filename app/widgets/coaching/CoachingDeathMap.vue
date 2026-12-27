@@ -4,21 +4,21 @@ import { formatCountRu } from '~~/shared/utils/pluralize'
 import { formatDuration, formatPhaseLabel } from '~/utils/formatters'
 
 const props = defineProps<{
-  deathPoints: DeathMapPoint[]
+  points: DeathMapPoint[]
   mapImage?: string | null
 }>()
 
-const selectedIndex = ref<number | null>(props.deathPoints[0]?.index ?? null)
+const selectedIndex = ref<number | null>(props.points[0]?.index ?? null)
 
 watch(
-  () => props.deathPoints,
+  () => props.points,
   (pts) => {
     selectedIndex.value = pts[0]?.index ?? null
   },
 )
 
 const selectedDeath = computed(() =>
-  props.deathPoints.find(p => p.index === selectedIndex.value) ?? props.deathPoints[0] ?? null,
+  props.points.find(p => p.index === selectedIndex.value) ?? props.points[0] ?? null,
 )
 
 function pointAriaLabel(pt: DeathMapPoint): string {
@@ -30,11 +30,11 @@ function pointAriaLabel(pt: DeathMapPoint): string {
 </script>
 
 <template>
-  <div class="death-map">
-    <div class="death-map__stage">
+  <div class="coaching-death-map">
+    <div class="coaching-death-map__stage">
       <img
         v-if="mapImage"
-        class="death-map__img"
+        class="coaching-death-map__img"
         :src="mapImage"
         alt=""
         aria-hidden="true"
@@ -44,15 +44,15 @@ function pointAriaLabel(pt: DeathMapPoint): string {
         decoding="async"
       >
       <svg
-        class="death-map__svg"
+        class="coaching-death-map__svg"
         viewBox="0 0 240 240"
         role="group"
-        :aria-label="`Карта смертей: ${formatCountRu(deathPoints.length, 'точка', 'точки', 'точек')}`"
+        :aria-label="`Карта смертей: ${formatCountRu(points.length, 'точка', 'точки', 'точек')}`"
       >
         <g
-          v-for="pt in deathPoints"
+          v-for="pt in points"
           :key="pt.index"
-          class="death-map__point"
+          class="coaching-death-map__point"
           tabindex="0"
           role="button"
           :aria-label="pointAriaLabel(pt)"
@@ -68,33 +68,33 @@ function pointAriaLabel(pt: DeathMapPoint): string {
             :cx="pt.xNorm * 240"
             :cy="pt.yNorm * 240"
             r="10"
-            class="death-map__burst"
+            class="coaching-death-map__burst"
           />
           <circle
             v-if="selectedDeath?.index === pt.index"
             :cx="pt.xNorm * 240"
             :cy="pt.yNorm * 240"
             r="8.5"
-            class="death-map__selected"
+            class="coaching-death-map__selected"
           />
           <circle
             :cx="pt.xNorm * 240"
             :cy="pt.yNorm * 240"
             r="5.5"
-            class="death-map__dot"
-            :class="`death-map__dot--${pt.phase}`"
+            class="coaching-death-map__dot"
+            :class="`coaching-death-map__dot--${pt.phase}`"
           />
         </g>
       </svg>
     </div>
 
-    <div class="death-map__legend">
-      <span><span class="death-map__swatch death-map__swatch--lane" aria-hidden="true" /> Линия</span>
-      <span><span class="death-map__swatch death-map__swatch--mid" aria-hidden="true" /> Мид</span>
-      <span><span class="death-map__swatch death-map__swatch--late" aria-hidden="true" /> Лейт</span>
+    <div class="coaching-death-map__legend">
+      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--lane" aria-hidden="true" /> Линия</span>
+      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--mid" aria-hidden="true" /> Мид</span>
+      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--late" aria-hidden="true" /> Лейт</span>
     </div>
 
-    <p v-if="selectedDeath" class="death-map__detail" aria-live="polite">
+    <p v-if="selectedDeath" class="coaching-death-map__detail" aria-live="polite">
       <strong>#{{ selectedDeath.index }}</strong>
       <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ formatPhaseLabel(selectedDeath.phase) }})</span>
       <span>· {{ selectedDeath.killerName }}</span>
@@ -104,7 +104,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
 </template>
 
 <style lang="scss" scoped>
-.death-map {
+.coaching-death-map {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -141,8 +141,8 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     cursor: pointer;
     outline: none;
 
-    &:hover .death-map__dot,
-    &:focus-visible .death-map__dot {
+    &:hover .coaching-death-map__dot,
+    &:focus-visible .coaching-death-map__dot {
       stroke: var(--color-text-primary);
       stroke-width: 2.2;
     }

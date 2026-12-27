@@ -58,6 +58,11 @@ export default defineNuxtConfig({
 
   css: ['~/assets/scss/main.scss'],
 
+  components: [
+    '~/components',
+    { path: '~/widgets', pathPrefix: false },
+  ],
+
   vite: {
     css: {
       preprocessorOptions: {

@@ -64,11 +64,11 @@ function handleSelect(accountId: number) {
 </script>
 
 <template>
-  <section class="roster" aria-labelledby="roster-heading">
+  <section class="match-roster" aria-labelledby="match-roster-heading">
     <!-- Compact quick-switcher (used in rail or collapsed state) -->
-    <div v-if="compact || (selectedAccountId !== null && !isExpanded)" class="roster-bar">
-      <div class="roster-bar__head">
-        <span id="roster-heading" class="roster-bar__label">
+    <div v-if="compact || (selectedAccountId !== null && !isExpanded)" class="match-roster-bar">
+      <div class="match-roster-bar__head">
+        <span id="match-roster-heading" class="match-roster-bar__label">
           <Users :size="13" :stroke-width="2" aria-hidden="true" />
           Герои матча
         </span>
@@ -84,39 +84,39 @@ function handleSelect(accountId: number) {
         </UiButton>
       </div>
 
-      <div class="roster-bar__teams">
+      <div class="match-roster-bar__teams">
         <div
           v-for="team in teams"
           :key="team.id"
-          class="roster-bar__faction"
-          :class="`roster-bar__faction--${team.mod}`"
+          class="match-roster-bar__faction"
+          :class="`match-roster-bar__faction--${team.mod}`"
         >
-          <p class="roster-bar__faction-name">
+          <p class="match-roster-bar__faction-name">
             {{ team.name }}
           </p>
-          <ul class="roster-bar__list" :aria-label="team.name">
+          <ul class="match-roster-bar__list" :aria-label="team.name">
             <li v-for="player in team.players" :key="player.accountId">
               <button
                 type="button"
-                class="hero-pill"
-                :class="{ 'hero-pill--selected': selectedAccountId === player.accountId }"
+                class="match-roster-pill"
+                :class="{ 'match-roster-pill--selected': selectedAccountId === player.accountId }"
                 :aria-pressed="selectedAccountId === player.accountId"
                 :title="`${player.hero.name} (${player.personaName}) · ${player.kills}/${player.deaths}/${player.assists}`"
                 @click="handleSelect(player.accountId)"
               >
                 <img
                   v-if="player.hero.smallImage || player.hero.cardImage"
-                  class="hero-pill__img"
+                  class="match-roster-pill__img"
                   :src="player.hero.smallImage || player.hero.cardImage"
                   alt=""
                   aria-hidden="true"
                   width="22"
                   height="22"
                 >
-                <span class="hero-pill__name">{{ player.hero.name }}</span>
+                <span class="match-roster-pill__name">{{ player.hero.name }}</span>
                 <Loader2
                   v-if="loadingAccountId === player.accountId"
-                  class="hero-pill__spinner"
+                  class="match-roster-pill__spinner"
                   :size="12"
                   :stroke-width="2.2"
                   aria-hidden="true"
@@ -130,8 +130,8 @@ function handleSelect(accountId: number) {
 
     <!-- Full 2-faction dossier roster -->
     <template v-else>
-      <header class="roster__header">
-        <h2 id="roster-heading" class="roster__title">
+      <header class="match-roster__header">
+        <h2 id="match-roster-heading" class="match-roster__title">
           {{ selectedAccountId === null ? 'Выберите героя для разбора' : 'Состав матча' }}
         </h2>
         <UiButton
@@ -146,16 +146,16 @@ function handleSelect(accountId: number) {
         </UiButton>
       </header>
 
-      <div class="roster__teams">
+      <div class="match-roster__teams">
         <section
           v-for="team in teams"
           :key="team.id"
-          class="roster-team"
-          :class="`roster-team--${team.mod}`"
+          class="match-roster-team"
+          :class="`match-roster-team--${team.mod}`"
           :aria-labelledby="`team-${team.mod}-heading`"
         >
-          <header class="roster-team__header">
-            <h3 :id="`team-${team.mod}-heading`" class="roster-team__name">
+          <header class="match-roster-team__header">
+            <h3 :id="`team-${team.mod}-heading`" class="match-roster-team__name">
               {{ team.name }}
             </h3>
             <UiBadge :tone="winningTeam === team.id ? 'good' : 'neutral'">
@@ -163,16 +163,16 @@ function handleSelect(accountId: number) {
             </UiBadge>
           </header>
 
-          <ul class="roster-team__list">
+          <ul class="match-roster-team__list">
             <li v-for="player in team.players" :key="player.accountId">
               <button
                 type="button"
-                class="player-card"
-                :class="{ 'player-card--selected': selectedAccountId === player.accountId }"
+                class="match-roster-player"
+                :class="{ 'match-roster-player--selected': selectedAccountId === player.accountId }"
                 :aria-pressed="selectedAccountId === player.accountId"
                 @click="handleSelect(player.accountId)"
               >
-                <span class="player-card__portrait">
+                <span class="match-roster-player__portrait">
                   <img
                     v-if="player.hero.smallImage || player.hero.cardImage"
                     :src="player.hero.smallImage || player.hero.cardImage"
@@ -182,14 +182,14 @@ function handleSelect(accountId: number) {
                     height="40"
                     loading="lazy"
                   >
-                  <span v-else class="player-card__fallback" aria-hidden="true">
+                  <span v-else class="match-roster-player__fallback" aria-hidden="true">
                     {{ player.hero.name.slice(0, 2) }}
                   </span>
                 </span>
 
-                <span class="player-card__identity">
-                  <span class="player-card__hero-row">
-                    <span class="player-card__hero">{{ player.hero.name }}</span>
+                <span class="match-roster-player__identity">
+                  <span class="match-roster-player__hero-row">
+                    <span class="match-roster-player__hero">{{ player.hero.name }}</span>
                     <UiBadge
                       v-if="selectedAccountId === player.accountId"
                       tone="soul"
@@ -197,23 +197,23 @@ function handleSelect(accountId: number) {
                       {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
                     </UiBadge>
                   </span>
-                  <span class="player-card__persona">{{ player.personaName }}</span>
+                  <span class="match-roster-player__persona">{{ player.personaName }}</span>
                 </span>
 
-                <span class="player-card__stats">
-                  <span class="player-card__stat">
+                <span class="match-roster-player__stats">
+                  <span class="match-roster-player__stat">
                     <span class="sr-only">
                       K/D/A
                     </span>
-                    <span class="player-card__kda">
+                    <span class="match-roster-player__kda">
                       {{ player.kills }} / {{ player.deaths }} / {{ player.assists }}
                     </span>
                   </span>
-                  <span class="player-card__stat">
+                  <span class="match-roster-player__stat">
                     <span class="sr-only">
                       Души
                     </span>
-                    <span class="player-card__souls">
+                    <span class="match-roster-player__souls">
                       <SoulIcon :size="12" />
                       {{ formatSouls(player.netWorth) }}
                     </span>
@@ -229,7 +229,7 @@ function handleSelect(accountId: number) {
 </template>
 
 <style lang="scss" scoped>
-.roster {
+.match-roster {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
@@ -260,7 +260,7 @@ function handleSelect(accountId: number) {
   }
 }
 
-.roster-bar {
+.match-roster-bar {
   @include dossier-surface;
 
   padding: var(--space-sm);
@@ -318,7 +318,7 @@ function handleSelect(accountId: number) {
   }
 }
 
-.hero-pill {
+.match-roster-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
@@ -372,7 +372,7 @@ function handleSelect(accountId: number) {
   }
 }
 
-.roster-team {
+.match-roster-team {
   @include dossier-surface;
 
   padding: var(--space-md);
@@ -410,7 +410,7 @@ function handleSelect(accountId: number) {
   }
 }
 
-.player-card {
+.match-roster-player {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;

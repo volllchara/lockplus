@@ -1,35 +1,41 @@
 <script setup lang="ts">
 import type { BuildInsight } from '~~/shared/types/deadlock'
 
-defineProps<{
-  insights: BuildInsight[]
-}>()
+withDefaults(
+  defineProps<{
+    insights: BuildInsight[]
+    headingId?: string
+  }>(),
+  {
+    headingId: 'threat-insights-heading',
+  },
+)
 </script>
 
 <template>
-  <UiPanel title="Главные выводы" heading-id="insights-heading">
-    <ol class="insights__list">
+  <UiPanel title="Главные выводы" :heading-id="headingId">
+    <ol class="threat-insights__list">
       <li
         v-for="insight in insights"
         :key="insight.id"
-        class="insight-item"
-        :class="`insight-item--${insight.severity}`"
+        class="threat-insight"
+        :class="`threat-insight--${insight.severity}`"
       >
-        <div class="insight-item__icon">
+        <div class="threat-insight__icon">
           <CategoryIcon :name="insight.iconKey" :size="18" />
         </div>
 
-        <div class="insight-item__content">
-          <h3 class="insight-item__title">
+        <div class="threat-insight__content">
+          <h3 class="threat-insight__title">
             {{ insight.title }}
           </h3>
-          <p class="insight-item__detail">
+          <p class="threat-insight__detail">
             {{ insight.detail }}
           </p>
 
           <ul
             v-if="insight.suggestedItems.length > 0"
-            class="insight-item__suggestions"
+            class="threat-insight__suggestions"
             aria-label="Рекомендуемые контр-предметы"
           >
             <li v-for="suggested in insight.suggestedItems" :key="suggested.id">
@@ -43,7 +49,7 @@ defineProps<{
 </template>
 
 <style lang="scss" scoped>
-.insights__list {
+.threat-insights__list {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-sm);
@@ -57,7 +63,7 @@ defineProps<{
   }
 }
 
-.insight-item {
+.threat-insight {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr);
   gap: var(--space-sm);

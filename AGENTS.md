@@ -76,9 +76,10 @@ In `docs/ai/decisions.md`, append new entries only (never rewrite history); AI m
 
 Architecture uses 3 runtime layers (`app/` / `server/` / `shared/`) plus `tests/`:
 
-- `app/`: Nuxt 4 client/SSR presentation layer (`pages/`, `layouts/`, `components/`, `components/ui/`, `composables/`, `utils/`, `assets/scss/`).
-  - `app/components/ui/`: domain-agnostic minimalist UI primitives (`Button`, `Badge`, `Panel`, `Segmented`, `Input`, `Select`, `State` - auto-imported as `Ui*`). MUST NOT import `server/` or embed domain logic.
-  - `app/components/`: domain UI components (`MatchRoster`, `BuildComparison`, `ItemCard`, `ItemChip`, `InvestmentComparison`, `ThreatProfileCard`, `BuildInsights`, `MatchSearchForm`, `CategoryIcon`, `SoulIcon`). MUST reuse `Ui*` primitives instead of hand-styling buttons, badges, inputs, selects, or panels.
+- `app/`: Nuxt 4 client/SSR presentation layer (`pages/`, `layouts/`, `components/`, `components/ui/`, `widgets/`, `composables/`, `utils/`, `assets/scss/`).
+  - `app/components/ui/`: domain-agnostic minimalist UI primitives (`Button`, `Badge`, `Panel`, `Segmented`, `Input`, `Select`, `State`, `Stat`, `Meter`, `Popover` - auto-imported as `Ui*`). MUST NOT import `server/` or embed domain logic.
+  - `app/components/`: reusable game-domain primitives (`CategoryIcon`, `SoulIcon`, `ItemChip`).
+  - `app/widgets/`: composite domain widgets grouped by domain area (`match/`, `build/`, `coaching/`, `threats/`), registered in `nuxt.config.ts` with `pathPrefix: false`. MUST reuse `Ui*` primitives instead of hand-styling buttons, badges, inputs, selects, or panels.
   - `app/pages/`: route composition (`index.vue`, `match/[id]/index.vue`, `match/[id]/card.vue`). MUST NOT call external Deadlock API directly; always fetch via `/api/*` Nitro routes.
 - `server/`: Nitro API routes (`server/api/**`) and Deadlock API integration (`server/utils/deadlock-client.ts`) with bounded in-memory caching and ClickHouse concurrency limiting. MUST NOT import from `app/`.
 - `shared/`: pure, framework-agnostic TypeScript (`types/`, `analyzer/`, `utils/`, `constants/`, `generated/`). Contains pure match analysis algorithms (`recommend-build.ts`, `optimizer.ts`, `threat-profile.ts`, `investments.ts`, `purchase-order.ts`, `item-tags.ts`, `ranks.ts`, `upgrade-chains.ts`). MUST NOT import `vue`, `nuxt`, `h3`, `app/`, or `server/`.

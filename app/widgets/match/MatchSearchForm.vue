@@ -74,20 +74,20 @@ async function handleSubmit() {
 
 <template>
   <form
-    class="match-search"
-    :class="{ 'match-search--compact': compact }"
+    class="match-search-form"
+    :class="{ 'match-search-form--compact': compact }"
     novalidate
     @submit.prevent="handleSubmit"
   >
     <label
       v-if="!compact"
-      class="match-search__label"
+      class="match-search-form__label"
       :for="inputId"
     >
       ID матча Deadlock
     </label>
 
-    <div class="match-search__row">
+    <div class="match-search-form__row">
       <UiInput
         :id="inputId"
         v-model="matchIdInput"
@@ -106,7 +106,7 @@ async function handleSubmit() {
       </UiInput>
 
       <UiButton
-        class="match-search__submit"
+        class="match-search-form__submit"
         type="submit"
         variant="primary"
         :size="compact ? 'md' : 'lg'"
@@ -120,7 +120,7 @@ async function handleSubmit() {
 </template>
 
 <style lang="scss" scoped>
-.match-search {
+.match-search-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -145,7 +145,7 @@ async function handleSubmit() {
     flex-shrink: 0;
   }
 
-  &--compact .match-search__row {
+  &--compact .match-search-form__row {
     flex-direction: row;
     align-items: flex-start;
   }

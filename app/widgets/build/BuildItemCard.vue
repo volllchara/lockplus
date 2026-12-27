@@ -75,16 +75,16 @@ const formattedPickRate = computed(() => {
 
 <template>
   <article
-    class="item-card"
+    class="build-item-card"
     :class="[
-      `item-card--${item.slotType}`,
-      status ? `item-card--status-${status}` : null,
+      `build-item-card--${item.slotType}`,
+      status ? `build-item-card--status-${status}` : null,
     ]"
   >
-    <div class="item-card__art-wrap">
+    <div class="build-item-card__art-wrap">
       <img
         v-if="item.shopImage || item.image"
-        class="item-card__art"
+        class="build-item-card__art"
         :src="item.shopImage || item.image"
         alt=""
         aria-hidden="true"
@@ -93,22 +93,22 @@ const formattedPickRate = computed(() => {
         loading="lazy"
         decoding="async"
       >
-      <span v-else class="item-card__art-fallback" aria-hidden="true">
+      <span v-else class="build-item-card__art-fallback" aria-hidden="true">
         <CategoryIcon :name="item.slotType" :size="20" />
       </span>
 
-      <span class="item-card__tier" :aria-label="`Тир ${item.tier}`">
+      <span class="build-item-card__tier" :aria-label="`Тир ${item.tier}`">
         {{ tierRoman }}
       </span>
     </div>
 
-    <div class="item-card__body">
-      <div class="item-card__top">
-        <component :is="headingTag" class="item-card__name">
+    <div class="build-item-card__body">
+      <div class="build-item-card__top">
+        <component :is="headingTag" class="build-item-card__name">
           {{ item.name }}
         </component>
 
-        <div class="item-card__right">
+        <div class="build-item-card__right">
           <UiBadge v-if="item.isActive" tone="neutral" title="Активный предмет">
             Акт.
           </UiBadge>
@@ -120,28 +120,28 @@ const formattedPickRate = computed(() => {
           </UiBadge>
           <UiPopover
             v-if="item.summary"
-            class="item-card__info"
+            class="build-item-card__info"
             :label="`Описание предмета ${item.name}`"
           >
             <template #trigger>
               <Info :size="14" :stroke-width="2" aria-hidden="true" />
             </template>
-            <p class="item-card__pop-title">
+            <p class="build-item-card__pop-title">
               {{ item.name }}
             </p>
-            <p class="item-card__pop-text">
+            <p class="build-item-card__pop-text">
               {{ item.summary }}
             </p>
           </UiPopover>
         </div>
       </div>
 
-      <dl class="item-card__meta">
-        <div class="item-card__meta-pair">
+      <dl class="build-item-card__meta">
+        <div class="build-item-card__meta-pair">
           <dt class="sr-only">
             Стоимость
           </dt>
-          <dd class="item-card__cost">
+          <dd class="build-item-card__cost">
             <SoulIcon :size="11" />
             {{ formatSoulsExact(item.cost) }}
           </dd>
@@ -149,17 +149,17 @@ const formattedPickRate = computed(() => {
 
         <div
           v-if="wpaLow !== null && wpaLow !== undefined && Math.abs(wpaLow) >= 0.2"
-          class="item-card__meta-pair"
+          class="build-item-card__meta-pair"
         >
           <dt class="sr-only">
             Чистый вклад в вероятность победы (WPA)
           </dt>
           <dd
-            class="item-card__wr"
+            class="build-item-card__wr"
             :class="wpaLow > 0
-              ? 'item-card__wr--pos'
+              ? 'build-item-card__wr--pos'
               : status === 'replace'
-                ? 'item-card__wr--neg'
+                ? 'build-item-card__wr--neg'
                 : null"
           >
             {{ wpaLow > 0 ? '+' : '' }}{{ wpaLow.toFixed(1) }}% WPA
@@ -167,53 +167,53 @@ const formattedPickRate = computed(() => {
         </div>
         <div
           v-else-if="flowWinRateDelta !== null && flowWinRateDelta !== undefined && Math.abs(flowWinRateDelta) >= 0.2"
-          class="item-card__meta-pair"
+          class="build-item-card__meta-pair"
         >
           <dt class="sr-only">
             Влияние на винрейт
           </dt>
           <dd
-            class="item-card__wr"
+            class="build-item-card__wr"
             :class="flowWinRateDelta > 0
-              ? 'item-card__wr--pos'
+              ? 'build-item-card__wr--pos'
               : status === 'replace'
-                ? 'item-card__wr--neg'
+                ? 'build-item-card__wr--neg'
                 : null"
           >
             {{ flowWinRateDelta > 0 ? '+' : '' }}{{ flowWinRateDelta.toFixed(1) }}% WR
           </dd>
         </div>
-        <div v-else-if="matchupWinRate !== null && matchupWinRate !== undefined" class="item-card__meta-pair">
+        <div v-else-if="matchupWinRate !== null && matchupWinRate !== undefined" class="build-item-card__meta-pair">
           <dt class="sr-only">
             Винрейт против пика
           </dt>
-          <dd class="item-card__wr item-card__wr--pos">
+          <dd class="build-item-card__wr build-item-card__wr--pos">
             {{ matchupWinRate.toFixed(1) }}% против пика
           </dd>
         </div>
-        <div v-else-if="winRate !== null && winRate !== undefined" class="item-card__meta-pair">
+        <div v-else-if="winRate !== null && winRate !== undefined" class="build-item-card__meta-pair">
           <dt class="sr-only">
             Средний винрейт
           </dt>
-          <dd class="item-card__wr">
+          <dd class="build-item-card__wr">
             {{ winRate.toFixed(1) }}% WR
           </dd>
         </div>
 
-        <div v-if="formattedPickRate !== null" class="item-card__meta-pair">
+        <div v-if="formattedPickRate !== null" class="build-item-card__meta-pair">
           <dt class="sr-only">
             Пикрейт на ранге
           </dt>
-          <dd class="item-card__muted">
+          <dd class="build-item-card__muted">
             {{ formattedPickRate }}% пик
           </dd>
         </div>
 
-        <div v-if="timeS !== null && timeS !== undefined" class="item-card__meta-pair">
+        <div v-if="timeS !== null && timeS !== undefined" class="build-item-card__meta-pair">
           <dt class="sr-only">
             {{ timeLabel || 'Время покупки' }}
           </dt>
-          <dd class="item-card__muted">
+          <dd class="build-item-card__muted">
             <time :datetime="`PT${Math.round(timeS)}S`">
               {{ timeLabel ? `${timeLabel} ` : '' }}{{ formatDuration(timeS) }}
             </time>
@@ -221,12 +221,12 @@ const formattedPickRate = computed(() => {
         </div>
       </dl>
 
-      <p v-if="upgradesFrom && upgradesFrom.length > 0" class="item-card__upgrade">
+      <p v-if="upgradesFrom && upgradesFrom.length > 0" class="build-item-card__upgrade">
         <ArrowUpRight :size="12" :stroke-width="2" aria-hidden="true" />
         Из: {{ upgradesFrom.join(' + ') }}
       </p>
 
-      <p v-if="note" class="item-card__note">
+      <p v-if="note" class="build-item-card__note">
         {{ note }}
       </p>
     </div>
@@ -234,7 +234,7 @@ const formattedPickRate = computed(() => {
 </template>
 
 <style lang="scss" scoped>
-.item-card {
+.build-item-card {
   position: relative;
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr);
@@ -256,17 +256,17 @@ const formattedPickRate = computed(() => {
     border-bottom-color: var(--color-border-default);
   }
 
-  &--weapon .item-card__art-wrap {
+  &--weapon .build-item-card__art-wrap {
     background: var(--color-weapon-deep);
     border-color: var(--color-weapon-border);
   }
 
-  &--vitality .item-card__art-wrap {
+  &--vitality .build-item-card__art-wrap {
     background: var(--color-vitality-deep);
     border-color: var(--color-vitality-border);
   }
 
-  &--spirit .item-card__art-wrap {
+  &--spirit .build-item-card__art-wrap {
     background: var(--color-spirit-deep);
     border-color: var(--color-spirit-border);
   }
@@ -419,7 +419,7 @@ const formattedPickRate = computed(() => {
 }
 
 @media print {
-  .item-card {
+  .build-item-card {
     grid-template-columns: 38px minmax(0, 1fr);
     padding: var(--space-xs);
     break-inside: avoid;

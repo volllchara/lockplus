@@ -179,7 +179,7 @@ const remainingInsights = computed(() => {
     <!-- Complete Printable Full Analysis Report -->
     <article v-else-if="analysis" class="full-report" aria-labelledby="report-hero-title">
       <div class="report-block">
-        <HeroDossier
+        <MatchHeroDossier
           :analysis="analysis"
           layout="banner"
           heading-tag="h1"
@@ -199,15 +199,15 @@ const remainingInsights = computed(() => {
       </UiPanel>
 
       <div class="report-block">
-        <InvestmentComparison :investments="analysis.investments" />
+        <BuildInvestments :investments="analysis.investments" />
       </div>
 
       <div class="report-block">
-        <ThreatProfileCard :threat="analysis.threatProfile" />
+        <ThreatProfile :threat="analysis.threatProfile" />
       </div>
 
       <div v-if="remainingInsights.length > 0" class="report-block">
-        <BuildInsights :insights="remainingInsights" />
+        <ThreatInsights :insights="remainingInsights" />
       </div>
 
       <div class="report-block report-block--flow">
@@ -221,7 +221,7 @@ const remainingInsights = computed(() => {
       </div>
 
       <div class="report-block">
-        <EnemyItemsList :enemies="analysis.enemies" heading-id="report-enemies-heading" />
+        <ThreatEnemyItems :enemies="analysis.enemies" heading-id="report-enemies-heading" />
       </div>
 
       <footer class="report-foot">

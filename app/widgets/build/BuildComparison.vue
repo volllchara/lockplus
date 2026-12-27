@@ -8,7 +8,7 @@ import type {
 } from '~~/shared/types/deadlock'
 import { formatDuration, formatSoulsExact, formatStageLabel } from '~/utils/formatters'
 
-type GroupMode = 'stage' | 'order'
+export type BuildGroupMode = 'stage' | 'order'
 
 const props = withDefaults(
   defineProps<{
@@ -16,19 +16,21 @@ const props = withDefaults(
     recommendedBuild: RecommendedItem[]
     purchaseOrder?: PurchaseStep[]
     missedHighImpactItems: RecommendedItem[]
-    initialGroupMode?: GroupMode
+    initialGroupMode?: BuildGroupMode
+    headingId?: string
   }>(),
   {
     purchaseOrder: () => [],
     initialGroupMode: 'stage',
+    headingId: 'build-comparison-heading',
   },
 )
 
 const emit = defineEmits<{
-  'update:groupMode': [mode: GroupMode]
+  'update:groupMode': [mode: BuildGroupMode]
 }>()
 
-const groupMode = ref<GroupMode>(props.initialGroupMode)
+const groupMode = ref<BuildGroupMode>(props.initialGroupMode)
 
 watch(
   () => props.initialGroupMode,
@@ -40,7 +42,7 @@ watch(
 const groupModeModel = computed({
   get: () => groupMode.value,
   set: (val: string) => {
-    const mode: GroupMode = val === 'order'
+    const mode: BuildGroupMode = val === 'order'
       ? 'order'
       : 'stage'
     groupMode.value = mode
@@ -113,16 +115,16 @@ const actualGroups = computed(() =>
 </script>
 
 <template>
-  <section class="comparison" aria-labelledby="build-comparison-heading">
-    <header class="comparison__header">
-      <h2 id="build-comparison-heading" class="comparison__title">
+  <section class="build-comparison" :aria-labelledby="headingId">
+    <header class="build-comparison__header">
+      <h2 :id="headingId" class="build-comparison__title">
         Сравнение билда
       </h2>
 
       <UiSegmented
         v-if="groupModeOptions.length > 1"
         v-model="groupModeModel"
-        class="view-switch"
+        class="build-comparison__switch"
         :options="groupModeOptions"
         legend="Режим отображения билда"
         size="sm"
@@ -134,14 +136,14 @@ const actualGroups = computed(() =>
       v-if="missedHighImpactItems.length > 0"
       as="aside"
       title="Топ пропущенных предметов"
-      heading-id="missed-heading"
+      heading-id="build-missed-heading"
       heading-tag="h3"
       tone="accent"
       padding="md"
     >
-      <ul class="missed-list">
+      <ul class="build-missed">
         <li v-for="entry in missedHighImpactItems.slice(0, 4)" :key="entry.item.id">
-          <ItemCard
+          <BuildItemCard
             :item="entry.item"
             status="missing"
             :role="entry.role"
@@ -160,7 +162,7 @@ const actualGroups = computed(() =>
     <!-- Step-by-step purchase progression -->
     <section
       v-if="groupMode === 'order' && purchaseStageGroups.length > 0"
-      class="order-timeline"
+      class="build-timeline"
       aria-label="Пошаговая закупка от 800 душ"
     >
       <UiPanel
@@ -170,22 +172,22 @@ const actualGroups = computed(() =>
         heading-tag="h3"
         padding="md"
       >
-        <ol class="order-stage__list">
+        <ol class="build-order-stage__list">
           <li
             v-for="step in stageGroup.steps"
             :key="`${step.step}-${step.item.id}`"
-            class="order-step"
+            class="build-order-step"
             :class="[
-              `order-step--${step.item.slotType}`,
-              step.wasBought ? 'order-step--bought' : 'order-step--missed',
+              `build-order-step--${step.item.slotType}`,
+              step.wasBought ? 'build-order-step--bought' : 'build-order-step--missed',
             ]"
           >
-            <span class="order-step__num">#{{ step.step }}</span>
+            <span class="build-order-step__num">#{{ step.step }}</span>
 
-            <div class="order-step__art-wrap">
+            <div class="build-order-step__art-wrap">
               <img
                 v-if="step.item.shopImage || step.item.image"
-                class="order-step__art"
+                class="build-order-step__art"
                 :src="step.item.shopImage || step.item.image"
                 alt=""
                 aria-hidden="true"
@@ -197,9 +199,9 @@ const actualGroups = computed(() =>
               <CategoryIcon v-else :name="step.item.slotType" :size="18" />
             </div>
 
-            <div class="order-step__body">
-              <div class="order-step__head">
-                <strong class="order-step__name">{{ step.item.name }}</strong>
+            <div class="build-order-step__body">
+              <div class="build-order-step__head">
+                <strong class="build-order-step__name">{{ step.item.name }}</strong>
                 <UiBadge :tone="formatStepAction(step.action).tone">
                   {{ formatStepAction(step.action).label }}
                 </UiBadge>
@@ -208,24 +210,24 @@ const actualGroups = computed(() =>
                 </UiBadge>
               </div>
 
-              <div class="order-step__meta">
-                <span class="order-step__cost">
+              <div class="build-order-step__meta">
+                <span class="build-order-step__cost">
                   <SoulIcon :size="11" />
                   +{{ formatSoulsExact(step.incrementalCost) }}
                 </span>
                 <span>Всего: {{ formatSoulsExact(step.cumulativeSouls) }}</span>
-                <span v-if="step.upgradesFrom" class="order-step__chain">
+                <span v-if="step.upgradesFrom" class="build-order-step__chain">
                   Из: {{ step.upgradesFrom.name }}
                 </span>
-                <span v-else-if="step.upgradesInto" class="order-step__chain">
+                <span v-else-if="step.upgradesInto" class="build-order-step__chain">
                   → {{ step.upgradesInto }}
                 </span>
-                <span v-if="step.replacesTempItem" class="order-step__replace">
+                <span v-if="step.replacesTempItem" class="build-order-step__replace">
                   Продать: {{ step.replacesTempItem }}
                 </span>
               </div>
 
-              <p class="order-step__reason">
+              <p class="build-order-step__reason">
                 {{ step.reason }}
               </p>
             </div>
@@ -235,7 +237,7 @@ const actualGroups = computed(() =>
     </section>
 
     <!-- Side-by-side comparison -->
-    <div v-else class="comparison__columns">
+    <div v-else class="build-comparison__columns">
       <UiPanel
         :title="`Рекомендуемый (${recommendedBuild.length})`"
         heading-id="optimal-col-heading"
@@ -261,7 +263,7 @@ const actualGroups = computed(() =>
             </h4>
             <ul class="build-group__list">
               <li v-for="rec in group.items" :key="rec.item.id">
-                <ItemCard
+                <BuildItemCard
                   heading-tag="h5"
                   :item="rec.item"
                   :status="rec.wasBought ? 'keep' : 'missing'"
@@ -310,7 +312,7 @@ const actualGroups = computed(() =>
             </h4>
             <ul class="build-group__list">
               <li v-for="owned in group.items" :key="owned.item.id">
-                <ItemCard
+                <BuildItemCard
                   heading-tag="h5"
                   :item="owned.item"
                   :status="owned.status"
@@ -330,7 +332,7 @@ const actualGroups = computed(() =>
 </template>
 
 <style lang="scss" scoped>
-.comparison {
+.build-comparison {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
@@ -366,7 +368,7 @@ const actualGroups = computed(() =>
   }
 }
 
-.missed-list {
+.build-missed {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-xs);
@@ -419,13 +421,13 @@ const actualGroups = computed(() =>
   }
 }
 
-.order-timeline {
+.build-timeline {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
 }
 
-.order-stage__list {
+.build-order-stage__list {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-xs);
@@ -439,7 +441,7 @@ const actualGroups = computed(() =>
   }
 }
 
-.order-step {
+.build-order-step {
   display: grid;
   grid-template-columns: 28px 38px minmax(0, 1fr);
   gap: var(--space-xs);
@@ -537,7 +539,7 @@ const actualGroups = computed(() =>
 }
 
 @media print {
-  .view-switch {
+  .build-comparison__switch {
     display: none;
   }
 }

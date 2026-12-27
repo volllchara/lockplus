@@ -35,26 +35,26 @@ const rankSampleSub = computed(() => {
 
 <template>
   <article
-    class="hero-dossier"
+    class="match-hero-dossier"
     :class="[
-      `hero-dossier--${layout}`,
-      analysis.player.team === 0 ? 'hero-dossier--amber' : 'hero-dossier--sapphire',
-      { 'hero-dossier--loading': loading },
+      `match-hero-dossier--${layout}`,
+      analysis.player.team === 0 ? 'match-hero-dossier--amber' : 'match-hero-dossier--sapphire',
+      { 'match-hero-dossier--loading': loading },
     ]"
     :aria-labelledby="headingId"
     :aria-busy="loading ? 'true' : undefined"
   >
-    <div v-if="analysis.player.hero.backgroundImage" class="hero-dossier__backdrop" aria-hidden="true">
+    <div v-if="analysis.player.hero.backgroundImage" class="match-hero-dossier__backdrop" aria-hidden="true">
       <img
-        class="hero-dossier__bg"
+        class="match-hero-dossier__bg"
         :src="analysis.player.hero.backgroundImage"
         alt=""
       >
     </div>
 
-    <div class="hero-dossier__inner">
-      <div class="hero-dossier__identity">
-        <figure class="hero-dossier__portrait">
+    <div class="match-hero-dossier__inner">
+      <div class="match-hero-dossier__identity">
+        <figure class="match-hero-dossier__portrait">
           <img
             v-if="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
             :src="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
@@ -65,24 +65,24 @@ const rankSampleSub = computed(() => {
           >
         </figure>
 
-        <div class="hero-dossier__titles">
-          <p v-if="layout === 'banner'" class="hero-dossier__eyebrow">
-            <span class="hero-dossier__brand">LOCK<span>+</span></span>
+        <div class="match-hero-dossier__titles">
+          <p v-if="layout === 'banner'" class="match-hero-dossier__eyebrow">
+            <span class="match-hero-dossier__brand">LOCK<span>+</span></span>
             <span aria-hidden="true">/</span>
             <span>Матч #{{ analysis.matchId }}</span>
             <span aria-hidden="true">/</span>
             <time :datetime="`PT${analysis.durationS}S`">{{ formatDuration(analysis.durationS) }}</time>
           </p>
 
-          <component :is="headingTag" :id="headingId" class="hero-dossier__hero">
+          <component :is="headingTag" :id="headingId" class="match-hero-dossier__hero">
             {{ analysis.player.hero.name }}
           </component>
 
-          <p class="hero-dossier__persona" :title="analysis.player.personaName">
+          <p class="match-hero-dossier__persona" :title="analysis.player.personaName">
             {{ analysis.player.personaName }}
           </p>
 
-          <div class="hero-dossier__badges">
+          <div class="match-hero-dossier__badges">
             <UiBadge :tone="analysis.player.won ? 'good' : 'danger'">
               {{ analysis.player.won ? 'Победа' : 'Поражение' }}
             </UiBadge>
@@ -93,13 +93,13 @@ const rankSampleSub = computed(() => {
         </div>
       </div>
 
-      <div class="hero-dossier__score-block">
-        <div class="hero-dossier__score">
-          <span class="hero-dossier__score-val">{{ analysis.buildAlignmentScore }}%</span>
-          <span class="hero-dossier__score-lbl">Эффективность билда</span>
+      <div class="match-hero-dossier__score-block">
+        <div class="match-hero-dossier__score">
+          <span class="match-hero-dossier__score-val">{{ analysis.buildAlignmentScore }}%</span>
+          <span class="match-hero-dossier__score-lbl">Эффективность билда</span>
         </div>
 
-        <dl v-if="analysis.efficiencyBreakdown" class="hero-dossier__breakdown">
+        <dl v-if="analysis.efficiencyBreakdown" class="match-hero-dossier__breakdown">
           <UiStat
             label="Полезность"
             :value="`${analysis.efficiencyBreakdown.utilityRatioPct}%`"
@@ -129,7 +129,7 @@ const rankSampleSub = computed(() => {
         </dl>
       </div>
 
-      <dl class="hero-dossier__kpis">
+      <dl class="match-hero-dossier__kpis">
         <UiStat
           label="K / D / A"
           :value="`${analysis.player.kills} / ${analysis.player.deaths} / ${analysis.player.assists}`"
@@ -156,7 +156,7 @@ const rankSampleSub = computed(() => {
         </UiStat>
       </dl>
 
-      <div v-if="$slots.controls" class="hero-dossier__controls">
+      <div v-if="$slots.controls" class="match-hero-dossier__controls">
         <slot name="controls" />
       </div>
     </div>
@@ -164,7 +164,7 @@ const rankSampleSub = computed(() => {
 </template>
 
 <style lang="scss" scoped>
-.hero-dossier {
+.match-hero-dossier {
   position: relative;
 
   @include dossier-surface;
@@ -210,7 +210,7 @@ const rankSampleSub = computed(() => {
     background: linear-gradient(180deg, var(--color-scrim-mid), var(--color-scrim-strong));
   }
 
-  &--banner .hero-dossier__inner {
+  &--banner .match-hero-dossier__inner {
     @include bp-md {
       display: grid;
       grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
@@ -346,7 +346,7 @@ const rankSampleSub = computed(() => {
     }
   }
 
-  &--banner .hero-dossier__kpis {
+  &--banner .match-hero-dossier__kpis {
     grid-column: 1 / -1;
 
     @include bp-sm {

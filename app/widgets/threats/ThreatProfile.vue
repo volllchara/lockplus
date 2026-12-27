@@ -7,9 +7,15 @@ import {
 } from '~~/shared/constants/analysis-thresholds'
 import { formatSeverityLabel, severityToBadgeTone } from '~/utils/formatters'
 
-const props = defineProps<{
-  threat: ThreatProfile
-}>()
+const props = withDefaults(
+  defineProps<{
+    threat: ThreatProfile
+    headingId?: string
+  }>(),
+  {
+    headingId: 'threat-profile-heading',
+  },
+)
 
 const economyLabel = computed(() => {
   const diff = props.threat.context.netWorthDiffPct
@@ -71,17 +77,17 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 </script>
 
 <template>
-  <UiPanel title="Профиль угроз" heading-id="threat-profile-heading">
+  <UiPanel title="Профиль угроз" :heading-id="headingId">
     <!-- Incoming damage bar -->
-    <div class="damage-split">
-      <div class="damage-split__head">
-        <span class="damage-split__label">
+    <div class="threat-damage">
+      <div class="threat-damage__head">
+        <span class="threat-damage__label">
           Входящий урон по тебе
-          <span v-if="threat.incomingDamage.mitigated" class="damage-split__note">
+          <span v-if="threat.incomingDamage.mitigated" class="threat-damage__note">
             (до резистов · заблокировано {{ threat.incomingDamage.mitigated.total.toLocaleString('ru-RU') }})
           </span>
         </span>
-        <span class="damage-split__total">
+        <span class="threat-damage__total">
           {{ threat.incomingDamage.total.toLocaleString('ru-RU') }} ед.
         </span>
       </div>
@@ -92,8 +98,8 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
         :aria-label="`Входящий урон: Bullet ${threat.incomingDamage.bulletPct}%, Spirit ${threat.incomingDamage.spiritPct}%, Melee ${threat.incomingDamage.meleePct}%`"
       />
 
-      <dl class="damage-split__legend">
-        <div class="damage-split__legend-item">
+      <dl class="threat-damage__legend">
+        <div class="threat-damage__legend-item">
           <dt>
             <CategoryIcon name="bulletDamage" :size="14" />
             Bullet
@@ -104,7 +110,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           </dd>
         </div>
 
-        <div class="damage-split__legend-item">
+        <div class="threat-damage__legend-item">
           <dt>
             <CategoryIcon name="spiritDamage" :size="14" />
             Spirit
@@ -115,7 +121,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           </dd>
         </div>
 
-        <div class="damage-split__legend-item">
+        <div class="threat-damage__legend-item">
           <dt>
             <CategoryIcon name="meleeDamage" :size="14" />
             Melee
@@ -126,7 +132,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           </dd>
         </div>
 
-        <div v-if="threat.incomingDamage.lethal" class="damage-split__legend-item damage-split__legend-item--lethal">
+        <div v-if="threat.incomingDamage.lethal" class="threat-damage__legend-item threat-damage__legend-item--lethal">
           <dt>Летальный урон:</dt>
           <dd>
             {{ threat.incomingDamage.lethal.bulletPct }}% Bullet /
@@ -137,18 +143,18 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     </div>
 
     <!-- Phase breakdown -->
-    <div v-if="phaseRows.length > 0" class="phase-strip">
-      <div v-for="phase in phaseRows" :key="phase.key" class="phase-card">
-        <div class="phase-card__head">
-          <span class="phase-card__title">{{ phase.label }}</span>
-          <span class="phase-card__total">{{ phase.data.total.toLocaleString('ru-RU') }}</span>
+    <div v-if="phaseRows.length > 0" class="threat-phases">
+      <div v-for="phase in phaseRows" :key="phase.key" class="threat-phase">
+        <div class="threat-phase__head">
+          <span class="threat-phase__title">{{ phase.label }}</span>
+          <span class="threat-phase__total">{{ phase.data.total.toLocaleString('ru-RU') }}</span>
         </div>
         <UiMeter
           :segments="phase.segments"
           height="xs"
           :aria-label="`${phase.label}: Bullet ${phase.data.bulletPct}%, Spirit ${phase.data.spiritPct}%, Melee ${phase.data.meleePct}%`"
         />
-        <div class="phase-card__pcts">
+        <div class="threat-phase__pcts">
           <span>B {{ phase.data.bulletPct }}%</span>
           <span>S {{ phase.data.spiritPct }}%</span>
           <span v-if="phase.data.meleePct > 0">M {{ phase.data.meleePct }}%</span>
@@ -244,27 +250,27 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     </dl>
 
     <!-- Top-5 Incoming Damage Sources -->
-    <div v-if="threat.incomingDamage.topSources && threat.incomingDamage.topSources.length > 0" class="top-sources">
-      <h3 class="top-sources__heading">
+    <div v-if="threat.incomingDamage.topSources && threat.incomingDamage.topSources.length > 0" class="threat-sources">
+      <h3 class="threat-sources__heading">
         Топ источников урона по тебе
       </h3>
-      <ul class="top-sources__list">
+      <ul class="threat-sources__list">
         <li
           v-for="src in threat.incomingDamage.topSources"
           :key="`${src.dealerSlot}-${src.sourceName}`"
-          class="top-sources__item"
-          :class="`top-sources__item--${src.damageType}`"
+          class="threat-sources__item"
+          :class="`threat-sources__item--${src.damageType}`"
         >
-          <div class="top-sources__info">
-            <span class="top-sources__hero">{{ src.heroName }}</span>
-            <span class="top-sources__name">{{ src.label }}</span>
+          <div class="threat-sources__info">
+            <span class="threat-sources__hero">{{ src.heroName }}</span>
+            <span class="threat-sources__name">{{ src.label }}</span>
           </div>
-          <div class="top-sources__nums">
+          <div class="threat-sources__nums">
             <UiBadge tone="neutral">
               {{ sourceTypeLabel(src.damageType) }}
             </UiBadge>
-            <strong class="top-sources__dmg">{{ src.damage.toLocaleString('ru-RU') }}</strong>
-            <span v-if="src.lethalDamage > 0" class="top-sources__lethal">
+            <strong class="threat-sources__dmg">{{ src.damage.toLocaleString('ru-RU') }}</strong>
+            <span v-if="src.lethalDamage > 0" class="threat-sources__lethal">
               летал. {{ src.lethalDamage.toLocaleString('ru-RU') }}
             </span>
           </div>
@@ -316,7 +322,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 </template>
 
 <style lang="scss" scoped>
-.damage-split {
+.threat-damage {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -384,7 +390,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   }
 }
 
-.phase-strip {
+.threat-phases {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-xs);
@@ -394,7 +400,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   }
 }
 
-.phase-card {
+.threat-phase {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -517,7 +523,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   }
 }
 
-.top-sources {
+.threat-sources {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);

@@ -22,16 +22,16 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
 </script>
 
 <template>
-  <ol class="action-list" :class="{ 'action-list--compact': compact }">
+  <ol class="coaching-action-list" :class="{ 'coaching-action-list--compact': compact }">
     <li
       v-for="(action, idx) in actions"
       :key="action.id"
-      class="action-card"
-      :class="`action-card--${action.priority}`"
+      class="coaching-action-card"
+      :class="`coaching-action-card--${action.priority}`"
     >
-      <div class="action-card__head">
-        <span class="action-card__num">{{ String(idx + 1).padStart(2, '0') }}</span>
-        <div class="action-card__badges">
+      <div class="coaching-action-card__head">
+        <span class="coaching-action-card__num">{{ String(idx + 1).padStart(2, '0') }}</span>
+        <div class="coaching-action-card__badges">
           <UiBadge :tone="severityToBadgeTone(action.priority)">
             {{ DIMENSION_LABELS[action.dimension] }}
           </UiBadge>
@@ -41,17 +41,17 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
         </div>
       </div>
 
-      <h3 class="action-card__title">
+      <h3 class="coaching-action-card__title">
         {{ action.title }}
       </h3>
 
-      <p class="action-card__evidence">
+      <p class="coaching-action-card__evidence">
         {{ action.evidence }}
       </p>
 
       <ul
         v-if="action.suggestedItems && action.suggestedItems.length > 0"
-        class="action-card__items"
+        class="coaching-action-card__items"
         aria-label="Рекомендуемые предметы"
       >
         <li v-for="item in action.suggestedItems" :key="item.id">
@@ -59,7 +59,7 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
         </li>
       </ul>
 
-      <p class="action-card__rec">
+      <p class="coaching-action-card__rec">
         {{ action.recommendation }}
       </p>
     </li>
@@ -67,7 +67,7 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
 </template>
 
 <style lang="scss" scoped>
-.action-list {
+.coaching-action-list {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-sm);
@@ -87,7 +87,7 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
   }
 }
 
-.action-card {
+.coaching-action-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);

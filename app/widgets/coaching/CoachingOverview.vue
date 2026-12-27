@@ -70,7 +70,7 @@ const laningVerdictMeta = computed(() => {
 </script>
 
 <template>
-  <div class="coaching-stack">
+  <div class="coaching-overview">
     <!-- Top-3 Prioritized Action Plan -->
     <UiPanel
       title="Что сделать лучше в следующем матче"
@@ -82,15 +82,15 @@ const laningVerdictMeta = computed(() => {
     </UiPanel>
 
     <!-- 5-Dimension Scorecard -->
-    <ul class="score-strip" aria-label="Оценки по 5 измерениям матча">
+    <ul class="coaching-scores" aria-label="Оценки по 5 измерениям матча">
       <li
         v-for="card in scoreCards"
         :key="card.key"
-        class="score-tile"
-        :class="{ 'score-tile--primary': card.primary }"
+        class="coaching-score"
+        :class="{ 'coaching-score--primary': card.primary }"
       >
-        <span class="score-tile__label">{{ card.label }}</span>
-        <span class="score-tile__value">
+        <span class="coaching-score__label">{{ card.label }}</span>
+        <span class="coaching-score__value">
           {{ card.value }}<span>/100</span>
         </span>
         <UiMeter :value="card.value" :tone="scoreMeterTone(card.value)" height="xs" />
@@ -107,12 +107,12 @@ const laningVerdictMeta = computed(() => {
           </UiBadge>
         </template>
 
-        <p class="dim-summary">
+        <p class="coaching-dim-summary">
           <Swords :size="14" :stroke-width="2" aria-hidden="true" />
           {{ coaching.laning.summary }}
         </p>
 
-        <dl class="dim-kpis">
+        <dl class="coaching-dim-kpis">
           <UiStat label="Линия" :value="coaching.laning.laneName" boxed />
           <UiStat
             v-if="coaching.laning.netWorthAt9m !== null"
@@ -122,8 +122,8 @@ const laningVerdictMeta = computed(() => {
             {{ formatSoulsExact(coaching.laning.netWorthAt9m) }}
             <span
               v-if="coaching.laning.laneDiffAt9m !== null"
-              class="dim-delta"
-              :class="coaching.laning.laneDiffAt9m >= 0 ? 'dim-delta--pos' : 'dim-delta--neg'"
+              class="coaching-dim-delta"
+              :class="coaching.laning.laneDiffAt9m >= 0 ? 'coaching-dim-delta--pos' : 'coaching-dim-delta--neg'"
             >
               {{ coaching.laning.laneDiffAt9m >= 0 ? '+' : '' }}{{ coaching.laning.laneDiffAt9m.toLocaleString('ru-RU') }}
             </span>
@@ -165,16 +165,16 @@ const laningVerdictMeta = computed(() => {
           </UiBadge>
         </template>
 
-        <p class="dim-summary">
+        <p class="coaching-dim-summary">
           <Sparkles :size="14" :stroke-width="2" aria-hidden="true" />
           {{ coaching.abilities.summary }}
         </p>
 
-        <div v-if="coaching.abilities.unlockOrder.length > 0" class="unlock-strip">
-          <span class="unlock-strip__label">Порядок открытия</span>
-          <ol class="unlock-strip__list">
-            <li v-for="(ab, i) in coaching.abilities.unlockOrder" :key="ab.abilityId" class="unlock-chip">
-              <span class="unlock-chip__idx">{{ i + 1 }}</span>
+        <div v-if="coaching.abilities.unlockOrder.length > 0" class="coaching-unlock-strip">
+          <span class="coaching-unlock-strip__label">Порядок открытия</span>
+          <ol class="coaching-unlock-strip__list">
+            <li v-for="(ab, i) in coaching.abilities.unlockOrder" :key="ab.abilityId" class="coaching-unlock-chip">
+              <span class="coaching-unlock-chip__idx">{{ i + 1 }}</span>
               <img
                 v-if="ab.image"
                 :src="ab.image"
@@ -189,19 +189,19 @@ const laningVerdictMeta = computed(() => {
           </ol>
         </div>
 
-        <ul v-if="coaching.abilities.maxFirstRankings.length > 0" class="ability-bars">
+        <ul v-if="coaching.abilities.maxFirstRankings.length > 0" class="coaching-ability-bars">
           <li
             v-for="row in coaching.abilities.maxFirstRankings"
             :key="row.abilityId"
-            class="ability-row"
-            :class="{ 'ability-row--picked': row.isPlayerChoice }"
+            class="coaching-ability-row"
+            :class="{ 'coaching-ability-row--picked': row.isPlayerChoice }"
           >
-            <div class="ability-row__head">
-              <span class="ability-row__name">
+            <div class="coaching-ability-row__head">
+              <span class="coaching-ability-row__name">
                 {{ row.name }}
                 <UiBadge v-if="row.isPlayerChoice" tone="accent">Твой выбор</UiBadge>
               </span>
-              <span class="ability-row__meta">
+              <span class="coaching-ability-row__meta">
                 <strong>{{ row.winRatePct }}% WR</strong> · {{ row.pickPct }}% пик
               </span>
             </div>
@@ -229,14 +229,14 @@ const laningVerdictMeta = computed(() => {
           </UiBadge>
         </template>
 
-        <p class="dim-summary">
+        <p class="coaching-dim-summary">
           <Coins :size="14" :stroke-width="2" aria-hidden="true" />
           {{ coaching.economy.summary }}
         </p>
 
-        <EconomyCurveChart :economy="coaching.economy" :hero-name="heroName" />
+        <CoachingEconomyChart :economy="coaching.economy" :hero-name="heroName" />
 
-        <dl class="dim-kpis dim-kpis--economy">
+        <dl class="coaching-dim-kpis coaching-dim-kpis--economy">
           <UiStat
             label="Душ / мин"
             :value="coaching.economy.soulsPerMin.toLocaleString('ru-RU')"
@@ -271,22 +271,22 @@ const laningVerdictMeta = computed(() => {
           </UiBadge>
         </template>
 
-        <p class="dim-summary">
+        <p class="coaching-dim-summary">
           <Compass :size="14" :stroke-width="2" aria-hidden="true" />
           {{ coaching.positioning.summary }}
         </p>
 
         <div
-          class="pos-layout"
-          :class="{ 'pos-layout--with-map': coaching.positioning.deathPoints.length > 0 }"
+          class="coaching-pos-layout"
+          :class="{ 'coaching-pos-layout--with-map': coaching.positioning.deathPoints.length > 0 }"
         >
-          <DeathMapPlot
+          <CoachingDeathMap
             v-if="coaching.positioning.deathPoints.length > 0"
-            :death-points="coaching.positioning.deathPoints"
+            :points="coaching.positioning.deathPoints"
             :map-image="coaching.positioning.mapImage"
           />
 
-          <dl class="pos-kpis">
+          <dl class="coaching-pos-kpis">
             <UiStat
               label="Смерти"
               :value="coaching.positioning.totalDeaths"
@@ -314,7 +314,7 @@ const laningVerdictMeta = computed(() => {
               label="Парирования"
               boxed
             >
-              <span class="dim-inline-val">
+              <span class="coaching-dim-inline-val">
                 <Flame :size="12" aria-hidden="true" />
                 <span>{{ coaching.positioning.parrySuccess }} усп. / {{ coaching.positioning.parryMiss }} пром.</span>
               </span>
@@ -324,7 +324,7 @@ const laningVerdictMeta = computed(() => {
               label="Точность / Крит"
               boxed
             >
-              <span class="dim-inline-val">
+              <span class="coaching-dim-inline-val">
                 <Crosshair :size="12" aria-hidden="true" />
                 <span>
                   {{ coaching.positioning.heroHitRatePct }}%<template v-if="coaching.positioning.headshotRatePct !== null"> / {{ coaching.positioning.headshotRatePct }}% HS</template>
@@ -339,13 +339,13 @@ const laningVerdictMeta = computed(() => {
 </template>
 
 <style lang="scss" scoped>
-.coaching-stack {
+.coaching-overview {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
 }
 
-.score-strip {
+.coaching-scores {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
@@ -359,7 +359,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.score-tile {
+.coaching-score {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -411,7 +411,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.dim-summary {
+.coaching-dim-summary {
   display: flex;
   align-items: flex-start;
   gap: var(--space-xs);
@@ -426,7 +426,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.dim-kpis {
+.coaching-dim-kpis {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
@@ -440,7 +440,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.dim-delta {
+.coaching-dim-delta {
   font-size: var(--text-2xs);
   font-weight: 700;
 
@@ -453,7 +453,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.dim-inline-val {
+.coaching-dim-inline-val {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
@@ -464,7 +464,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.unlock-strip {
+.coaching-unlock-strip {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -480,7 +480,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.unlock-chip {
+.coaching-unlock-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
@@ -511,13 +511,13 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.ability-bars {
+.coaching-ability-bars {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
 }
 
-.ability-row {
+.coaching-ability-row {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -558,7 +558,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.pos-layout {
+.coaching-pos-layout {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-md);
@@ -575,7 +575,7 @@ const laningVerdictMeta = computed(() => {
   }
 }
 
-.pos-kpis {
+.coaching-pos-kpis {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-xs);
