@@ -15,11 +15,6 @@ const { record } = useRecentMatches()
 
 const matchIdParam = computed(() => String(route.params.id ?? ''))
 
-onMounted(() => {
-  if (matchIdParam.value)
-    record(matchIdParam.value)
-})
-
 const selectedAccountId = computed<number | null>(() => {
   const fromQuery = Number(route.query.player)
   if (Number.isInteger(fromQuery) && fromQuery > 0)
@@ -42,7 +37,6 @@ const rosterPromise = useFetch<MatchRosterResponse>(
   },
 )
 
-const hasRosterError = ref(false)
 const {
   analysis,
   loading: analysisLoading,
@@ -53,7 +47,6 @@ const {
   matchId: matchIdParam,
   accountId: selectedAccountId,
   minBadge: selectedMinBadge,
-  suppressInitialError: computed(() => hasRosterError.value),
 })
 
 const [
@@ -68,9 +61,17 @@ const [
   hydrateInitial(),
 ])
 
-hasRosterError.value = Boolean(rosterError.value)
-if (hasRosterError.value)
+if (rosterError.value)
   analysisError.value = null
+
+watch(
+  () => roster.value?.matchId,
+  (id) => {
+    if (import.meta.client && id)
+      record(String(id))
+  },
+  { immediate: true },
+)
 
 const rankFilterModel = computed({
   get: () => (selectedMinBadge.value
@@ -207,7 +208,8 @@ useHead(() => ({
             <img
               v-if="roster.matchRank.imageUrl"
               :src="roster.matchRank.imageUrl"
-              :alt="roster.matchRank.label"
+              alt=""
+              aria-hidden="true"
               width="15"
               height="15"
             >
@@ -339,7 +341,7 @@ useHead(() => ({
         />
       </aside>
 
-      <section class="workspace__main">
+      <div class="workspace__main">
         <UiState
           v-if="analysisLoading"
           kind="loading"
@@ -417,7 +419,7 @@ useHead(() => ({
             <EnemyItemsList :enemies="analysis.enemies" />
           </div>
         </div>
-      </section>
+      </div>
     </div>
   </div>
 </template>

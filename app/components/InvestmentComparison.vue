@@ -132,7 +132,11 @@ function barPct(souls: number): number {
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @container workspace-main (min-width: 720px) {
+  @container (min-width: 720px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media print {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -146,6 +150,7 @@ function barPct(souls: number): number {
   border: 1px solid var(--color-border-subtle);
   border-top-width: 2px;
   border-radius: var(--radius-xs);
+  break-inside: avoid;
 
   @include category-accent(border-top-color);
 

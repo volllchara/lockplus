@@ -38,9 +38,9 @@ withDefaults(
   >
     <header v-if="title || $slots.header || $slots.actions" class="ui-panel__header">
       <slot name="header">
-        <div class="ui-panel__titles">
+        <div v-if="title || eyebrow || subtitle" class="ui-panel__titles">
           <span v-if="eyebrow" class="ui-panel__eyebrow">{{ eyebrow }}</span>
-          <component :is="headingTag" :id="headingId" class="ui-panel__title">
+          <component :is="headingTag" v-if="title" :id="headingId" class="ui-panel__title">
             {{ title }}
           </component>
           <p v-if="subtitle" class="ui-panel__subtitle">

@@ -350,11 +350,11 @@ const laningVerdictMeta = computed(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
 
-  @container workspace-main (min-width: 480px) {
+  @container (min-width: 480px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  @container workspace-main (min-width: 780px) {
+  @container (min-width: 780px) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
@@ -402,7 +402,7 @@ const laningVerdictMeta = computed(() => {
   align-items: stretch;
   gap: var(--space-md);
 
-  @container workspace-main (min-width: 820px) {
+  @container (min-width: 820px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -434,7 +434,7 @@ const laningVerdictMeta = computed(() => {
   &--economy {
     grid-template-columns: 1fr;
 
-    @container workspace-main (min-width: 440px) {
+    @container (min-width: 440px) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
@@ -564,12 +564,12 @@ const laningVerdictMeta = computed(() => {
   gap: var(--space-md);
 
   &--with-map {
-    @container workspace-main (min-width: 480px) {
+    @container (min-width: 480px) {
       grid-template-columns: 180px minmax(0, 1fr);
       align-items: start;
     }
 
-    @container workspace-main (min-width: 720px) {
+    @container (min-width: 720px) {
       grid-template-columns: 240px minmax(0, 1fr);
     }
   }
@@ -580,7 +580,7 @@ const laningVerdictMeta = computed(() => {
   grid-template-columns: 1fr;
   gap: var(--space-xs);
 
-  @container workspace-main (min-width: 680px) {
+  @container (min-width: 680px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

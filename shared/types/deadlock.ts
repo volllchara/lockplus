@@ -33,6 +33,7 @@ export interface DeadlockSemanticIcons {
   weapon: string
   vitality: string
   spirit: string
+  soul: string
   bulletDamage: string
   spiritDamage: string
   meleeDamage: string

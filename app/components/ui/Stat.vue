@@ -1,6 +1,7 @@
 <script setup lang="ts">
 withDefaults(
   defineProps<{
+    as?: 'dl-item' | 'div'
     label: string
     value?: string | number
     sub?: string
@@ -10,6 +11,7 @@ withDefaults(
     boxed?: boolean
   }>(),
   {
+    as: 'dl-item',
     value: undefined,
     sub: undefined,
     tone: 'default',
@@ -30,13 +32,13 @@ withDefaults(
       { 'ui-stat--boxed': boxed },
     ]"
   >
-    <dt class="ui-stat__label" :title="label">
+    <component :is="as === 'dl-item' ? 'dt' : 'span'" class="ui-stat__label" :title="label">
       {{ label }}
-    </dt>
-    <dd class="ui-stat__value">
+    </component>
+    <component :is="as === 'dl-item' ? 'dd' : 'span'" class="ui-stat__value">
       <slot>{{ value }}</slot>
       <span v-if="sub" class="ui-stat__sub">{{ sub }}</span>
-    </dd>
+    </component>
   </div>
 </template>
 

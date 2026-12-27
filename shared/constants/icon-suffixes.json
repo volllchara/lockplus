@@ -2,6 +2,7 @@
   "weapon": "catalog_shop_tab_icon_weapon.webp",
   "vitality": "catalog_shop_tab_icon_vitality.webp",
   "spirit": "catalog_shop_tab_icon_spirit.webp",
+  "soul": "hud/core/icon_soul.svg",
   "bulletDamage": "properties/gun.svg",
   "spiritDamage": "properties/damage_magic_color.svg",
   "meleeDamage": "properties/armor_melee.svg",

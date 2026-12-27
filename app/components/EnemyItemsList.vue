@@ -55,7 +55,11 @@ withDefaults(
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @container workspace-main (min-width: 660px) {
+  @container (min-width: 660px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media print {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

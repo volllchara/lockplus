@@ -12,6 +12,7 @@ describe('local-assets resolver', () => {
     expect(getLocalSemanticIcon('weapon')).toMatch(/^\/game-assets\/icons\/weapon\./)
     expect(getLocalSemanticIcon('vitality')).toMatch(/^\/game-assets\/icons\/vitality\./)
     expect(getLocalSemanticIcon('spirit')).toMatch(/^\/game-assets\/icons\/spirit\./)
+    expect(getLocalSemanticIcon('soul')).toMatch(/^\/game-assets\/icons\/soul\./)
     expect(getLocalSemanticIcon('bulletDamage')).toMatch(/^\/game-assets\/icons\/bulletdamage\./)
   })
 

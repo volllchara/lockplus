@@ -48,7 +48,11 @@ defineProps<{
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @container workspace-main (min-width: 660px) {
+  @container (min-width: 660px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media print {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -62,6 +66,7 @@ defineProps<{
   border: 1px solid var(--color-border-subtle);
   border-left-width: 3px;
   border-radius: var(--radius-xs);
+  break-inside: avoid;
 
   &--high {
     border-left-color: var(--color-status-danger);

@@ -83,7 +83,7 @@ watch(isOpen, (open) => {
       :aria-label="props.label"
       :aria-expanded="isOpen"
       :aria-controls="panelId"
-      @click.stop="toggle"
+      @click="toggle"
     >
       <slot name="trigger" />
     </button>

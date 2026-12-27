@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getLocalSemanticIcon } from '~~/shared/utils/local-assets'
+
 withDefaults(
   defineProps<{
     size?: number
@@ -7,33 +9,48 @@ withDefaults(
     size: 14,
   },
 )
+
+const { fallbackIcons, loadFallbackIcons } = useSemanticIconsFallback()
+const localSrc = computed(() => getLocalSemanticIcon('soul'))
+
+watchEffect(() => {
+  if (import.meta.client && !localSrc.value && !fallbackIcons.value) {
+    void loadFallbackIcons()
+  }
+})
+
+const src = computed(() => localSrc.value || fallbackIcons.value?.soul || '')
+
+const maskStyle = computed(() => {
+  if (!src.value)
+    return undefined
+  const url = `url("${src.value}")`
+  return {
+    maskImage: url,
+    webkitMaskImage: url,
+  }
+})
 </script>
 
 <template>
-  <svg
+  <span
+    v-if="src"
     class="soul-icon"
-    :width="size"
-    :height="size"
-    viewBox="0 0 16 16"
-    fill="none"
+    :style="[
+      { width: `${size}px`, height: `${size}px` },
+      maskStyle,
+    ]"
     aria-hidden="true"
-  >
-    <path
-      d="M8 1.2L13.4 6.2L11.6 13.8L8 15L4.4 13.8L2.6 6.2L8 1.2Z"
-      fill="currentColor"
-      fill-opacity="0.22"
-      stroke="currentColor"
-      stroke-width="1.3"
-      stroke-linejoin="round"
-    />
-    <circle cx="8" cy="7.6" r="2.2" fill="currentColor" />
-  </svg>
+  />
 </template>
 
 <style lang="scss" scoped>
 .soul-icon {
   display: inline-block;
   flex-shrink: 0;
-  color: var(--color-soul);
+  background-color: var(--color-soul);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
 }
 </style>

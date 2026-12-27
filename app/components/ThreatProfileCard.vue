@@ -437,7 +437,11 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm);
 
-  @container workspace-main (min-width: 780px) {
+  @container (min-width: 780px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  @media print {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
@@ -451,6 +455,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   border: 1px solid var(--color-border-subtle);
   border-top-width: 2px;
   border-radius: var(--radius-xs);
+  break-inside: avoid;
 
   &--high {
     border-top-color: var(--color-status-danger);
@@ -526,7 +531,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     grid-template-columns: 1fr;
     gap: var(--space-xs);
 
-    @container workspace-main (min-width: 660px) {
+    @container (min-width: 660px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -601,7 +606,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   padding-top: var(--space-sm);
   border-top: 1px solid var(--color-border-subtle);
 
-  @container workspace-main (min-width: 780px) {
+  @container (min-width: 780px) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

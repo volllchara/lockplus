@@ -21,9 +21,8 @@ export function useMatchAnalysis(params: {
   matchId: ComputedRef<string>
   accountId: ComputedRef<number | null>
   minBadge: ComputedRef<number | null>
-  suppressInitialError?: ComputedRef<boolean>
 }) {
-  const { matchId, accountId, minBadge, suppressInitialError } = params
+  const { matchId, accountId, minBadge } = params
   const nuxtApp = useNuxtApp()
 
   const analysis = ref<MatchBuildAnalysis | null>(null)
@@ -130,7 +129,7 @@ export function useMatchAnalysis(params: {
       setBoundedEntry(cache, cacheKey, initialResult.data.value)
       analysis.value = initialResult.data.value
     }
-    else if (initialResult.error.value && !suppressInitialError?.value) {
+    else if (initialResult.error.value) {
       error.value = extractApiError(initialResult.error.value, 'Не удалось выполнить разбор матча.')
     }
   }

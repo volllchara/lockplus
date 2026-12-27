@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { History } from '@lucide/vue'
+import { resolveHeroCardImage } from '~~/shared/utils/local-assets'
 
 useHead({
   title: 'LOCK+ - Анализ матчей Deadlock',
@@ -7,16 +8,23 @@ useHead({
 
 const { recentMatches } = useRecentMatches()
 
-const heroStrip = [
-  { name: 'Abrams', src: '/game-assets/heroes/hero_atlas-card.webp' },
-  { name: 'Bebop', src: '/game-assets/heroes/hero_bebop-card.webp' },
-  { name: 'Paradox', src: '/game-assets/heroes/hero_chrono-card.webp' },
-  { name: 'Holliday', src: '/game-assets/heroes/hero_astro-card.webp' },
-  { name: 'Wraith', src: '/game-assets/heroes/hero_wraith-card.webp' },
-  { name: 'Vindicta', src: '/game-assets/heroes/hero_hornet-card.webp' },
-  { name: 'Lash', src: '/game-assets/heroes/hero_lash-card.webp' },
-  { name: 'Haze', src: '/game-assets/heroes/hero_haze-card.webp' },
+const HERO_FRIEZE_ENTRIES = [
+  { name: 'Abrams', className: 'hero_atlas' },
+  { name: 'Bebop', className: 'hero_bebop' },
+  { name: 'Paradox', className: 'hero_chrono' },
+  { name: 'Holliday', className: 'hero_astro' },
+  { name: 'Wraith', className: 'hero_wraith' },
+  { name: 'Vindicta', className: 'hero_hornet' },
+  { name: 'Lash', className: 'hero_lash' },
+  { name: 'Haze', className: 'hero_haze' },
 ]
+
+const heroStrip = HERO_FRIEZE_ENTRIES
+  .map(hero => ({
+    name: hero.name,
+    src: resolveHeroCardImage(hero.className, ''),
+  }))
+  .filter(hero => Boolean(hero.src))
 </script>
 
 <template>
@@ -24,8 +32,15 @@ const heroStrip = [
     <section class="home-terminal__stage" aria-labelledby="hero-heading">
       <!-- Atmospheric Deadlock hero portrait frieze -->
       <div class="hero-frieze" aria-hidden="true">
-        <figure v-for="hero in heroStrip" :key="hero.name" class="hero-frieze__card">
-          <img :src="hero.src" alt="" width="110" height="144" loading="eager">
+        <figure v-for="(hero, idx) in heroStrip" :key="hero.name" class="hero-frieze__card">
+          <img
+            :src="hero.src"
+            alt=""
+            width="110"
+            height="144"
+            :loading="idx < 4 ? 'eager' : 'lazy'"
+            decoding="async"
+          >
         </figure>
       </div>
 
@@ -134,6 +149,14 @@ const heroStrip = [
     height: 100%;
     overflow: hidden;
     background: var(--color-bg-inset);
+
+    &:nth-child(n + 5) {
+      display: none;
+
+      @include bp-sm {
+        display: block;
+      }
+    }
 
     img {
       width: 100%;

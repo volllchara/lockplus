@@ -30,7 +30,7 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
       :class="`action-card--${action.priority}`"
     >
       <div class="action-card__head">
-        <span class="action-card__num">0{{ idx + 1 }}</span>
+        <span class="action-card__num">{{ String(idx + 1).padStart(2, '0') }}</span>
         <div class="action-card__badges">
           <UiBadge :tone="severityToBadgeTone(action.priority)">
             {{ DIMENSION_LABELS[action.dimension] }}
@@ -72,7 +72,7 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @container workspace-main (min-width: 720px) {
+  @container (min-width: 720px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
@@ -80,6 +80,10 @@ const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
     @include bp-md {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+  }
+
+  @media print {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

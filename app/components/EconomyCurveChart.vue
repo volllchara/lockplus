@@ -378,7 +378,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     gap: var(--space-3xs);
     font-size: var(--text-2xs);
 
-    @container workspace-main (min-width: 560px) {
+    @container (min-width: 560px) {
       flex-direction: row;
       align-items: baseline;
       justify-content: space-between;

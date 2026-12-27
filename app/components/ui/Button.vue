@@ -31,9 +31,16 @@ const classes = computed(() => [
   `ui-btn--${props.size}`,
   {
     'ui-btn--block': props.block,
+    'ui-btn--disabled': isDisabled.value,
     'ui-btn--loading': props.loading,
   },
 ])
+
+function onClick(event: MouseEvent) {
+  if (props.to && isDisabled.value) {
+    event.preventDefault()
+  }
+}
 </script>
 
 <template>
@@ -42,8 +49,11 @@ const classes = computed(() => [
     :to="to"
     :type="to ? undefined : type"
     :disabled="to ? undefined : isDisabled"
+    :aria-disabled="to && isDisabled ? 'true' : undefined"
+    :tabindex="to && isDisabled ? -1 : undefined"
     :aria-busy="loading ? 'true' : undefined"
     :class="classes"
+    @click="onClick"
   >
     <Loader2
       v-if="loading"
@@ -77,16 +87,18 @@ const classes = computed(() => [
 
   @include focus-ring;
 
-  &:active:not(:disabled) {
+  &:active:not(:disabled, .ui-btn--disabled) {
     transform: translateY(1px);
   }
 
-  &:disabled {
+  &:disabled,
+  &--disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
 
-  &--loading:disabled {
+  &--loading:disabled,
+  &--loading.ui-btn--disabled {
     opacity: 0.85;
     cursor: wait;
   }
@@ -126,7 +138,7 @@ const classes = computed(() => [
     text-transform: uppercase;
     letter-spacing: 0.06em;
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled, .ui-btn--disabled) {
       background: var(--color-weapon-light);
       border-color: var(--color-weapon-light);
     }
@@ -137,7 +149,7 @@ const classes = computed(() => [
     background: var(--color-bg-elevated);
     border-color: var(--color-border-default);
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled, .ui-btn--disabled) {
       background: var(--color-bg-hover);
       border-color: var(--color-border-strong);
     }
@@ -148,7 +160,7 @@ const classes = computed(() => [
     background: transparent;
     border-color: transparent;
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled, .ui-btn--disabled) {
       color: var(--color-text-primary);
       background: var(--color-bg-elevated);
       border-color: var(--color-border-subtle);

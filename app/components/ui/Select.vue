@@ -11,6 +11,7 @@ const props = withDefaults(
     id?: string
     label?: string
     hideLabel?: boolean
+    placeholder?: string
     options: SelectOption[]
     size?: 'sm' | 'md'
     block?: boolean
@@ -20,6 +21,7 @@ const props = withDefaults(
     id: undefined,
     label: undefined,
     hideLabel: false,
+    placeholder: '',
     size: 'md',
     block: false,
     disabled: false,
@@ -39,11 +41,13 @@ const rootEl = ref<HTMLElement | null>(null)
 const triggerEl = ref<HTMLButtonElement | null>(null)
 
 const selectedIndex = computed(() =>
-  Math.max(0, props.options.findIndex(opt => opt.value === model.value)),
+  props.options.findIndex(opt => opt.value === model.value),
 )
 
 const selectedLabel = computed(() =>
-  props.options[selectedIndex.value]?.label ?? '',
+  selectedIndex.value >= 0
+    ? (props.options[selectedIndex.value]?.label ?? '')
+    : props.placeholder,
 )
 
 const activeOptionId = computed(() =>
@@ -64,7 +68,7 @@ function updatePlacement() {
 function openMenu() {
   if (props.disabled || props.options.length === 0)
     return
-  activeIndex.value = selectedIndex.value
+  activeIndex.value = Math.max(0, selectedIndex.value)
   updatePlacement()
   isOpen.value = true
 }

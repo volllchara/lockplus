@@ -422,6 +422,7 @@ const formattedPickRate = computed(() => {
   .item-card {
     grid-template-columns: 38px minmax(0, 1fr);
     padding: var(--space-xs);
+    break-inside: avoid;
 
     &__art-wrap {
       width: 38px;

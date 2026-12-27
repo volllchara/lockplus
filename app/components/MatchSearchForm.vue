@@ -19,7 +19,6 @@ const matchIdInput = ref(props.initialMatchId)
 const validationError = ref('')
 const isNavigating = ref(false)
 const inputId = useId()
-const { record } = useRecentMatches()
 
 const isBusy = computed(() => isNavigating.value || props.loading)
 
@@ -58,7 +57,6 @@ async function handleSubmit() {
   }
 
   validationError.value = ''
-  record(cleaned)
 
   const targetPath = `/match/${cleaned}`
   if (route.path === targetPath && !route.query.player)

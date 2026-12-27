@@ -296,44 +296,5 @@ const remainingInsights = computed(() => {
       break-inside: auto;
     }
   }
-
-  :deep(.view-switch) {
-    display: none;
-  }
-
-  :deep(.action-card),
-  :deep(.item-card),
-  :deep(.insight-item),
-  :deep(.invest-track),
-  :deep(.threat-metric),
-  :deep(.order-step) {
-    break-inside: avoid;
-  }
-
-  :deep(.action-list) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  :deep(.comparison__columns) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-xs);
-  }
-
-  :deep(.order-stage__list) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  :deep(.invest-panel__grid) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  :deep(.threat-grid) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  :deep(.insights__list),
-  :deep(.enemy-list) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 </style>
