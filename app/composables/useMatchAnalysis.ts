@@ -1,42 +1,25 @@
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { isAbortError } from '~~/shared/utils/abort'
+import { loadMatchBuildAnalysis } from '~/services/deadlock/orchestrator'
 import { extractApiError } from '~/utils/formatters'
 
-const MAX_CLIENT_CACHE_ENTRIES = 24
-const FETCH_DEBOUNCE_MS = 180
-
-function setBoundedEntry<V>(map: Map<string, V>, key: string, value: V): void {
-  if (map.has(key))
-    map.delete(key)
-  while (map.size >= MAX_CLIENT_CACHE_ENTRIES) {
-    const oldest = map.keys().next().value
-    if (oldest === undefined)
-      break
-    map.delete(oldest)
-  }
-  map.set(key, value)
-}
+const FETCH_DEBOUNCE_MS = 150
 
 export function useMatchAnalysis(params: {
   matchId: ComputedRef<string>
   accountId: ComputedRef<number | null>
   minBadge: ComputedRef<number | null>
+  enabled?: ComputedRef<boolean>
 }) {
-  const { matchId, accountId, minBadge } = params
-  const nuxtApp = useNuxtApp()
+  const { matchId, accountId, minBadge, enabled } = params
 
-  const analysis = ref<MatchBuildAnalysis | null>(null)
+  const analysis = shallowRef<MatchBuildAnalysis | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
-  const cache = new Map<string, MatchBuildAnalysis>()
   let activeAbortController: AbortController | null = null
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let requestSeq = 0
-
-  function makeCacheKey(id: string, player: number, badge: number | null): string {
-    return `${id}:${player}:${badge ?? 'auto'}`
-  }
 
   function cancelPending() {
     if (debounceTimer) {
@@ -50,17 +33,6 @@ export function useMatchAnalysis(params: {
   }
 
   async function fetchNow(id: string, player: number, badge: number | null) {
-    const cacheKey = makeCacheKey(id, player, badge)
-    const cached = cache.get(cacheKey)
-    if (cached) {
-      // Refresh LRU recency
-      setBoundedEntry(cache, cacheKey, cached)
-      analysis.value = cached
-      error.value = null
-      loading.value = false
-      return
-    }
-
     const seq = ++requestSeq
     const controller = new AbortController()
     activeAbortController = controller
@@ -68,27 +40,25 @@ export function useMatchAnalysis(params: {
     error.value = null
 
     try {
-      const query: Record<string, string | number> = { player }
-      if (badge)
-        query.minBadge = badge
-
-      const result = await $fetch<MatchBuildAnalysis>(
-        `/api/match/${encodeURIComponent(id)}/analyze`,
+      const result = await loadMatchBuildAnalysis(
         {
-          query,
-          signal: controller.signal,
+          matchId: id,
+          accountId: player,
+          minBadge: badge,
         },
+        controller.signal,
       )
 
       if (seq !== requestSeq)
         return
-      setBoundedEntry(cache, cacheKey, result)
       analysis.value = result
       loading.value = false
     }
     catch (err: unknown) {
       if (seq !== requestSeq || isAbortError(err))
         return
+      if (analysis.value?.player.accountId !== player)
+        analysis.value = null
       error.value = extractApiError(err, 'Не удалось выполнить разбор матча.')
       loading.value = false
     }
@@ -98,65 +68,28 @@ export function useMatchAnalysis(params: {
     }
   }
 
-  const shouldLoadSsr = Boolean(
-    (import.meta.server || nuxtApp.isHydrating)
-    && matchId.value
-    && accountId.value,
-  )
-
-  const initialKey = `analysis-ssr-${matchId.value}-${accountId.value ?? 'none'}-${minBadge.value ?? 'auto'}`
-  const initialPromise = shouldLoadSsr
-    ? useAsyncData<MatchBuildAnalysis | null>(initialKey, async () => {
-        if (!matchId.value || !accountId.value)
-          return null
-        const query: Record<string, string | number> = { player: accountId.value }
-        if (minBadge.value)
-          query.minBadge = minBadge.value
-        return await $fetch<MatchBuildAnalysis>(
-          `/api/match/${encodeURIComponent(matchId.value)}/analyze`,
-          { query },
-        )
-      })
-    : Promise.resolve(null)
-
-  async function hydrateInitial() {
-    const initialResult = await initialPromise
-    if (!initialResult)
-      return
-
-    if (initialResult.data.value && accountId.value) {
-      const cacheKey = makeCacheKey(matchId.value, accountId.value, minBadge.value)
-      setBoundedEntry(cache, cacheKey, initialResult.data.value)
-      analysis.value = initialResult.data.value
-    }
-    else if (initialResult.error.value) {
-      error.value = extractApiError(initialResult.error.value, 'Не удалось выполнить разбор матча.')
-    }
-  }
-
   function retry() {
     if (!matchId.value || !accountId.value)
+      return
+    if (enabled && !enabled.value)
       return
     cancelPending()
     void fetchNow(matchId.value, accountId.value, minBadge.value)
   }
 
-  watch(
-    [matchId, accountId, minBadge],
-    ([id, player, badge]) => {
-      cancelPending()
-      if (!id || !player) {
-        analysis.value = null
-        error.value = null
-        loading.value = false
-        return
-      }
+  let hasRunInitial = false
 
-      const cacheKey = makeCacheKey(id, player, badge)
-      const cached = cache.get(cacheKey)
-      if (cached) {
-        setBoundedEntry(cache, cacheKey, cached)
-        analysis.value = cached
+  watch(
+    [
+      matchId,
+      accountId,
+      minBadge,
+      () => (enabled ? enabled.value : true),
+    ],
+    ([id, player, badge, isEnabled]) => {
+      cancelPending()
+      if (!id || !player || !isEnabled) {
+        analysis.value = null
         error.value = null
         loading.value = false
         return
@@ -164,18 +97,20 @@ export function useMatchAnalysis(params: {
 
       loading.value = true
       error.value = null
+
+      if (!hasRunInitial) {
+        hasRunInitial = true
+        void fetchNow(id, player, badge)
+        return
+      }
+
       debounceTimer = setTimeout(() => {
         debounceTimer = null
         void fetchNow(id, player, badge)
       }, FETCH_DEBOUNCE_MS)
     },
+    { immediate: true },
   )
-
-  onMounted(() => {
-    if (matchId.value && accountId.value && !analysis.value && !error.value) {
-      void fetchNow(matchId.value, accountId.value, minBadge.value)
-    }
-  })
 
   onBeforeUnmount(cancelPending)
 
@@ -183,7 +118,6 @@ export function useMatchAnalysis(params: {
     analysis,
     loading,
     error,
-    hydrateInitial,
     retry,
   }
 }

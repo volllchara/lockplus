@@ -7,6 +7,8 @@ import {
   quantizeBadgeToTier,
   RANK_FILTER_PRESETS,
 } from '~~/shared/analyzer/ranks'
+import { isAbortError } from '~~/shared/utils/abort'
+import { loadMatchReplay, loadMatchRosterAndOverview } from '~/services/deadlock/orchestrator'
 import { extractApiError, formatDuration, formatMatchDateTime, formatMatchMode } from '~/utils/formatters'
 
 const route = useRoute()
@@ -29,45 +31,86 @@ const selectedMinBadge = computed<number | null>(() => {
   return null
 })
 
-const rosterPromise = useFetch<MatchRosterResponse>(
-  () => `/api/match/${encodeURIComponent(matchIdParam.value)}`,
-  {
-    watch: [matchIdParam],
-    lazy: import.meta.client,
+const roster = shallowRef<MatchRosterResponse | null>(null)
+const rosterLoading = ref(false)
+const rosterError = ref<string | null>(null)
+
+let rosterAbortController: AbortController | null = null
+let rosterSeq = 0
+
+function cancelRosterRequest() {
+  if (rosterAbortController) {
+    rosterAbortController.abort()
+    rosterAbortController = null
+  }
+}
+
+async function fetchRosterNow(id: string) {
+  cancelRosterRequest()
+  if (!id) {
+    roster.value = null
+    rosterError.value = 'Не указан Match ID.'
+    rosterLoading.value = false
+    return
+  }
+
+  const seq = ++rosterSeq
+  const controller = new AbortController()
+  rosterAbortController = controller
+  rosterLoading.value = true
+  rosterError.value = null
+
+  try {
+    const data = await loadMatchRosterAndOverview(id, controller.signal)
+    if (seq !== rosterSeq)
+      return
+    roster.value = data
+    rosterLoading.value = false
+  }
+  catch (err: unknown) {
+    if (seq !== rosterSeq || isAbortError(err))
+      return
+    roster.value = null
+    rosterError.value = extractApiError(err, 'Проверьте корректность Match ID и повторите попытку.')
+    rosterLoading.value = false
+  }
+  finally {
+    if (rosterAbortController === controller)
+      rosterAbortController = null
+  }
+}
+
+function refreshRoster() {
+  void fetchRosterNow(matchIdParam.value)
+}
+
+watch(
+  matchIdParam,
+  (id) => {
+    roster.value = null
+    void fetchRosterNow(id)
   },
+  { immediate: true },
 )
+
+const analysisEnabled = computed(() => !rosterError.value)
 
 const {
   analysis,
   loading: analysisLoading,
   error: analysisError,
-  hydrateInitial,
   retry: retryAnalysis,
 } = useMatchAnalysis({
   matchId: matchIdParam,
   accountId: selectedAccountId,
   minBadge: selectedMinBadge,
+  enabled: analysisEnabled,
 })
-
-const [
-  {
-    data: roster,
-    status: rosterStatus,
-    error: rosterError,
-    refresh: refreshRoster,
-  },
-] = await Promise.all([
-  rosterPromise,
-  hydrateInitial(),
-])
-
-if (rosterError.value)
-  analysisError.value = null
 
 watch(
   () => roster.value?.matchId,
   (id) => {
-    if (import.meta.client && id)
+    if (id)
       record(String(id))
   },
   { immediate: true },
@@ -122,8 +165,8 @@ const matchStartIso = computed<string | null>(() => {
   return date.toISOString()
 })
 
-const selectedPlayerRating = computed(() => {
-  const id = selectedAccountId.value
+const dossierPlayerRating = computed(() => {
+  const id = analysis.value?.player.accountId ?? null
   const ratings = roster.value?.overview?.ratings
   if (id === null || !ratings)
     return null
@@ -151,35 +194,82 @@ function backToOverview() {
 const focusedWindow = ref<{ startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' } | null>(null)
 const timelineAnchor = ref<HTMLElement | null>(null)
 
-const {
-  data: replayData,
-  status: replayStatus,
-  execute: fetchReplay,
-} = useFetch<MatchOverviewInteractions>(
-  () => `/api/match/${encodeURIComponent(matchIdParam.value)}/replay`,
-  {
-    server: false,
-    immediate: false,
-    watch: false,
-  },
-)
-
+const replayData = shallowRef<MatchOverviewInteractions | null>(null)
+const replayLoading = ref(false)
+const replayError = ref<string | null>(null)
 const loadedReplayMatchId = ref<string | null>(null)
+
+let replayAbortController: AbortController | null = null
+let replaySeq = 0
+
+function cancelReplayRequest() {
+  if (replayAbortController) {
+    replayAbortController.abort()
+    replayAbortController = null
+  }
+}
+
+async function fetchReplayNow(id: string) {
+  cancelReplayRequest()
+  const seq = ++replaySeq
+  const controller = new AbortController()
+  replayAbortController = controller
+  replayLoading.value = true
+  replayError.value = null
+
+  try {
+    const data = await loadMatchReplay(id, controller.signal)
+    if (seq !== replaySeq)
+      return
+    replayData.value = data
+    loadedReplayMatchId.value = id
+    replayLoading.value = false
+  }
+  catch (err: unknown) {
+    if (seq !== replaySeq || isAbortError(err))
+      return
+    replayData.value = null
+    loadedReplayMatchId.value = null
+    replayError.value = extractApiError(err, 'Не удалось построить реплей матча.')
+    replayLoading.value = false
+  }
+  finally {
+    if (replayAbortController === controller)
+      replayAbortController = null
+  }
+}
+
+function retryReplay() {
+  if (roster.value)
+    void fetchReplayNow(String(roster.value.matchId))
+}
 
 watch(
   [
     matchIdParam,
-    () => roster.value?.matchId,
+    () => roster.value?.matchId ?? null,
     selectedAccountId,
   ],
   ([id, rosterMatchId, playerId]) => {
-    if (loadedReplayMatchId.value !== id) {
-      replayData.value = undefined
+    const canonicalId = rosterMatchId !== null
+      ? String(rosterMatchId)
+      : null
+    if (loadedReplayMatchId.value !== null && loadedReplayMatchId.value !== canonicalId) {
+      cancelReplayRequest()
+      replayData.value = null
+      replayError.value = null
+      replayLoading.value = false
       loadedReplayMatchId.value = null
     }
-    if (import.meta.client && rosterMatchId && playerId === null && loadedReplayMatchId.value !== id) {
-      loadedReplayMatchId.value = id
-      fetchReplay()
+    if (
+      canonicalId !== null
+      && Number(id) === rosterMatchId
+      && playerId === null
+      && loadedReplayMatchId.value !== canonicalId
+      && !replayLoading.value
+      && !replayError.value
+    ) {
+      void fetchReplayNow(canonicalId)
     }
   },
   { immediate: true },
@@ -189,9 +279,18 @@ watch(matchIdParam, () => {
   focusedWindow.value = null
 })
 
+onBeforeUnmount(() => {
+  cancelRosterRequest()
+  cancelReplayRequest()
+})
+
 function handleFocusWindow(payload: { startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' }) {
   focusedWindow.value = { ...payload }
-  timelineAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  timelineAnchor.value?.scrollIntoView({
+    behavior: reduceMotion ? 'auto' : 'smooth',
+    block: 'nearest',
+  })
 }
 
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
@@ -236,12 +335,6 @@ const analysisTabs = computed(() => {
   return tabs
 })
 
-const rosterErrorMessage = computed(() =>
-  rosterError.value
-    ? extractApiError(rosterError.value, 'Проверьте корректность Match ID и повторите попытку.')
-    : '',
-)
-
 useHead(() => ({
   title: roster.value
     ? `Матч #${roster.value.matchId} - LOCK+`
@@ -279,16 +372,9 @@ useHead(() => ({
           <div v-if="matchStartIso" class="match-bar__meta-item">
             <dt>Сыгран</dt>
             <dd>
-              <ClientOnly>
-                <time :datetime="matchStartIso">
-                  {{ formatMatchDateTime(roster.startTime) }}
-                </time>
-                <template #fallback>
-                  <time :datetime="matchStartIso">
-                    {{ formatMatchDateTime(roster.startTime, true) }}
-                  </time>
-                </template>
-              </ClientOnly>
+              <time :datetime="matchStartIso">
+                {{ formatMatchDateTime(roster.startTime) }}
+              </time>
             </dd>
           </div>
           <div class="match-bar__meta-item">
@@ -315,7 +401,7 @@ useHead(() => ({
 
     <!-- Loading Roster State -->
     <UiState
-      v-if="rosterStatus === 'pending'"
+      v-if="rosterLoading"
       kind="loading"
       title="Загружаем состав матча..."
       :skeleton-lines="4"
@@ -326,7 +412,7 @@ useHead(() => ({
       v-else-if="rosterError"
       kind="error"
       title="Не удалось загрузить матч"
-      :description="rosterErrorMessage"
+      :description="rosterError"
     >
       <template #actions>
         <UiButton variant="secondary" size="sm" @click="refreshRoster()">
@@ -363,12 +449,14 @@ useHead(() => ({
         </div>
 
         <MatchReplayPanel
-          :interactions="replayData ?? null"
-          :loading="replayStatus === 'pending'"
+          :interactions="replayData"
+          :loading="replayLoading"
+          :error="replayError"
           :players="roster.players"
           :duration-s="roster.durationS"
           :focused-window="focusedWindow"
           @select-player="selectPlayer"
+          @retry="retryReplay"
         />
 
         <MatchScoreboard
@@ -410,7 +498,7 @@ useHead(() => ({
         <MatchHeroDossier
           v-if="analysis"
           :analysis="analysis"
-          :rating="selectedPlayerRating"
+          :rating="dossierPlayerRating"
           :loading="analysisLoading"
         >
           <template #controls>

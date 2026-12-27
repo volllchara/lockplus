@@ -37,13 +37,11 @@ import { computePatchAwareMinTimestamp } from '~~/shared/analyzer/match-normaliz
 import { quantizeBadgeToTier } from '~~/shared/analyzer/ranks'
 import { HERO_BENCHMARK_MIN_MATCHES, MIN_PLAYER_BASELINE_MATCHES } from '~~/shared/constants/analysis-thresholds'
 import { isAbortError } from '~~/shared/utils/abort'
-import { BoundedTtlCache } from '../cache'
-import { createLogger, serializeError } from '../logger'
-import { getApiClients, runApiCall } from './api'
+import { getApiClients, isOverloadError, runApiCall } from './api'
+import { BoundedTtlCache } from './cache'
 import { CancellableInFlightMap, withClickhouseSlot } from './concurrency'
 
 const HERO_ANALYTICS_TTL_MS = 2 * 60 * 60 * 1000
-const log = createLogger('deadlock:analytics')
 const PARTIAL_HERO_ANALYTICS_TTL_MS = 90 * 1000
 const MATCHUP_ANALYTICS_TTL_MS = 30 * 60 * 1000
 const LANE_ANALYTICS_TTL_MS = 2 * 60 * 60 * 1000
@@ -65,6 +63,8 @@ interface HeroCoreAnalyticsBundle {
   abilityOrderTree: AbilityOrderTreeEntry[]
   buffAnalytics: BuffAnalyticsSummary | null
   metricsBenchmarks: PlayerHeroMetricsBenchmarks | null
+  hadPartialFailure: boolean
+  hadOverloadFailure: boolean
 }
 
 const heroAnalyticsCache = new BoundedTtlCache<HeroCoreAnalyticsBundle>(MAX_CACHED_HERO_ANALYTICS)
@@ -107,6 +107,48 @@ function mapEnemyBucketItemStats(rows: ItemStats[]): EnemyHeroItemStatEntry[] {
       sold: row.sold ?? 0,
       avgBuyTimeS: row.avg_buy_time_s ?? 0,
       avgSellTimeS: row.avg_sell_time_s ?? 0,
+    }))
+}
+
+function mapItemFlowData(rawFlow: ItemFlowStats | null): ItemFlowData | null {
+  if (!rawFlow || !Array.isArray(rawFlow.nodes) || rawFlow.nodes.length === 0)
+    return null
+  return {
+    totalMatches: rawFlow.summary.matches,
+    avgNetWorth: rawFlow.summary.avg_net_worth || 35000,
+    reachedPerColumn: rawFlow.reached_per_column,
+    reachedWinsPerColumn: rawFlow.reached_wins_per_column ?? [],
+    nodes: rawFlow.nodes.map(n => ({
+      column: n.column,
+      itemId: n.item_id,
+      wins: n.wins,
+      losses: n.losses,
+      matches: n.matches,
+      adjustedWinRate: n.adjusted_win_rate,
+      avgNetWorthAtBuy: n.avg_net_worth_at_buy,
+    })),
+    edges: Array.isArray(rawFlow.edges)
+      ? rawFlow.edges.map(e => ({
+          fromColumn: e.from_column,
+          fromItemId: e.from_item_id,
+          toItemId: e.to_item_id,
+          wins: e.wins,
+          losses: e.losses,
+          matches: e.matches,
+        }))
+      : [],
+  }
+}
+
+function mapItemPairs(rawPairs: ItemPermutationStats[]): ItemPairStat[] {
+  return rawPairs
+    .filter(p => Array.isArray(p.item_ids) && p.item_ids.length === 2)
+    .map(p => ({
+      itemA: p.item_ids[0]!,
+      itemB: p.item_ids[1]!,
+      wins: p.wins,
+      losses: p.losses,
+      matches: p.matches,
     }))
 }
 
@@ -363,20 +405,19 @@ async function fetchHeroCoreAnalytics(
     async (upstreamSignal): Promise<HeroCoreAnalyticsBundle> => {
       const clients = getApiClients()
       let hadPartialFailure = false
-      const onFail = <T>(source: string, fallback: T) => (err: unknown): T => {
-        if (isAbortError(err))
-          throw err
-        hadPartialFailure = true
-        log.warn('Hero analytics sub-request failed; using fallback', {
-          source,
-          heroId,
-          tierBadge,
-          apiGameMode,
-          err: serializeError(err, false),
-        })
-        return fallback
-      }
+      let hadOverloadFailure = false
 
+      const runOptional = <T>(call: () => Promise<{ data: T }>, fallback: T): Promise<T> =>
+        withClickhouseSlot(() => runApiCall(call), upstreamSignal).catch((err: unknown): T => {
+          if (isAbortError(err))
+            throw err
+          hadPartialFailure = true
+          if (isOverloadError(err))
+            hadOverloadFailure = true
+          return fallback
+        })
+
+      const isNormal = apiGameMode === 'normal'
       const [
         rawStats,
         rawEnemyBuckets,
@@ -391,210 +432,159 @@ async function fetchHeroCoreAnalytics(
         rawBuffStats,
         rawMetrics,
       ] = await Promise.all([
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemStats({
-              heroId,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 35,
-              minUnixTimestamp,
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('itemStats', [] as ItemStats[])),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemStats({
-              heroId,
-              bucket: 'enemy_hero',
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 25,
-              minUnixTimestamp,
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('enemyBuckets', [] as ItemStats[])),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemStats({
-              heroId,
-              bucket: 'imbued_ability',
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 40,
-              minUnixTimestamp,
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('imbuedAbilities', [] as ItemStats[])),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemFlowStats({
-              heroIds: String(heroId),
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 35,
-              minUnixTimestamp,
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('itemFlow', null as ItemFlowStats | null)),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemPermutationStats({
-              heroId,
-              combSize: 2,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 60,
-              minUnixTimestamp,
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('itemPairs', [] as ItemPermutationStats[])),
-        apiGameMode === 'normal'
-          ? withClickhouseSlot(() =>
-              runApiCall(() =>
-                clients.analytics.itemWpaStats({
-                  heroIds: String(heroId),
-                  minAverageBadge: tierBadge,
-                  minUnixTimestamp,
-                  minPurchases: 20,
-                }, { signal: upstreamSignal }),
-              ), upstreamSignal).catch(onFail('wpa', [] as ItemWpaStats[]))
+        runOptional(
+          () => clients.analytics.itemStats({
+            heroId,
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 35,
+            minUnixTimestamp,
+          }, { signal: upstreamSignal }),
+          [] as ItemStats[],
+        ),
+        runOptional(
+          () => clients.analytics.itemStats({
+            heroId,
+            bucket: 'enemy_hero',
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 25,
+            minUnixTimestamp,
+          }, { signal: upstreamSignal }),
+          [] as ItemStats[],
+        ),
+        runOptional(
+          () => clients.analytics.itemStats({
+            heroId,
+            bucket: 'imbued_ability',
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 40,
+            minUnixTimestamp,
+          }, { signal: upstreamSignal }),
+          [] as ItemStats[],
+        ),
+        runOptional(
+          () => clients.analytics.itemFlowStats({
+            heroIds: String(heroId),
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 35,
+            minUnixTimestamp,
+          }, { signal: upstreamSignal }),
+          null as ItemFlowStats | null,
+        ),
+        runOptional(
+          () => clients.analytics.itemPermutationStats({
+            heroId,
+            combSize: 2,
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minMatches: 60,
+            minUnixTimestamp,
+          }, { signal: upstreamSignal }),
+          [] as ItemPermutationStats[],
+        ),
+        isNormal
+          ? runOptional(
+              () => clients.analytics.itemWpaStats({
+                heroIds: String(heroId),
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+                minPurchases: 20,
+              }, { signal: upstreamSignal }),
+              [] as ItemWpaStats[],
+            )
           : Promise.resolve([] as ItemWpaStats[]),
-        apiGameMode === 'normal'
-          ? withClickhouseSlot(() =>
-              runApiCall(() =>
-                clients.analytics.itemWpaStats({
-                  heroIds: String(heroId),
-                  bucket: 'win_probability',
-                  minAverageBadge: tierBadge,
-                  minUnixTimestamp,
-                  minPurchases: 20,
-                }, { signal: upstreamSignal }),
-              ), upstreamSignal).catch(onFail('stateWpa', [] as ItemWpaStats[]))
+        isNormal
+          ? runOptional(
+              () => clients.analytics.itemWpaStats({
+                heroIds: String(heroId),
+                bucket: 'win_probability',
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+                minPurchases: 20,
+              }, { signal: upstreamSignal }),
+              [] as ItemWpaStats[],
+            )
           : Promise.resolve([] as ItemWpaStats[]),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.playerPerformanceCurve({
-              heroIds: String(heroId),
-              resolution: 0,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minUnixTimestamp,
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('perfCurve', [] as PlayerPerformanceCurvePoint[])),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.abilityMaxFirstStats({
-              heroId,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minUnixTimestamp,
-              minMatches: 30,
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('abilityMax', [] as AnalyticsAbilityMaxFirstStats[])),
-        apiGameMode === 'normal'
-          ? withClickhouseSlot(() =>
-              runApiCall(() =>
-                clients.analytics.abilityOrderTree({
-                  heroId,
-                  gameMode: apiGameMode,
-                  minAverageBadge: tierBadge,
-                  minUnixTimestamp,
-                  minMatches: 50,
-                }, { signal: upstreamSignal }),
-              ), upstreamSignal).catch(onFail('abilityTree', [] as AnalyticsAbilityOrderTreeNode[]))
+        runOptional(
+          () => clients.analytics.playerPerformanceCurve({
+            heroIds: String(heroId),
+            resolution: 0,
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minUnixTimestamp,
+          }, { signal: upstreamSignal }),
+          [] as PlayerPerformanceCurvePoint[],
+        ),
+        runOptional(
+          () => clients.analytics.abilityMaxFirstStats({
+            heroId,
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minUnixTimestamp,
+            minMatches: 30,
+          }, { signal: upstreamSignal }),
+          [] as AnalyticsAbilityMaxFirstStats[],
+        ),
+        isNormal
+          ? runOptional(
+              () => clients.analytics.abilityOrderTree({
+                heroId,
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+                minMatches: 50,
+              }, { signal: upstreamSignal }),
+              [] as AnalyticsAbilityOrderTreeNode[],
+            )
           : Promise.resolve([] as AnalyticsAbilityOrderTreeNode[]),
-        apiGameMode === 'normal'
-          ? withClickhouseSlot(() =>
-              runApiCall(() =>
-                clients.analytics.buffStats({
-                  heroIds: [heroId],
-                  gameMode: apiGameMode,
-                  minAverageBadge: tierBadge,
-                  minUnixTimestamp,
-                }, { signal: upstreamSignal }),
-              ), upstreamSignal).catch(onFail('buffStats', [] as AnalyticsBuffStats[]))
+        isNormal
+          ? runOptional(
+              () => clients.analytics.buffStats({
+                heroIds: [heroId],
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+              }, { signal: upstreamSignal }),
+              [] as AnalyticsBuffStats[],
+            )
           : Promise.resolve([] as AnalyticsBuffStats[]),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.playerStatsMetrics({
-              heroIds: String(heroId),
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minUnixTimestamp,
-              includeBuffMetrics: apiGameMode === 'normal',
-            }, { signal: upstreamSignal }),
-          ), upstreamSignal).catch(onFail('metrics', null as PlayerStatsMetricsResponse | null)),
+        runOptional(
+          () => clients.analytics.playerStatsMetrics({
+            heroIds: String(heroId),
+            gameMode: apiGameMode,
+            minAverageBadge: tierBadge,
+            minUnixTimestamp,
+            includeBuffMetrics: isNormal,
+          }, { signal: upstreamSignal }),
+          null as PlayerStatsMetricsResponse | null,
+        ),
       ])
 
-      const baselineStats = mapItemStats(rawStats)
-      const enemyBucketStats = mapEnemyBucketItemStats(rawEnemyBuckets)
-      const imbuedAbilityStats = mapImbuedAbilityStats(rawImbued)
-
-      const flowData: ItemFlowData | null
-        = rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
-          ? {
-              totalMatches: rawFlow.summary.matches,
-              avgNetWorth: rawFlow.summary.avg_net_worth || 35000,
-              reachedPerColumn: rawFlow.reached_per_column,
-              reachedWinsPerColumn: rawFlow.reached_wins_per_column ?? [],
-              nodes: rawFlow.nodes.map(n => ({
-                column: n.column,
-                itemId: n.item_id,
-                wins: n.wins,
-                losses: n.losses,
-                matches: n.matches,
-                adjustedWinRate: n.adjusted_win_rate,
-                avgNetWorthAtBuy: n.avg_net_worth_at_buy,
-              })),
-              edges: Array.isArray(rawFlow.edges)
-                ? rawFlow.edges.map(e => ({
-                    fromColumn: e.from_column,
-                    fromItemId: e.from_item_id,
-                    toItemId: e.to_item_id,
-                    wins: e.wins,
-                    losses: e.losses,
-                    matches: e.matches,
-                  }))
-                : [],
-            }
-          : null
-
-      const pairStats: ItemPairStat[] = rawPairs
-        .filter(p => Array.isArray(p.item_ids) && p.item_ids.length === 2)
-        .map(p => ({
-          itemA: p.item_ids[0]!,
-          itemB: p.item_ids[1]!,
-          wins: p.wins,
-          losses: p.losses,
-          matches: p.matches,
-        }))
-
-      const wpaStats = mapWpaStats(rawWpa)
-      const stateWpaStats = mapStateWpaStats(rawStateWpa)
-      const performanceCurve = mapPerformanceCurve(rawPerfCurve)
-      const abilityMaxFirstStats = mapAbilityMaxFirst(rawAbilityMax)
-      const abilityOrderTree = mapAbilityOrderTree(rawAbilityTree)
-      const buffAnalytics = mapBuffAnalytics(rawBuffStats)
-      const metricsBenchmarks = mapMetricsBenchmarks(rawMetrics)
-
       const bundle: HeroCoreAnalyticsBundle = {
-        baselineStats,
-        enemyBucketStats,
-        imbuedAbilityStats,
-        flowData,
-        pairStats,
-        wpaStats,
-        stateWpaStats,
-        performanceCurve,
-        abilityMaxFirstStats,
-        abilityOrderTree,
-        buffAnalytics,
-        metricsBenchmarks,
+        baselineStats: mapItemStats(rawStats),
+        enemyBucketStats: mapEnemyBucketItemStats(rawEnemyBuckets),
+        imbuedAbilityStats: mapImbuedAbilityStats(rawImbued),
+        flowData: mapItemFlowData(rawFlow),
+        pairStats: mapItemPairs(rawPairs),
+        wpaStats: mapWpaStats(rawWpa),
+        stateWpaStats: mapStateWpaStats(rawStateWpa),
+        performanceCurve: mapPerformanceCurve(rawPerfCurve),
+        abilityMaxFirstStats: mapAbilityMaxFirst(rawAbilityMax),
+        abilityOrderTree: mapAbilityOrderTree(rawAbilityTree),
+        buffAnalytics: mapBuffAnalytics(rawBuffStats),
+        metricsBenchmarks: mapMetricsBenchmarks(rawMetrics),
+        hadPartialFailure,
+        hadOverloadFailure,
       }
 
-      // Prevent long-term cache poisoning: degraded bundles caused by transient 503/429 get a short 90s TTL
-      if (baselineStats.length > 0 || flowData !== null || wpaStats.length > 0) {
-        const ttlMs = hadPartialFailure
-          ? PARTIAL_HERO_ANALYTICS_TTL_MS
-          : HERO_ANALYTICS_TTL_MS
-        heroAnalyticsCache.set(cacheKey, bundle, ttlMs)
-      }
+      // Short cooldown on partial/total failures prevents hammering ClickHouse without poisoning the 2h cache
+      const ttlMs = hadPartialFailure
+        ? PARTIAL_HERO_ANALYTICS_TTL_MS
+        : HERO_ANALYTICS_TTL_MS
+      heroAnalyticsCache.set(cacheKey, bundle, ttlMs)
 
       return bundle
     },
@@ -664,14 +654,6 @@ async function fetchScopedEnemyItemStats(params: {
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        log.warn('Scoped item stats request failed; using empty fallback', {
-          scope: sameLaneFilter ? 'lane' : 'vs',
-          heroId,
-          tierBadge,
-          apiGameMode,
-          enemyCount: sortedIds.length,
-          err: serializeError(err, false),
-        })
         return []
       }
     },
@@ -746,9 +728,6 @@ async function fetchLaneMatchupSafe(params: {
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        log.debug('Optional laneMatchupStats failed; ignoring gracefully', {
-          err: serializeError(err, false),
-        })
         return null
       }
     },
@@ -794,11 +773,6 @@ export async function fetchPlayerHeroBaseline(params: {
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        log.warn('Player hero baseline lookup failed; continuing without personal baseline', {
-          accountId,
-          heroId,
-          err: serializeError(err, false),
-        })
         return null
       }
     },
@@ -819,6 +793,7 @@ export async function fetchRankFilteredHeroAnalytics(params: {
   effectiveMinBadge: number
   rankTierExpanded: boolean
   timeWindowExpanded: boolean
+  hadPartialFailure: boolean
   baselineStats: ItemStatEntry[]
   matchupStats: ItemStatEntry[]
   enemyBucketStats: EnemyHeroItemStatEntry[]
@@ -854,9 +829,12 @@ export async function fetchRankFilteredHeroAnalytics(params: {
   let effectiveMinBadge = initialTierBadge
   let core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
 
-  // If patch-scoped window has sparse sample, widen to 30d before stepping down rank tier
+  // Only widen window/rank on genuine sparse HTTP 200 samples; never amplify ClickHouse 429/503 outages
+  const canWiden = !core.hadOverloadFailure && !(core.hadPartialFailure && core.baselineStats.length === 0)
+
   if (
-    activeMinTs > fallbackMinTs
+    canWiden
+    && activeMinTs > fallbackMinTs
     && (core.flowData?.totalMatches ?? 0) < 150
     && core.baselineStats.length < 12
   ) {
@@ -864,9 +842,10 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
   }
 
-  // If highest rank bracket still has too few matches for a rare/new hero, step down one rank tier cleanly
+  const canStepDownRank = !core.hadOverloadFailure && !(core.hadPartialFailure && core.baselineStats.length === 0)
   if (
-    (core.flowData?.totalMatches ?? 0) < 150
+    canStepDownRank
+    && (core.flowData?.totalMatches ?? 0) < 150
     && core.baselineStats.length < 12
     && effectiveMinBadge >= 81
   ) {
@@ -877,45 +856,49 @@ export async function fetchRankFilteredHeroAnalytics(params: {
   const enemySet = new Set(enemyHeroIds)
   const matchEnemyBuckets = core.enemyBucketStats.filter(row => enemySet.has(row.enemyHeroId))
 
-  const [matchupStats, laneStats, laneMatchupBenchmark] = await Promise.all([
-    matchEnemyBuckets.length > 0
-      ? Promise.resolve([] as ItemStatEntry[])
-      : fetchScopedEnemyItemStats({
+  const skipScopedOnOverload = core.hadOverloadFailure
+  const [matchupStats, laneStats, laneMatchupBenchmark] = skipScopedOnOverload
+    ? [[] as ItemStatEntry[], [] as ItemStatEntry[], null]
+    : await Promise.all([
+        matchEnemyBuckets.length > 0
+          ? Promise.resolve([] as ItemStatEntry[])
+          : fetchScopedEnemyItemStats({
+              heroId,
+              enemyHeroIds,
+              sameLaneFilter: false,
+              tierBadge: effectiveMinBadge,
+              apiGameMode,
+              minUnixTimestamp: activeMinTs,
+              minMatches: 25,
+              ttlMs: MATCHUP_ANALYTICS_TTL_MS,
+              signal,
+            }),
+        fetchScopedEnemyItemStats({
           heroId,
-          enemyHeroIds,
-          sameLaneFilter: false,
+          enemyHeroIds: laneEnemyHeroIds,
+          sameLaneFilter: true,
           tierBadge: effectiveMinBadge,
           apiGameMode,
           minUnixTimestamp: activeMinTs,
-          minMatches: 25,
-          ttlMs: MATCHUP_ANALYTICS_TTL_MS,
+          minMatches: 15,
+          ttlMs: LANE_ANALYTICS_TTL_MS,
           signal,
         }),
-    fetchScopedEnemyItemStats({
-      heroId,
-      enemyHeroIds: laneEnemyHeroIds,
-      sameLaneFilter: true,
-      tierBadge: effectiveMinBadge,
-      apiGameMode,
-      minUnixTimestamp: activeMinTs,
-      minMatches: 15,
-      ttlMs: LANE_ANALYTICS_TTL_MS,
-      signal,
-    }),
-    fetchLaneMatchupSafe({
-      allyLaneHeroIds: laneAllyHeroIds,
-      enemyLaneHeroIds: laneEnemyHeroIds,
-      tierBadge: effectiveMinBadge,
-      apiGameMode,
-      minUnixTimestamp: activeMinTs,
-      signal,
-    }),
-  ])
+        fetchLaneMatchupSafe({
+          allyLaneHeroIds: laneAllyHeroIds,
+          enemyLaneHeroIds: laneEnemyHeroIds,
+          tierBadge: effectiveMinBadge,
+          apiGameMode,
+          minUnixTimestamp: activeMinTs,
+          signal,
+        }),
+      ])
 
   return {
     effectiveMinBadge,
     rankTierExpanded: effectiveMinBadge < initialTierBadge,
     timeWindowExpanded: activeMinTs < initialMinTs,
+    hadPartialFailure: core.hadPartialFailure,
     baselineStats: core.baselineStats,
     matchupStats,
     enemyBucketStats: matchEnemyBuckets,
@@ -965,7 +948,9 @@ function combineMitigatedMetrics(
   mitigated: HeroBenchmarkMetric | null,
   absorbed: HeroBenchmarkMetric | null,
 ): HeroBenchmarkMetric | null {
-  if (!mitigated || !absorbed)
+  if (!mitigated)
+    return absorbed
+  if (!absorbed)
     return mitigated
   const std = mitigated.std !== null && absorbed.std !== null
     ? Math.hypot(mitigated.std, absorbed.std)
@@ -1076,7 +1061,7 @@ function mapHeroBenchmarksFromGameStats(
 
 /**
  * Fetches globally cached per-hero rank benchmarks in 1 ClickHouse request (`playerStatsMetrics`
- * with `bucket="hero"` and single typed `gameStats(bucket="hero")` fallback).
+ * with `bucket="hero"` and typed `gameStats(bucket="hero")` fallback on schema misses).
  * Degrades cleanly to `null` on `429`/`503`/`504` with short 90s retry cooldown.
  */
 export async function fetchHeroRoleBenchmarks(params: {
@@ -1128,11 +1113,10 @@ export async function fetchHeroRoleBenchmarks(params: {
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        log.warn('Hero benchmarks playerStatsMetrics failed; trying gameStats fallback', {
-          tierBadge,
-          apiGameMode,
-          err: serializeError(err, false),
-        })
+        if (isOverloadError(err)) {
+          heroBenchmarksCache.set(cacheKey, null, PARTIAL_HERO_ANALYTICS_TTL_MS)
+          return null
+        }
       }
 
       try {
@@ -1156,14 +1140,8 @@ export async function fetchHeroRoleBenchmarks(params: {
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        log.warn('Hero benchmarks gameStats fallback failed; using within-match math', {
-          tierBadge,
-          apiGameMode,
-          err: serializeError(err, false),
-        })
       }
 
-      // Short cooldown on failure prevents hammering ClickHouse without poisoning the 2h cache
       heroBenchmarksCache.set(cacheKey, null, PARTIAL_HERO_ANALYTICS_TTL_MS)
       return null
     },

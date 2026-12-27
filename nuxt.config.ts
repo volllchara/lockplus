@@ -1,13 +1,13 @@
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
+  ssr: false,
   telemetry: false,
   devtools: { enabled: false },
 
   runtimeConfig: {
-    deadlockApiBase: 'https://api.deadlock-api.com',
-    deadlockApiKey: '',
-    logLevel: '',
-    logFormat: '',
+    public: {
+      deadlockApiBase: 'https://api.deadlock-api.com',
+    },
   },
 
   routeRules: {

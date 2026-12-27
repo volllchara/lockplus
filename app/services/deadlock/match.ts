@@ -9,7 +9,6 @@ import type {
   RawPowerUpBuffPayload,
 } from '~~/shared/analyzer/match-normalizer'
 import type { MatchPlayer, NormalizedMatch } from '~~/shared/types/deadlock'
-import { createError } from 'h3'
 import {
   extractPlayerCustomStats,
   extractPlayerTotals,
@@ -24,14 +23,13 @@ import {
 } from '~~/shared/analyzer/match-normalizer'
 import { computeMedianBadge } from '~~/shared/analyzer/ranks'
 import { isAbortError } from '~~/shared/utils/abort'
-import { BoundedTtlCache } from '../cache'
-import { createLogger, serializeError } from '../logger'
-import { getApiClients, runApiCall } from './api'
+import { DeadlockClientError, getApiClients, parsePositiveSafeInt, runApiCall } from './api'
+import { BoundedTtlCache } from './cache'
 import { CancellableInFlightMap } from './concurrency'
 
 const MATCH_TTL_MS = 10 * 60 * 1000
+const PARTIAL_MATCH_TTL_MS = 90 * 1000
 const MAX_CACHED_MATCHES = 32
-const log = createLogger('deadlock:match')
 
 const matchCache = new BoundedTtlCache<NormalizedMatch>(MAX_CACHED_MATCHES)
 const inFlightMatches = new CancellableInFlightMap<NormalizedMatch>()
@@ -88,10 +86,10 @@ interface MatchMetadataPlayer {
 async function fetchSteamProfilesSafe(
   accountIds: number[],
   signal?: AbortSignal,
-): Promise<Map<number, { name: string, avatar: string | null }>> {
+): Promise<{ map: Map<number, { name: string, avatar: string | null }>, failed: boolean }> {
   const map = new Map<number, { name: string, avatar: string | null }>()
   if (accountIds.length === 0)
-    return map
+    return { map, failed: false }
 
   try {
     const clients = getApiClients()
@@ -104,17 +102,13 @@ async function fetchSteamProfilesSafe(
         })
       }
     }
+    return { map, failed: false }
   }
   catch (err: unknown) {
     if (isAbortError(err))
       throw err
-    log.warn('Steam profile lookup failed; using generic player labels', {
-      accountCount: accountIds.length,
-      err: serializeError(err, false),
-    })
+    return { map, failed: true }
   }
-
-  return map
 }
 
 function normalizeMatchPlayer(
@@ -206,13 +200,10 @@ export async function fetchNormalizedMatch(
   rawId: string,
   signal?: AbortSignal,
 ): Promise<NormalizedMatch> {
-  const numericId = Number(rawId)
-  if (!Number.isInteger(numericId) || numericId <= 0) {
-    throw createError({
-      statusCode: 400,
-      message: 'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
-    })
-  }
+  const numericId = parsePositiveSafeInt(
+    rawId,
+    'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
+  )
 
   const cacheKey = String(numericId)
   const cached = matchCache.get(cacheKey)
@@ -230,14 +221,14 @@ export async function fetchNormalizedMatch(
 
       const info = payload.match_info
       if (!info || !Array.isArray(info.players) || info.players.length === 0) {
-        throw createError({
-          statusCode: 404,
-          message: 'Метаданные матча не содержат списка игроков.',
-        })
+        throw new DeadlockClientError(404, 'Метаданные матча не содержат списка игроков.')
       }
 
       const accountIds = info.players.map(p => p.account_id).filter(id => id > 0)
-      const profileMap = await fetchSteamProfilesSafe(accountIds, upstreamSignal)
+      const { map: profileMap, failed: steamLookupFailed } = await fetchSteamProfilesSafe(
+        accountIds,
+        upstreamSignal,
+      )
       const customStatNames = buildCustomStatNameMap(info.custom_user_stats)
       const players = info.players.map((p, index) =>
         normalizeMatchPlayer(p, index, profileMap, customStatNames),
@@ -277,7 +268,10 @@ export async function fetchNormalizedMatch(
         damageMatrix: normalizeDamageMatrix(info.damage_matrix),
       }
 
-      matchCache.set(cacheKey, normalized, MATCH_TTL_MS)
+      const ttlMs = steamLookupFailed
+        ? PARTIAL_MATCH_TTL_MS
+        : MATCH_TTL_MS
+      matchCache.set(cacheKey, normalized, ttlMs)
       return normalized
     },
     signal,

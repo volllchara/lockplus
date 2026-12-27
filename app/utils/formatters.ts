@@ -208,10 +208,12 @@ export function verdictToBadgeTone(verdict: PlayerVerdictTag): 'soul' | 'accent'
 }
 
 export function extractApiError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message)
+    return err.message
   const e = err as {
     data?: { message?: string, statusMessage?: string }
     statusMessage?: string
     message?: string
   } | null
-  return e?.data?.message || e?.data?.statusMessage || e?.statusMessage || fallback
+  return e?.data?.message || e?.data?.statusMessage || e?.statusMessage || e?.message || fallback
 }

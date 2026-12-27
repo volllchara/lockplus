@@ -62,46 +62,46 @@ In `docs/ai/decisions.md`, append new entries only (never rewrite history); AI m
 
 ### Stack & Verification Commands
 
-- Stack: Nuxt 4 (`^4.7.1`, Nitro server routes, SSR), Vue 3.5 (`<script setup lang="ts">`), Vue Router 5, TypeScript 6 (`strict: true`), Sass/SCSS 2 (ITCSS + CSS Cascade Layers + BEM), `@lucide/vue` (tree-shakable ESM UI icons), `deadlock_api_client` (OpenAPI client), ESLint 10 (`eslint.config.ts` via `jiti`, `@antfu/eslint-config` + `antislop` + `eslint-plugin-vuejs-accessibility`, `vue/no-v-html: error`), Stylelint 18 (`stylelint.config.ts`), Vitest 5.
+- Stack: Nuxt 4 (`^4.7.1`, pure client-side SPA `ssr: false`, static generation via `nuxt generate`), Vue 3.5 (`<script setup lang="ts">`), Vue Router 5, TypeScript 6 (`strict: true`), Sass/SCSS 2 (ITCSS + CSS Cascade Layers + BEM), `@lucide/vue` (tree-shakable ESM UI icons), `deadlock_api_client` (browser-compatible ESM OpenAPI client), ESLint 10 (`eslint.config.ts` via `jiti`, `@antfu/eslint-config` + `antislop` + `eslint-plugin-vuejs-accessibility`, `vue/no-v-html: error`), Stylelint 18 (`stylelint.config.ts`), Vitest 5.
 - Verification commands (MUST pass before completion):
   - `pnpm typecheck` (`nuxt typecheck` / `vue-tsc`)
   - `pnpm lint` (`eslint .`)
   - `pnpm lint:styles` (`stylelint "app/**/*.{scss,vue}"`)
   - `pnpm test` (`vitest run`)
   - `pnpm check` (runs all four verification commands)
-  - `pnpm build` (`nuxt build` - run when changing routes, UI primitives, or Nuxt/Vite config)
+  - `pnpm generate` (`nuxt generate` - outputs static SPA to `.output/public`; run when changing routes, client services, UI primitives, or Nuxt/Vite config)
 - Asset sync utility: `pnpm assets:sync` (updates `public/game-assets/` and `shared/generated/local-assets.json`).
 
 ### Project Structure & Dependency Direction (MUST / MUST NOT)
 
-Architecture uses 3 runtime layers (`app/` / `server/` / `shared/`) plus `tests/`:
+Architecture uses 2 runtime layers (`app/` / `shared/`) plus `tests/` (no backend `server/` runtime; all Deadlock API calls execute directly in the browser under each user's own IP quota):
 
-- `app/`: Nuxt 4 client/SSR presentation layer (`pages/`, `layouts/`, `components/`, `components/ui/`, `widgets/`, `composables/`, `utils/`, `assets/scss/`).
-  - `app/components/ui/`: domain-agnostic minimalist UI primitives (`Button`, `Badge`, `Panel`, `Segmented`, `Input`, `Select`, `State`, `Stat`, `Meter`, `Popover` - auto-imported as `Ui*`). MUST NOT import `server/` or embed domain logic.
-  - `app/components/`: reusable game-domain primitives (`CategoryIcon`, `SoulIcon`, `ItemChip`).
+- `app/`: Nuxt 4 client SPA presentation & client-service layer (`pages/`, `layouts/`, `components/`, `components/ui/`, `widgets/`, `composables/`, `services/deadlock/`, `utils/`, `assets/scss/`).
+  - `app/components/ui/`: domain-agnostic minimalist UI primitives (`Button`, `Badge`, `Panel`, `Segmented`, `Input`, `Select`, `State`, `Stat`, `Meter`, `Popover` - auto-imported as `Ui*`). MUST NOT import `services/` or embed domain logic.
+  - `app/components/`: reusable game-domain primitives (`CategoryIcon`, `SoulIcon`, `ItemChip`, `TeamLogo`).
   - `app/widgets/`: composite domain widgets grouped by domain area (`match/`, `build/`, `coaching/`, `threats/`), registered in `nuxt.config.ts` with `pathPrefix: false`. MUST reuse `Ui*` primitives instead of hand-styling buttons, badges, inputs, selects, or panels.
-  - `app/pages/`: route composition (`index.vue`, `match/[id]/index.vue`). MUST NOT call external Deadlock API directly; always fetch via `/api/*` Nitro routes.
-- `server/`: Nitro API routes (`server/api/**`) and Deadlock API integration (`server/utils/deadlock/`) with bounded in-memory caching and ClickHouse concurrency limiting. MUST NOT import from `app/`.
+  - `app/services/deadlock/`: browser-side Deadlock API integration (`api.ts`, `catalog.ts`, `match.ts`, `analytics.ts`, `orchestrator.ts`, `cache.ts`, `concurrency.ts`). MUST NOT bundle secret API keys; MUST use CORS-safelisted headers (`Accept` only) so GET requests avoid OPTIONS preflights.
+  - `app/pages/`: route composition (`index.vue`, `match/[id]/index.vue`). MUST consume `app/services/deadlock/orchestrator.ts` (or composables wrapping it) rather than instantiating `deadlock_api_client` directly inside templates/pages.
 - **Deadlock API & Caching Policy (MUST / SHOULD)**:
   - Additional Deadlock API / ClickHouse requests are allowed when they add meaningful analytical value (do NOT force zero extra requests at the cost of analytical quality).
-  - MUST avoid request overhead and N+1 fan-outs (prefer single batched/bucketed queries like `bucket="hero"` cached across matches by rank tier and patch window rather than firing per-player queries on overview endpoints).
-  - MUST guard ClickHouse requests with `withClickhouseSlot`, `BoundedTtlCache`, `CancellableInFlightMap`, and graceful fallback on `429`/`503`/`504` so non-critical enrichments never break page rendering.
-- `shared/`: pure, framework-agnostic TypeScript (`types/`, `analyzer/`, `utils/`, `constants/`, `generated/`). Contains pure match analysis algorithms (`recommend-build.ts`, `optimizer.ts`, `threat-profile.ts`, `investments.ts`, `purchase-order.ts`, `item-tags.ts`, `ranks.ts`, `upgrade-chains.ts`). MUST NOT import `vue`, `nuxt`, `h3`, `app/`, or `server/`.
+  - MUST avoid request overhead, N+1 fan-outs, and retry amplification storms on `429`/`503`/`504` (prefer single batched/bucketed queries like `bucket="hero"` cached across matches by rank tier and patch window).
+  - MUST guard ClickHouse requests with `withClickhouseSlot` (direct slot handoff), `BoundedTtlCache`, `CancellableInFlightMap`, short partial-failure TTL cooldowns, and graceful fallback on `429`/`503`/`504` so non-critical enrichments never break page rendering or poison caches.
+- `shared/`: pure, framework-agnostic TypeScript (`types/`, `analyzer/`, `utils/`, `constants/`, `generated/`). Contains pure match analysis algorithms (`recommend-build.ts`, `optimizer.ts`, `threat-profile.ts`, `investments.ts`, `purchase-order.ts`, `item-tags.ts`, `ranks.ts`, `upgrade-chains.ts`). MUST NOT import `vue`, `nuxt`, `h3`, `app/`, or `deadlock_api_client`.
 - `public/game-assets/`: locally synced Deadlock icons, heroes, items, and ranks with CDN fallback via `shared/utils/local-assets.ts`.
 
 ### State Management
 
-- Default to URL query state (`route.query`) and local Vue reactivity (`useFetch`, `useAsyncData`, `ref`, `computed`).
+- Default to URL query state (`route.query`) and local Vue reactivity (`ref`, `shallowRef`, `computed`).
 - MUST NOT add Pinia or global state stores without explicit user approval.
 
 ### ITCSS, CSS Cascade Layers, Design Tokens & Icons (MUST / MUST NOT)
 
-- Global SCSS lives in `app/assets/scss/` (`_breakpoints.scss`, `_mixins.scss`, `_fonts.scss`, `_tokens.scss`, `_reset.scss`, `_base.scss`, `_objects.scss`, `_utilities.scss`, `main.scss`).
+- Global SCSS lives in `app/assets/scss/` (`_breakpoints.scss`, `_mixins.scss`, `_tokens.scss`, `_reset.scss`, `_base.scss`, `_objects.scss`, `_utilities.scss`, `main.scss`), with local WOFF2 `@font-face` declarations served from `public/fonts/fonts.css`.
 - `app/assets/scss/main.scss` MUST assemble ITCSS layers in explicit CSS Cascade Layers order:
-  1. Settings (`_fonts.scss`, `_tokens.scss` CSS custom properties)
+  1. Settings (`_tokens.scss` CSS custom properties)
   2. `@layer reset, base, objects;` (`_reset.scss` -> `_base.scss` -> `_objects.scss` via `sass:meta` `meta.load-css`)
   3. Unlayered scoped component styles (`<style lang="scss" scoped>`) - always outrank `@layer reset, base, objects`
-  4. Utilities (`_utilities.scss` - `.sr-only`, `.u-sr-only`, `.skip-link`, `prefers-reduced-motion`) - the ONLY file where `!important` is permitted (enforced by Stylelint)
+  4. Utilities (`_utilities.scss` - `.sr-only`, `.skip-link`, `prefers-reduced-motion`) - the ONLY file where `!important` is permitted (enforced by Stylelint)
 - Shared tools (`_breakpoints.scss`, `_mixins.scss`) are auto-injected via `vite.css.preprocessorOptions.scss.additionalData` in `nuxt.config.ts`; they MUST NOT emit raw CSS rules.
 - Component styles MUST use `<style lang="scss" scoped>`, follow BEM (`block__element--modifier`), keep nesting `<= 3` levels (enforced by Stylelint), and consume semantic CSS custom properties (`var(--...)`) from `_tokens.scss`.
 - For UI icons, use named ESM imports from `@lucide/vue` (never wildcard/barrel imports). Use `CategoryIcon` / `SoulIcon` for Deadlock game-semantic icons.

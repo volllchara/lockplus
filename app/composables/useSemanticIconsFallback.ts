@@ -1,4 +1,5 @@
 import type { DeadlockSemanticIcons } from '~~/shared/types/deadlock'
+import { fetchDeadlockIcons } from '~/services/deadlock/catalog'
 
 let inFlightRequest: Promise<DeadlockSemanticIcons | null> | null = null
 
@@ -14,7 +15,7 @@ export function useSemanticIconsFallback() {
     if (fallbackIcons.value)
       return fallbackIcons.value
     if (!inFlightRequest) {
-      inFlightRequest = $fetch<DeadlockSemanticIcons>('/api/assets/icons')
+      inFlightRequest = fetchDeadlockIcons()
         .then((data) => {
           fallbackIcons.value = data
           return data

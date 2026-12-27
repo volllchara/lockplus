@@ -149,3 +149,39 @@ Live match audits (e.g., match `159454621`) and a full mathematical review acros
 
 - Positive: Ratings, factors, and `"Низкий импакт"` cards are mathematically self-consistent; eliminates toxic labeling, false-positive `C-` flags, `NaN`/clamp edge cases, and small-sample Wilson bias across the analyzer pipeline.
 - Trade-offs / Risks: Slightly stricter flagging on borderline `C-` matches by design; requires updating unit tests whenever statistical thresholds are recalibrated.
+
+---
+
+## ADR-0005: Pure Client-Side SPA Architecture (Per-User Deadlock API Quota)
+
+- **Date**: 2026-12-27
+- **Status**: proposed
+- **Scope**: `nuxt.config.ts`, `app/services/deadlock/`, `app/pages/match/[id]/index.vue`, `app/composables/`, `server/` (removed)
+- **Supersedes**: partially supersedes ADR-0002 (server-side proxy scope) and ADR-0003 (lazy `/api/match/[id]/replay` HTTP endpoint)
+
+### Context
+
+Deadlock API (`https://api.deadlock-api.com`) enforces ClickHouse read-bytes and concurrency rate limits per client IP (`ratelimit-limit`, `ratelimit-period`, `503`/`429` load shedding). Proxying all traffic through a single Nitro backend server causes all users to share one server IP quota. Live verification confirmed that `https://api.deadlock-api.com` serves all required endpoints (`/v1/assets/*`, `/v1/matches/{id}/metadata`, `/v1/players/steam`, `/v1/analytics/*`, `/v1/patches/big-days`) with open CORS (`Access-Control-Allow-Origin: *`, `Access-Control-Expose-Headers: *`) and strong Cloudflare + HTTP caching (`max-age=3600` on assets/analytics, `max-age=604800` on match metadata). Furthermore, `deadlock_api_client` is pure ESM without Node builtins, and `shared/analyzer/*` is completely framework- and server-agnostic.
+
+### Decision
+
+1. **Nuxt 4 Static SPA (`ssr: false` + `pnpm generate`)**:
+   - The application MUST run as a pure client-side SPA with `ssr: false` in `nuxt.config.ts`, deployable as static files (`.output/public`) without any Nitro backend runtime.
+   - The `server/` layer (`server/api/**`, `server/plugins/**`, `server/utils/**`) MUST be removed.
+2. **Direct Browser Deadlock API Client (`app/services/deadlock/`)**:
+   - All Deadlock API requests MUST execute directly from the user's browser via `app/services/deadlock/*` (`api.ts`, `catalog.ts`, `match.ts`, `analytics.ts`, `orchestrator.ts`, `cache.ts`, `concurrency.ts`) so each user consumes their own IP quota.
+   - Client builds MUST NOT bundle secret server API keys (`deadlockApiKey` removed); GET requests MUST use CORS-safelisted headers (`Accept: application/json` only) to avoid `OPTIONS` preflight latency.
+   - Client ClickHouse queries MUST preserve bounded concurrency (`withClickhouseSlot` with direct slot handoff), in-flight deduplication (`CancellableInFlightMap` with synchronous post-abort eviction), overload-aware retry-storm protection (no window/rank widening on `429`/`503`/`504`), and short `90s` partial-failure TTL cooldowns across catalog, match, analytics, and analysis caches.
+3. **Local Replay & Overview Computation**:
+   - Because `NormalizedMatch` and `DeadlockCatalog` remain cached in browser memory, `loadMatchReplay` MUST compute `buildMatchOverviewInteractions` locally without a separate `/api/match/[id]/replay` HTTP round-trip, and switching between overview and any of the 12 players reuses the cached match and catalog immediately.
+
+### Alternatives Considered
+
+- **Option A (Selected - Nuxt 4 `ssr: false` + `nuxt generate`)**: preserves existing Nuxt 4 routing, auto-imports, SCSS/ITCSS setup, and test/lint tooling while outputting 100% static client files with minimal regression risk.
+- **Option B (Option A + Web Worker)**: moves `shared/analyzer/*` off the main thread, but adds worker RPC and cancellation complexity before main-thread profiling proves a bottleneck; can be layered on later cleanly.
+- **Option C (Plain Vite + Vue Router 5, removing Nuxt)**: removes Nuxt from build tooling, but requires rewriting ~45 Vue files and composables with high regression risk and no extra quota benefit.
+
+### Consequences
+
+- Positive: Every user gets an independent Deadlock API / ClickHouse IP quota; zero backend hosting cost; instant local replay and player switching from in-memory cached match/catalog; browser HTTP cache automatically persists catalog and match responses across reloads.
+- Trade-offs / Risks: No SSR HTML / dynamic social crawler meta tags for `/match/[id]`; strict adblockers or corporate firewalls blocking `api.deadlock-api.com` will affect direct browser fetches (mitigated with clear error messages); initial match load downloads match metadata JSON directly to the browser.

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BoundedTtlCache } from '../../server/utils/cache'
+import { BoundedTtlCache } from '../../app/services/deadlock/cache'
 
 describe('bounded TTL cache (cache.ts)', () => {
   afterEach(() => {

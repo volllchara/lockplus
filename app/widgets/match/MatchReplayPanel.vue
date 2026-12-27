@@ -4,7 +4,7 @@ import type {
   MatchRosterPlayer,
 } from '~~/shared/types/deadlock'
 import type { ReplayHeroToken, ReplayLaneLine } from './MatchReplayMap.vue'
-import { FastForward, Pause, Play, Rewind, Skull } from '@lucide/vue'
+import { FastForward, Pause, Play, RefreshCw, Rewind, Skull } from '@lucide/vue'
 import { formatDuration } from '~/utils/formatters'
 
 const props = withDefaults(
@@ -13,16 +13,19 @@ const props = withDefaults(
     players: MatchRosterPlayer[]
     durationS: number
     loading?: boolean
+    error?: string | null
     focusedWindow?: { startTimeS: number, endTimeS: number } | null
   }>(),
   {
     loading: false,
+    error: null,
     focusedWindow: null,
   },
 )
 
 const emit = defineEmits<{
   selectPlayer: [accountId: number]
+  retry: []
 }>()
 
 const playerByAccount = computed(() => new Map(props.players.map(p => [p.accountId, p])))
@@ -296,7 +299,7 @@ function onScrubberInput(event: Event) {
 
 <template>
   <UiPanel
-    v-if="interactions || loading"
+    v-if="interactions || loading || error"
     title="Реплей матча и хронология событий"
     eyebrow="Match Replay"
     heading-id="match-replay-heading"
@@ -308,6 +311,20 @@ function onScrubberInput(event: Event) {
       title="Загружаем реплей и события матча..."
       :skeleton-lines="4"
     />
+
+    <UiState
+      v-else-if="error && !interactions"
+      kind="error"
+      title="Не удалось загрузить реплей"
+      :description="error"
+    >
+      <template #actions>
+        <UiButton variant="secondary" size="sm" @click="emit('retry')">
+          <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
+          Повторить
+        </UiButton>
+      </template>
+    </UiState>
 
     <template v-else-if="interactions">
       <div class="replay-strip" role="group" aria-label="Игроки матча - фильтр на карте и в событиях">
