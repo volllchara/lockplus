@@ -1,0 +1,137 @@
+import type {
+  BuildStage,
+  InvestmentComparisonSummary,
+  ItemSlotType,
+  SlotRole,
+  ThreatProfile,
+} from '../types/deadlock'
+import type { CandidateItem } from './optimizer'
+import { INVESTMENT_SPIKE_4800 } from '../constants/analysis-thresholds'
+import { formatCountRu } from '../utils/pluralize'
+import { COUNTER_KEYS } from './optimizer'
+
+export function classifyStageByTierOrTime(
+  tier: number,
+  timeS: number | null,
+  durationS: number,
+): BuildStage {
+  if (timeS !== null && durationS > 0) {
+    const ratio = timeS / durationS
+    if (ratio <= 0.34 && tier <= 2)
+      return 'early'
+    if (ratio <= 0.68 && tier <= 3)
+      return 'mid'
+    if (tier >= 4 || ratio > 0.68)
+      return 'late'
+  }
+  if (tier <= 1)
+    return 'early'
+  if (tier <= 2)
+    return 'mid'
+  return 'late'
+}
+
+export function classifySlotRole(
+  cand: CandidateItem,
+  threatIntensity: Float64Array,
+  recInvestments: Record<ItemSlotType, InvestmentComparisonSummary['recommended']['weapon']>,
+): SlotRole {
+  let maxCounterDrive = 0
+  for (let t = 0; t < COUNTER_KEYS.length; t++) {
+    const drive = cand.tagVec[t]! * threatIntensity[t]!
+    if (drive > maxCounterDrive)
+      maxCounterDrive = drive
+  }
+
+  if (cand.pickRate >= 0.45 && maxCounterDrive < 0.65)
+    return 'core'
+  if (maxCounterDrive >= 0.4)
+    return 'counter'
+
+  const slotInv = recInvestments[cand.item.slotType]
+  if (
+    slotInv.hitSpike4800
+    && slotInv.souls <= 9600
+    && slotInv.souls - cand.item.cost < INVESTMENT_SPIKE_4800
+  ) {
+    return 'investment'
+  }
+
+  return 'core'
+}
+
+function buildCounterReasons(cand: CandidateItem, threat: ThreatProfile): string[] {
+  const out: string[] = []
+  if (cand.rawTags.includes('anti_heal') && threat.severities.healThreat !== 'low')
+    out.push(`Против хила (${threat.enemyHealingPerMin.toLocaleString('ru-RU')}/мин)`)
+  if (cand.rawTags.includes('spirit_defense') && threat.severities.spiritThreat !== 'low')
+    out.push(`Против ${threat.incomingDamage.spiritPct}% Spirit-урона`)
+  if (cand.rawTags.includes('bullet_defense') && threat.severities.bulletThreat !== 'low')
+    out.push(`Против ${threat.incomingDamage.bulletPct}% Bullet-урона`)
+  if (cand.rawTags.includes('anti_cc') && threat.severities.ccThreat !== 'low')
+    out.push(`Против контроля (${threat.enemyCcSeconds.hardCc} с)`)
+  if (cand.rawTags.includes('bullet_shred') && threat.enemyDefenses.bulletResistItems >= 2)
+    out.push(`Пробивает Bullet-броню (${threat.enemyDefenses.bulletResistItems} сл.)`)
+  if (cand.rawTags.includes('spirit_shred') && threat.enemyDefenses.spiritResistItems >= 2)
+    out.push(`Снижает Spirit-броню (${threat.enemyDefenses.spiritResistItems} сл.)`)
+  if (cand.rawTags.includes('anti_mobility') && threat.severities.mobilityThreat !== 'low')
+    out.push(`Контрит мобильность (${formatCountRu(threat.enemyMobilityThreats, 'цель', 'цели', 'целей')})`)
+  return out
+}
+
+function resolveWpaStateHint(cand: CandidateItem, threat: ThreatProfile): string {
+  const hasState = cand.stateWpaLow !== null && cand.stateWpaLow !== undefined && cand.stateWpaLow >= 0.4
+  if (!hasState)
+    return 'чистый вклад'
+  if (threat.context.economyState === 'behind')
+    return 'при отставании'
+  if (threat.context.economyState === 'ahead')
+    return 'при преимуществе'
+  return 'чистый вклад'
+}
+
+function buildStatisticalProofReason(cand: CandidateItem, threat: ThreatProfile): string | null {
+  if (cand.topCounteredEnemy && cand.topCounteredEnemy.liftPct >= 1.4)
+    return `Сильно против ${cand.topCounteredEnemy.heroName} (+${cand.topCounteredEnemy.liftPct.toFixed(1)}% WR)`
+  if (cand.wpaLow !== null && cand.wpaLow >= 0.4)
+    return `+${cand.wpaLow.toFixed(1)} pp WPA (${resolveWpaStateHint(cand, threat)})`
+  if (cand.matchupWinRate !== null && cand.metaWinRate !== null && cand.matchupWinRate - cand.metaWinRate >= 1.2)
+    return `+${(cand.matchupWinRate - cand.metaWinRate).toFixed(1)}% WR против пика`
+  if (cand.flowDelta !== null && cand.flowDelta >= 1.0)
+    return `+${cand.flowDelta.toFixed(1)}% к винрейту`
+  return null
+}
+
+export function buildItemReasons(
+  cand: CandidateItem,
+  role: SlotRole,
+  threat: ThreatProfile,
+  recInvestments: InvestmentComparisonSummary['recommended'],
+): string[] {
+  const reasons: string[] = []
+  const proofReason = buildStatisticalProofReason(cand, threat)
+
+  if (role === 'counter') {
+    const counterReasons = buildCounterReasons(cand, threat)
+    reasons.push(...counterReasons.slice(0, proofReason
+      ? 1
+      : 2))
+  }
+
+  if (role === 'investment') {
+    const inv = recInvestments[cand.item.slotType]
+    reasons.push(`Закрывает 4.8k ${cand.item.slotType.toUpperCase()} (+${inv.spike4800Bonus}${inv.bonusUnit})`)
+  }
+
+  if (proofReason)
+    reasons.push(proofReason)
+
+  if (reasons.length === 0) {
+    const pickPct = Math.round(cand.pickRate * 100)
+    reasons.push(pickPct >= 30
+      ? `Кор-слот (${pickPct}% пик)`
+      : 'Усиливает основную ветку')
+  }
+
+  return reasons
+}

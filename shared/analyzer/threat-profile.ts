@@ -11,6 +11,11 @@ import type {
   ThreatSeverity,
 } from '../types/deadlock'
 import {
+  FALLBACK_HERO_BASE_HP,
+  FALLBACK_HERO_HP_PER_LEVEL,
+} from '../constants/analysis-thresholds'
+import { computeMedian } from '../utils/math'
+import {
   combineAntiHealStack,
   combineMultiplicativeResists,
   computeEffectiveHp,
@@ -139,16 +144,6 @@ function classifySeverity(value: number, mediumThreshold: number, highThreshold:
   if (value >= mediumThreshold)
     return 'medium'
   return 'low'
-}
-
-function computeMedian(values: number[]): number {
-  if (values.length === 0)
-    return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  if (sorted.length % 2 === 1)
-    return sorted[mid]!
-  return (sorted[mid - 1]! + sorted[mid]!) / 2
 }
 
 export function getFinalOwnedItemIds(player: MatchPlayer): number[] {
@@ -280,6 +275,12 @@ function processMitigatedSummaryDamage(
 ): void {
   const isLane = slots.laneEnemySlots.has(dealerSlot)
   for (const tp of targets) {
+    if (slots.teamSlots.has(tp.targetSlot)) {
+      agg.incomingByTeamSlot.set(
+        tp.targetSlot,
+        (agg.incomingByTeamSlot.get(tp.targetSlot) ?? 0) + tp.finalValue,
+      )
+    }
     if (tp.targetSlot !== slots.targetSlot)
       continue
     agg.inMitigated[bucket] += tp.finalValue
@@ -674,7 +675,7 @@ function computePlayerCombatEhp(
 
   const maxHealth = targetPlayer.totals.maxHealth && targetPlayer.totals.maxHealth > 0
     ? targetPlayer.totals.maxHealth
-    : Math.round((hero?.kit?.baseMaxHealth ?? 650) + bonusHealth + targetPlayer.level * 38)
+    : Math.round((hero?.kit?.baseMaxHealth ?? FALLBACK_HERO_BASE_HP) + bonusHealth + targetPlayer.level * FALLBACK_HERO_HP_PER_LEVEL)
   const bulletResistPct = combineMultiplicativeResists(bResists)
   const spiritResistPct = combineMultiplicativeResists(sResists)
   const meleeResistPct = combineMultiplicativeResists(mResists)

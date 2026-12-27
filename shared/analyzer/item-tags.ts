@@ -1,12 +1,9 @@
 import type { CatalogHero, CatalogItem, CounterThreatKey, ItemCombatStats, TacticalTag } from '../types/deadlock'
+import { clamp } from '../utils/math'
 
 export interface WeightedCounterTag {
   tag: CounterThreatKey
   weight: number
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value))
 }
 
 /**

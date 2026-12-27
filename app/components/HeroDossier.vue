@@ -9,31 +9,27 @@ const props = withDefaults(
     headingTag?: 'h1' | 'h2'
     headingId?: string
     loading?: boolean
-    requestedRankLabel?: string | null
   }>(),
   {
     layout: 'rail',
     headingTag: 'h2',
     headingId: undefined,
     loading: false,
-    requestedRankLabel: null,
   },
 )
 
 const rankSampleSub = computed(() => {
-  const matches = props.analysis.statsMeta.baselineSampleMatches
-  const matchesText = matches > 0
-    ? `${matches.toLocaleString('ru-RU')} игр`
-    : ''
-  const expanded = Boolean(
-    props.requestedRankLabel
-    && props.requestedRankLabel !== props.analysis.statsFilterRank.label,
-  )
-  if (expanded && matchesText)
-    return `${matchesText} · авто-расширение`
-  if (expanded)
-    return 'авто-расширение выборки'
-  return matchesText || undefined
+  const { baselineSampleMatches, rankTierExpanded, timeWindowExpanded } = props.analysis.statsMeta
+  const parts: string[] = []
+  if (baselineSampleMatches > 0)
+    parts.push(`${baselineSampleMatches.toLocaleString('ru-RU')} игр`)
+  if (rankTierExpanded)
+    parts.push('авто-расширение ранга')
+  else if (timeWindowExpanded)
+    parts.push('окно 30д')
+  return parts.length > 0
+    ? parts.join(' · ')
+    : undefined
 })
 </script>
 

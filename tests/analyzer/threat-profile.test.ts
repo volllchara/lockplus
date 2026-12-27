@@ -484,4 +484,43 @@ describe('buildThreatProfile', () => {
     expect(profile.playerCombatEhp?.weightedEhp).toBeGreaterThan(0)
     expect(profile.enemyDefenses.avgBulletResistPct).toBeGreaterThan(0)
   })
+
+  it('computes focusPressure from pre-mitigation damage so tanky armored players are not under-counted', () => {
+    const match = createMatch()
+    const catalog = createCatalog()
+    // Add an ally in slot 2
+    match.players.push({
+      ...match.players[0]!,
+      accountId: 11,
+      personaName: 'AllyGlassCannon',
+      playerSlot: 2,
+    })
+    // Target (slot 1) took 15k post + 25k mitigated = 40k pre-mitigation; Ally (slot 2) took 20k post + 0 mitigated = 20k
+    // Team avg pre-mitigation = 30k -> target focusPressure = 40k / 30k = 1.33x (NOT 15k / 17.5k = 0.86x!)
+    match.damageMatrix = [
+      {
+        dealerSlot: 7,
+        sources: [
+          {
+            statType: 0,
+            sourceName: 'Bullet',
+            targets: [
+              { targetSlot: 1, finalValue: 15000 },
+              { targetSlot: 2, finalValue: 20000 },
+            ],
+          },
+          {
+            statType: 3,
+            sourceName: 'Bullet',
+            targets: [
+              { targetSlot: 1, finalValue: 25000 },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const profile = buildThreatProfile(match, match.players[0]!, catalog)
+    expect(profile.context.focusPressure).toBeGreaterThanOrEqual(1.3)
+  })
 })

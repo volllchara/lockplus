@@ -1,18 +1,22 @@
+import type { H3Event } from 'h3'
 import type { CatalogHero, ItemStatEntry, MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { createError, getQuery, getRouterParam } from 'h3'
+import { BoundedTtlCache } from '~~/server/utils/cache'
 import {
   fetchDeadlockCatalog,
   fetchNormalizedMatch,
   fetchRankFilteredHeroAnalytics,
   isAbortError,
   quantizeBadgeToTier,
+  raceWithAbort,
 } from '~~/server/utils/deadlock-client'
 import { DEFAULT_FALLBACK_MIN_BADGE } from '~~/shared/analyzer/ranks'
 import { analyzeMatchBuild } from '~~/shared/analyzer/recommend-build'
 
 const ANALYSIS_CACHE_TTL_MS = 10 * 60 * 1000
 const MAX_CACHED_ANALYSES = 48
-const analysisCache = new Map<string, { data: MatchBuildAnalysis, expiresAt: number }>()
+const analysisCache = new BoundedTtlCache<MatchBuildAnalysis>(MAX_CACHED_ANALYSES)
+const inFlightAnalyses = new Map<string, Promise<MatchBuildAnalysis>>()
 
 /**
  * Free fallback from Valve's `Hero.popular_items` (already bundled inside `listHeroes()`)
@@ -59,15 +63,16 @@ function buildPopularItemsFallback(hero: CatalogHero | undefined): ItemStatEntry
   })
 }
 
-export default defineEventHandler(async (event) => {
+function parseAnalyzeRequest(event: H3Event): {
+  rawMatchId: string
+  numericMatchId: number
+  targetAccountId: number
+  explicitBadge: number | null
+  cacheKey: string
+} {
   const id = getRouterParam(event, 'id')
-  const query = getQuery(event)
-  const playerParam = query.player
-  const minBadgeParam = query.minBadge
-
-  if (!id) {
+  if (!id)
     throw createError({ statusCode: 400, statusMessage: 'Не указан Match ID.' })
-  }
 
   const numericMatchId = Number(id)
   if (!Number.isInteger(numericMatchId) || numericMatchId <= 0) {
@@ -77,7 +82,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const targetAccountId = Number(playerParam)
+  const query = getQuery(event)
+  const targetAccountId = Number(query.player)
   if (!Number.isInteger(targetAccountId) || targetAccountId <= 0) {
     throw createError({
       statusCode: 400,
@@ -85,103 +91,114 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const parsedMinBadge = Number(minBadgeParam)
-  const explicitBadge
-    = Number.isInteger(parsedMinBadge) && parsedMinBadge >= 11 && parsedMinBadge <= 116
-      ? parsedMinBadge
-      : null
+  const parsedMinBadge = Number(query.minBadge)
+  const explicitBadge = Number.isInteger(parsedMinBadge) && parsedMinBadge >= 11 && parsedMinBadge <= 116
+    ? parsedMinBadge
+    : null
+  const badgePart = explicitBadge
+    ? String(quantizeBadgeToTier(explicitBadge))
+    : 'auto'
 
-  // Fast-path cache check before abort listener / upstream work
-  const preKey = `${numericMatchId}:${targetAccountId}:${explicitBadge
-    ? quantizeBadgeToTier(explicitBadge)
-    : 'auto'}`
-  const preCached = analysisCache.get(preKey)
-  if (preCached && preCached.expiresAt > Date.now()) {
-    return preCached.data
+  return {
+    rawMatchId: id,
+    numericMatchId,
+    targetAccountId,
+    explicitBadge,
+    cacheKey: `${numericMatchId}:${targetAccountId}:${badgePart}`,
+  }
+}
+
+async function computeMatchAnalysis(params: {
+  rawMatchId: string
+  targetAccountId: number
+  explicitBadge: number | null
+  cacheKey: string
+}): Promise<MatchBuildAnalysis> {
+  const { rawMatchId, targetAccountId, explicitBadge, cacheKey } = params
+  const [match, catalog] = await Promise.all([
+    fetchNormalizedMatch(rawMatchId),
+    fetchDeadlockCatalog(),
+  ])
+
+  const targetPlayer = match.players.find(p => p.accountId === targetAccountId)
+  if (!targetPlayer) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: 'Выбранный игрок не найден в этом матче.',
+    })
   }
 
-  // Propagate client disconnect to upstream Deadlock API calls via AbortController
+  const enemies = match.players.filter(p => p.team !== targetPlayer.team)
+  const enemyHeroIds = enemies.map(p => p.heroId)
+  const laneEnemyHeroIds = targetPlayer.assignedLane > 0
+    ? enemies
+        .filter(p => p.assignedLane === targetPlayer.assignedLane)
+        .map(p => p.heroId)
+    : []
+
+  const analytics = await fetchRankFilteredHeroAnalytics({
+    heroId: targetPlayer.heroId,
+    requestedMinBadge: explicitBadge ?? match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE,
+    enemyHeroIds,
+    laneEnemyHeroIds,
+    gameMode: match.gameMode,
+    latestBigPatchTs: catalog.latestBigPatchTs,
+  })
+
+  const baselineItemStats = analytics.baselineStats.length > 0
+    ? analytics.baselineStats
+    : buildPopularItemsFallback(catalog.heroes[targetPlayer.heroId])
+
+  const result = analyzeMatchBuild({
+    match,
+    targetAccountId,
+    catalog,
+    baselineItemStats,
+    matchupItemStats: analytics.matchupStats,
+    enemyBucketStats: analytics.enemyBucketStats,
+    laneItemStats: analytics.laneStats,
+    flowData: analytics.flowData,
+    pairStats: analytics.pairStats,
+    wpaStats: analytics.wpaStats,
+    stateWpaStats: analytics.stateWpaStats,
+    performanceCurve: analytics.performanceCurve,
+    abilityMaxFirstStats: analytics.abilityMaxFirstStats,
+    minBadgeUsed: analytics.effectiveMinBadge,
+    rankTierExpanded: analytics.rankTierExpanded,
+    timeWindowExpanded: analytics.timeWindowExpanded,
+  })
+
+  analysisCache.set(cacheKey, result, ANALYSIS_CACHE_TTL_MS)
+  return result
+}
+
+export default defineEventHandler(async (event) => {
+  const req = parseAnalyzeRequest(event)
+  const cached = analysisCache.get(req.cacheKey)
+  if (cached)
+    return cached
+
   const controller = new AbortController()
   const onClose = () => {
-    if (!event.node.res.writableEnded) {
+    if (!event.node.res.writableEnded)
       controller.abort()
-    }
   }
   event.node.req.on('close', onClose)
 
   try {
-    const [match, catalog] = await Promise.all([
-      fetchNormalizedMatch(id, controller.signal),
-      fetchDeadlockCatalog(),
-    ])
-
-    const targetPlayer = match.players.find(p => p.accountId === targetAccountId)
-    if (!targetPlayer) {
-      throw createError({
-        statusCode: 404,
-        statusMessage: 'Выбранный игрок не найден в этом матче.',
+    let promise = inFlightAnalyses.get(req.cacheKey)
+    if (!promise) {
+      promise = computeMatchAnalysis(req).finally(() => {
+        inFlightAnalyses.delete(req.cacheKey)
       })
+      inFlightAnalyses.set(req.cacheKey, promise)
     }
 
-    const enemies = match.players.filter(p => p.team !== targetPlayer.team)
-    const enemyHeroIds = enemies.map(p => p.heroId)
-    const laneEnemyHeroIds
-      = targetPlayer.assignedLane > 0
-        ? enemies
-            .filter(p => p.assignedLane === targetPlayer.assignedLane)
-            .map(p => p.heroId)
-        : []
-
-    const requestedMinBadge = explicitBadge ?? match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE
-
-    const analytics = await fetchRankFilteredHeroAnalytics({
-      heroId: targetPlayer.heroId,
-      requestedMinBadge,
-      enemyHeroIds,
-      laneEnemyHeroIds,
-      gameMode: match.gameMode,
-      latestBigPatchTs: catalog.latestBigPatchTs,
-      signal: controller.signal,
-    })
-
-    const baselineItemStats
-      = analytics.baselineStats.length > 0
-        ? analytics.baselineStats
-        : buildPopularItemsFallback(catalog.heroes[targetPlayer.heroId])
-
-    const result = analyzeMatchBuild({
-      match,
-      targetAccountId,
-      catalog,
-      baselineItemStats,
-      matchupItemStats: analytics.matchupStats,
-      enemyBucketStats: analytics.enemyBucketStats,
-      laneItemStats: analytics.laneStats,
-      flowData: analytics.flowData,
-      pairStats: analytics.pairStats,
-      wpaStats: analytics.wpaStats,
-      stateWpaStats: analytics.stateWpaStats,
-      performanceCurve: analytics.performanceCurve,
-      abilityMaxFirstStats: analytics.abilityMaxFirstStats,
-      minBadgeUsed: analytics.effectiveMinBadge,
-    })
-
-    if (analysisCache.size >= MAX_CACHED_ANALYSES) {
-      const oldest = analysisCache.keys().next().value
-      if (oldest)
-        analysisCache.delete(oldest)
-    }
-    analysisCache.set(preKey, {
-      data: result,
-      expiresAt: Date.now() + ANALYSIS_CACHE_TTL_MS,
-    })
-
-    return result
+    return await raceWithAbort(promise, controller.signal)
   }
   catch (err: unknown) {
-    if (isAbortError(err)) {
+    if (isAbortError(err))
       throw createError({ statusCode: 499, statusMessage: 'Client Closed Request' })
-    }
     throw err
   }
   finally {

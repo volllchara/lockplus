@@ -57,8 +57,11 @@ describe('investments', () => {
 
     expect(summary.weapon.hitSpike4800).toBe(true)
     expect(summary.weapon.inDeadZoneBefore4800).toBe(false)
+    expect(summary.weapon.spike4800Bonus).toBe(46)
+    expect(summary.vitality.spike4800Bonus).toBe(38)
     expect(summary.spirit.hitSpike4800).toBe(false)
     expect(summary.spirit.inDeadZoneBefore4800).toBe(true)
+    expect(summary.spirit.spike4800Bonus).toBe(38)
     expect(summary.spirit.soulsToNextThreshold).toBe(1600)
   })
 })

@@ -1,24 +1,16 @@
 <script setup lang="ts">
-import type {
-  CoachingDimensionKey,
-  MatchCoachingReport,
-  ThreatSeverity,
-} from '~~/shared/types/deadlock'
+import type { MatchCoachingReport } from '~~/shared/types/deadlock'
 import { Coins, Compass, Crosshair, Flame, Sparkles, Swords } from '@lucide/vue'
+import {
+  BURST_DEATH_WARN_COUNT,
+  UNSPENT_AP_WARN,
+} from '~~/shared/constants/analysis-thresholds'
 import { formatSoulsExact } from '~/utils/formatters'
 
 const props = defineProps<{
   coaching: MatchCoachingReport
   heroName: string
 }>()
-
-const DIMENSION_LABELS: Record<CoachingDimensionKey, string> = {
-  laning: 'Линия',
-  economy: 'Экономика',
-  abilities: 'Способности',
-  positioning: 'Позиция',
-  build: 'Билд',
-}
 
 const scoreCards = computed(() => [
   {
@@ -67,14 +59,6 @@ function scoreMeterTone(score: number): 'vitality' | 'weapon' | 'danger' {
   return 'danger'
 }
 
-function priorityTone(priority: ThreatSeverity): 'danger' | 'warn' | 'good' {
-  if (priority === 'high')
-    return 'danger'
-  if (priority === 'medium')
-    return 'warn'
-  return 'good'
-}
-
 const laningVerdictMeta = computed(() => {
   const v = props.coaching.laning.verdict
   if (v === 'won')
@@ -94,35 +78,7 @@ const laningVerdictMeta = computed(() => {
       heading-id="coaching-actions-heading"
       tone="accent"
     >
-      <ol class="action-list">
-        <li
-          v-for="(action, idx) in coaching.topActions"
-          :key="action.id"
-          class="action-card"
-          :class="`action-card--${action.priority}`"
-        >
-          <div class="action-card__head">
-            <span class="action-card__num">0{{ idx + 1 }}</span>
-            <div class="action-card__badges">
-              <UiBadge :tone="priorityTone(action.priority)">
-                {{ DIMENSION_LABELS[action.dimension] }}
-              </UiBadge>
-              <UiBadge tone="neutral">
-                {{ action.impactLabel }}
-              </UiBadge>
-            </div>
-          </div>
-          <h3 class="action-card__title">
-            {{ action.title }}
-          </h3>
-          <p class="action-card__evidence">
-            {{ action.evidence }}
-          </p>
-          <p class="action-card__rec">
-            {{ action.recommendation }}
-          </p>
-        </li>
-      </ol>
+      <CoachingActionList :actions="coaching.topActions" />
     </UiPanel>
 
     <!-- 5-Dimension Scorecard -->
@@ -201,6 +157,9 @@ const laningVerdictMeta = computed(() => {
           <UiBadge v-if="coaching.economy.netWorthZScore !== null" tone="neutral">
             {{ coaching.economy.netWorthZScore >= 0 ? '+' : '' }}{{ coaching.economy.netWorthZScore }}σ к рангу
           </UiBadge>
+          <UiBadge v-else-if="!coaching.usedPerformanceCurve" tone="neutral">
+            Без нормы ранга
+          </UiBadge>
         </template>
 
         <p class="dim-summary">
@@ -237,10 +196,13 @@ const laningVerdictMeta = computed(() => {
       <UiPanel title="Прокачка способностей" heading-id="coaching-abilities-heading">
         <template #actions>
           <UiBadge
-            v-if="coaching.abilities.avgUnspentAp !== null && coaching.abilities.avgUnspentAp >= 2.5"
+            v-if="coaching.abilities.avgUnspentAp !== null && coaching.abilities.avgUnspentAp >= UNSPENT_AP_WARN"
             tone="warn"
           >
             В запасе ~{{ coaching.abilities.avgUnspentAp }} AP
+          </UiBadge>
+          <UiBadge v-else-if="!coaching.usedAbilityStats" tone="neutral">
+            Без мета-статистики
           </UiBadge>
         </template>
 
@@ -296,7 +258,7 @@ const laningVerdictMeta = computed(() => {
       <!-- 4. Positioning & Deaths Map -->
       <UiPanel title="Позиционирование и смерти" heading-id="coaching-pos-heading">
         <template #actions>
-          <UiBadge :tone="coaching.positioning.burstDeaths >= 3 ? 'danger' : 'neutral'">
+          <UiBadge :tone="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'danger' : 'neutral'">
             Берст-смерти: {{ coaching.positioning.burstDeaths }}
           </UiBadge>
         </template>
@@ -382,83 +344,6 @@ const laningVerdictMeta = computed(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-}
-
-.action-list {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-sm);
-
-  @container workspace-main (min-width: 720px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.action-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-md);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-top-width: 2px;
-  border-radius: var(--radius-xs);
-
-  &--high {
-    border-top-color: var(--color-status-danger);
-  }
-
-  &--medium {
-    border-top-color: var(--color-weapon);
-  }
-
-  &--low {
-    border-top-color: var(--color-vitality);
-  }
-
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-xs);
-  }
-
-  &__num {
-    @include tabular-nums;
-
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    line-height: 1;
-    color: var(--color-weapon-light);
-  }
-
-  &__badges {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2xs);
-  }
-
-  &__title {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--color-text-primary);
-  }
-
-  &__evidence {
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
-    line-height: 1.45;
-  }
-
-  &__rec {
-    margin-top: auto;
-    padding-top: var(--space-xs);
-    border-top: 1px solid var(--color-border-subtle);
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
-    line-height: 1.45;
-  }
 }
 
 .score-strip {

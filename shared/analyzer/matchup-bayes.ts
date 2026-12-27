@@ -8,6 +8,7 @@ import type {
   NormalizedMatch,
   WpaGradeLabel,
 } from '../types/deadlock'
+import { clamp } from '../utils/math'
 
 const SUMMARY_DAMAGE_NAMES = new Set(['Bullet', 'Ability', 'Melee'])
 
@@ -20,10 +21,6 @@ const STATE_WIN_PROB_BUCKETS: Record<MatchContextSignals['economyState'], Readon
 const DEFAULT_BAYES_PRIOR_K = 120
 const DEFAULT_WPA_STATE_PRIOR = 80
 const WPA_CONFOUNDER_MARGIN_PP = 0.35
-
-function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val))
-}
 
 function collectIncomingDamageBySlot(
   match: NormalizedMatch,

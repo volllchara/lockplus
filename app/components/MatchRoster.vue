@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MatchRosterPlayer } from '~~/server/api/match/[id].get'
+import type { MatchRosterPlayer } from '~~/shared/types/deadlock'
 import { ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
 import { formatSouls, formatTeamName } from '~/utils/formatters'
 

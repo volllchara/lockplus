@@ -1,48 +1,8 @@
-import type { CatalogHero, ResolvedBadgeInfo } from '~~/shared/types/deadlock'
+import type { MatchRosterResponse } from '~~/shared/types/deadlock'
 import { createError, getRouterParam } from 'h3'
 import { fetchDeadlockCatalog, fetchNormalizedMatch } from '~~/server/utils/deadlock-client'
-import { DEFAULT_HERO_COST_BONUSES } from '~~/shared/analyzer/investments'
 import { resolveBadgeInfo } from '~~/shared/analyzer/ranks'
-
-export interface MatchRosterPlayer {
-  accountId: number
-  personaName: string
-  avatarUrl: string | null
-  team: 0 | 1
-  kills: number
-  deaths: number
-  assists: number
-  netWorth: number
-  lastHits: number
-  itemCount: number
-  hero: CatalogHero
-}
-
-export interface MatchRosterResponse {
-  matchId: number
-  durationS: number
-  startTime: number
-  winningTeam: 0 | 1
-  gameMode: number
-  matchRank: ResolvedBadgeInfo | null
-  players: MatchRosterPlayer[]
-}
-
-function fallbackHero(heroId: number): CatalogHero {
-  return {
-    id: heroId,
-    className: `hero_${heroId}`,
-    name: `Hero #${heroId}`,
-    heroType: null,
-    cardImage: '',
-    smallImage: '',
-    verticalImage: '',
-    backgroundImage: '',
-    nameSvg: null,
-    accentColor: null,
-    costBonuses: DEFAULT_HERO_COST_BONUSES,
-  }
-}
+import { createFallbackHero } from '~~/shared/utils/hero-fallback'
 
 export default defineEventHandler(async (event): Promise<MatchRosterResponse> => {
   const id = getRouterParam(event, 'id')
@@ -77,7 +37,7 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
       netWorth: p.netWorth,
       lastHits: p.lastHits,
       itemCount: p.items.filter(i => i.soldTimeS === 0 && catalog.items[i.itemId]?.shopable).length,
-      hero: catalog.heroes[p.heroId] ?? fallbackHero(p.heroId),
+      hero: catalog.heroes[p.heroId] ?? createFallbackHero(p.heroId),
     })),
   }
 })

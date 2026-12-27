@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeathMapPoint } from '~~/shared/types/deadlock'
 import { formatCountRu } from '~~/shared/utils/pluralize'
-import { formatDuration } from '~/utils/formatters'
+import { formatDuration, formatPhaseLabel } from '~/utils/formatters'
 
 const props = defineProps<{
   deathPoints: DeathMapPoint[]
@@ -20,14 +20,6 @@ watch(
 const selectedDeath = computed(() =>
   props.deathPoints.find(p => p.index === selectedIndex.value) ?? props.deathPoints[0] ?? null,
 )
-
-function phaseLabel(phase: 'lane' | 'mid' | 'late'): string {
-  if (phase === 'lane')
-    return 'Линия'
-  if (phase === 'mid')
-    return 'Мид'
-  return 'Лейт'
-}
 
 function pointAriaLabel(pt: DeathMapPoint): string {
   const ttkPart = pt.timeToKillS > 0
@@ -100,7 +92,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
 
     <p v-if="selectedDeath" class="death-map__detail" aria-live="polite">
       <strong>#{{ selectedDeath.index }}</strong>
-      <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ phaseLabel(selectedDeath.phase) }})</span>
+      <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ formatPhaseLabel(selectedDeath.phase) }})</span>
       <span>· {{ selectedDeath.killerName }}</span>
       <span v-if="selectedDeath.timeToKillS > 0">· TTK {{ selectedDeath.timeToKillS }} с</span>
     </p>

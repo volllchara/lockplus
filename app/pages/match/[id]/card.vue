@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { ArrowLeft, Check, Copy, Printer } from '@lucide/vue'
+import { extractApiError } from '~/utils/formatters'
 
 definePageMeta({
   layout: 'print',
@@ -84,14 +85,15 @@ useHead(() => ({
     : 'Разбор матча - LOCK+ PDF',
 }))
 
-const errorMessage = computed(() => {
-  if (!error.value)
-    return ''
-  const err = error.value as {
-    data?: { message?: string, statusMessage?: string }
-    statusMessage?: string
-  }
-  return err.data?.message || err.data?.statusMessage || err.statusMessage || 'Попробуйте вернуться к матчу.'
+const errorMessage = computed(() =>
+  error.value
+    ? extractApiError(error.value, 'Попробуйте вернуться к матчу.')
+    : '',
+)
+
+const remainingInsights = computed(() => {
+  const topIds = new Set(analysis.value?.coaching?.topActions.map(a => a.id) ?? [])
+  return (analysis.value?.insights ?? []).filter(ins => !topIds.has(ins.id))
 })
 </script>
 
@@ -182,20 +184,7 @@ const errorMessage = computed(() => {
         heading-id="report-coaching-heading"
         tone="accent"
       >
-        <ol class="coaching-print__grid">
-          <li v-for="(act, idx) in analysis.coaching.topActions" :key="act.id" class="coaching-print__card">
-            <p class="coaching-print__head">
-              <strong>{{ idx + 1 }}. {{ act.title }}</strong>
-              <span>{{ act.impactLabel }}</span>
-            </p>
-            <p class="coaching-print__ev">
-              {{ act.evidence }}
-            </p>
-            <p class="coaching-print__rec">
-              {{ act.recommendation }}
-            </p>
-          </li>
-        </ol>
+        <CoachingActionList :actions="analysis.coaching.topActions" compact />
       </UiPanel>
 
       <div class="report-block">
@@ -206,8 +195,8 @@ const errorMessage = computed(() => {
         <ThreatProfileCard :threat="analysis.threatProfile" />
       </div>
 
-      <div class="report-block">
-        <BuildInsights :insights="analysis.insights" />
+      <div v-if="remainingInsights.length > 0" class="report-block">
+        <BuildInsights :insights="remainingInsights" />
       </div>
 
       <div class="report-block report-block--flow">
@@ -263,55 +252,6 @@ const errorMessage = computed(() => {
   -webkit-print-color-adjust: exact;
 }
 
-.coaching-print {
-  &__grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--space-sm);
-
-    @include bp-md {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  &__card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2xs);
-    padding: var(--space-sm);
-    background: var(--color-bg-elevated);
-    border: 1px solid var(--color-border-subtle);
-    border-radius: var(--radius-xs);
-    break-inside: avoid;
-  }
-
-  &__head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-2xs);
-    font-size: var(--text-xs);
-    color: var(--color-text-primary);
-
-    span {
-      color: var(--color-soul);
-      font-weight: 600;
-    }
-  }
-
-  &__ev {
-    font-size: var(--text-2xs);
-    color: var(--color-text-muted);
-    line-height: 1.4;
-  }
-
-  &__rec {
-    font-size: var(--text-2xs);
-    color: var(--color-text-secondary);
-    line-height: 1.4;
-  }
-}
-
 .report-foot {
   @include tabular-nums;
 
@@ -350,6 +290,7 @@ const errorMessage = computed(() => {
     display: none;
   }
 
+  :deep(.action-card),
   :deep(.item-card),
   :deep(.insight-item),
   :deep(.invest-track),
@@ -358,7 +299,7 @@ const errorMessage = computed(() => {
     break-inside: avoid;
   }
 
-  .coaching-print__grid {
+  :deep(.action-list) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 

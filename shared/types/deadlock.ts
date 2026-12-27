@@ -622,6 +622,7 @@ export interface CategoryInvestmentStat {
   currentThreshold: number
   nextThreshold: number | null
   soulsToNextThreshold: number | null
+  spike4800Bonus: number
   hitSpike4800: boolean
   inDeadZoneBefore4800: boolean
 }
@@ -703,6 +704,8 @@ export interface CoachingActionItem {
   evidence: string
   recommendation: string
   impactLabel: string
+  iconKey?: keyof DeadlockSemanticIcons
+  suggestedItems?: CatalogItem[]
 }
 
 export interface LaningCoachingSection {
@@ -877,6 +880,32 @@ export interface MatchBuildAnalysis {
     usedStateWpaStats?: boolean
     usedLaneStats: boolean
     minBadgeUsed: number
+    rankTierExpanded?: boolean
+    timeWindowExpanded?: boolean
     optimizerRuntimeMs: number
   }
+}
+
+export interface MatchRosterPlayer {
+  accountId: number
+  personaName: string
+  avatarUrl: string | null
+  team: 0 | 1
+  kills: number
+  deaths: number
+  assists: number
+  netWorth: number
+  lastHits: number
+  itemCount: number
+  hero: CatalogHero
+}
+
+export interface MatchRosterResponse {
+  matchId: number
+  durationS: number
+  startTime: number
+  winningTeam: 0 | 1
+  gameMode: number
+  matchRank: ResolvedBadgeInfo | null
+  players: MatchRosterPlayer[]
 }

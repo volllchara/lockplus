@@ -6,7 +6,12 @@ import type {
   ItemSlotType,
 } from '../types/deadlock'
 
-export const INVESTMENT_SPIKE_4800 = 4800
+import {
+  INVESTMENT_DEAD_ZONE_MIN,
+  INVESTMENT_SPIKE_4800,
+} from '../constants/analysis-thresholds'
+
+export { INVESTMENT_SPIKE_4800 }
 
 /**
  * Default fallback Deadlock investment curves (post-Shop Rework) if hero metadata omits `cost_bonuses`.
@@ -105,6 +110,7 @@ export function summarizeBuildInvestments(
     const curve = getCostBonusCurve(heroBonuses, slotType)
     const { souls, count } = totals[slotType]
     const { bonus, currentThreshold, nextThreshold } = evaluateInvestmentBonus(curve, souls)
+    const { bonus: spike4800Bonus } = evaluateInvestmentBonus(curve, INVESTMENT_SPIKE_4800)
 
     return {
       slotType,
@@ -119,8 +125,9 @@ export function summarizeBuildInvestments(
       soulsToNextThreshold: nextThreshold !== null
         ? nextThreshold - souls
         : null,
+      spike4800Bonus,
       hitSpike4800: souls >= INVESTMENT_SPIKE_4800,
-      inDeadZoneBefore4800: souls >= 3200 && souls < INVESTMENT_SPIKE_4800,
+      inDeadZoneBefore4800: souls >= INVESTMENT_DEAD_ZONE_MIN && souls < INVESTMENT_SPIKE_4800,
     }
   }
 

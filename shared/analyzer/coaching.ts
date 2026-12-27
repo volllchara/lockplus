@@ -4,7 +4,6 @@ import type {
   AbilityMaxFirstRanking,
   BuildEfficiencyBreakdown,
   BuildInsight,
-  CoachingActionItem,
   DeadlockCatalog,
   DeathMapPoint,
   EconomyCoachingSection,
@@ -18,16 +17,18 @@ import type {
   PositioningCoachingSection,
   ThreatProfile,
 } from '../types/deadlock'
+import {
+  BURST_DEATH_TTK_S,
+  BURST_DEATH_WARN_COUNT,
+  DEFAULT_MAP_RADIUS,
+  LANE_PHASE_CUTOFF_S,
+  MID_PHASE_CUTOFF_S,
+  MIN_CURVE_POINT_SAMPLES,
+  UNSPENT_AP_WARN,
+} from '../constants/analysis-thresholds'
+import { clamp, computeMedian } from '../utils/math'
 import { formatCountRu, pluralizeRu } from '../utils/pluralize'
-import { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from './match-normalizer'
-
-const DEFAULT_MAP_RADIUS = 10752
-
-function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val))
-}
-
-const MIN_CURVE_POINT_SAMPLES = 10
+import { buildCoachingActionPlan } from './advice'
 
 function interpolateCurvePoint(
   curve: PerformanceCurvePoint[],
@@ -98,16 +99,6 @@ function findSnapshotNearTime(
   return bestDist <= 180
     ? best
     : null
-}
-
-function computeMedian(values: number[]): number {
-  if (values.length === 0)
-    return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1
-    ? sorted[mid]!
-    : (sorted[mid - 1]! + sorted[mid]!) / 2
 }
 
 function resolveLaningVerdict(
@@ -323,6 +314,7 @@ function buildEconomySection(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
   curve: PerformanceCurvePoint[],
+  lobbyAvgUnspentSouls: number | null,
 ): { section: EconomyCoachingSection, score: number } {
   const durationMin = Math.max(1, match.durationS / 60)
   const soulsPerMin = Math.round(player.netWorth / durationMin)
@@ -348,7 +340,6 @@ function buildEconomySection(
   const avgUnspentSouls = rawUnspentGoldMin > 0
     ? Math.round(rawUnspentGoldMin / durationMin)
     : null
-  const { lobbyAvgUnspentSouls } = computeLobbyUnspentMedians(match, durationMin)
   const { count: permanentBuffsCount, topBuffs } = aggregateTopPermanentBuffs(player, catalog)
   const benchPermanentBuffs = endBench?.permanentBuffsAvg !== null && endBench?.permanentBuffsAvg !== undefined
     ? Number(endBench.permanentBuffsAvg.toFixed(1))
@@ -440,6 +431,7 @@ function buildAbilitiesSection(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
   maxFirstStats: AbilityMaxFirstEntry[],
+  lobbyAvgUnspentAp: number | null,
 ): { section: AbilitiesCoachingSection, score: number } {
   const durationMin = Math.max(1, match.durationS / 60)
   const { unlockOrder, maxedFirstAbilityId, maxedFirstTimeS } = parsePlayerAbilityOrder(player, catalog)
@@ -475,7 +467,6 @@ function buildAbilitiesSection(
   const avgUnspentAp = rawUnspentApMin > 0
     ? Number((rawUnspentApMin / durationMin).toFixed(1))
     : null
-  const { lobbyAvgUnspentAp } = computeLobbyUnspentMedians(match, durationMin)
 
   let score = 74
   if (playerChoiceRow && metaBestMaxFirst) {
@@ -484,7 +475,7 @@ function buildAbilitiesSection(
       ? 14
       : -clamp(wrGap * 3.5, 0, 22)
   }
-  if (avgUnspentAp !== null && avgUnspentAp >= 2.5) {
+  if (avgUnspentAp !== null && avgUnspentAp >= UNSPENT_AP_WARN) {
     const apBaseline = Math.max(1.8, lobbyAvgUnspentAp ?? 1.8)
     if (avgUnspentAp > apBaseline + 0.6)
       score -= clamp((avgUnspentAp - apBaseline - 0.6) * 6, 0, 12)
@@ -547,7 +538,7 @@ function buildPositioningSection(
       ttkSum += d.timeToKillS
       ttkCount += 1
     }
-    const isBurst = d.timeToKillS > 0 && d.timeToKillS <= 3.5
+    const isBurst = d.timeToKillS > 0 && d.timeToKillS <= BURST_DEATH_TTK_S
     if (isBurst)
       burstDeaths += 1
 
@@ -582,12 +573,12 @@ function buildPositioningSection(
   if (benchDeaths !== null)
     score += clamp((benchDeaths - totalDeaths) * 7.5, -26, 20)
   else score += clamp((6 - totalDeaths) * 6, -24, 18)
-  if (burstDeaths >= 3)
+  if (burstDeaths >= BURST_DEATH_WARN_COUNT)
     score -= (burstDeaths - 2) * 5
   score = Math.round(clamp(score, 15, 100))
 
-  const summary = burstDeaths >= 3
-    ? `${burstDeaths} из ${totalDeaths} ${pluralizeRu(totalDeaths, 'смерти', 'смертей', 'смертей')} быстрее 3.5 с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.`
+  const summary = burstDeaths >= BURST_DEATH_WARN_COUNT
+    ? `${burstDeaths} из ${totalDeaths} ${pluralizeRu(totalDeaths, 'смерти', 'смертей', 'смертей')} быстрее ${BURST_DEATH_TTK_S} с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.`
     : totalDeaths <= (benchDeaths ?? 5)
       ? `Хорошая выживаемость: ${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')}${avgTimeToKillS !== null
         ? `, средний TTK ${avgTimeToKillS} с`
@@ -618,179 +609,9 @@ function buildPositioningSection(
   }
 }
 
-interface CandidateAction extends CoachingActionItem {
-  rankScore: number
-}
-
-function collectLaningActions(laning: LaningCoachingSection, out: CandidateAction[]): void {
-  if (laning.verdict === 'lost' || laning.earlyDeaths >= 2) {
-    out.push({
-      id: 'action-laning',
-      dimension: 'laning',
-      priority: 'high',
-      title: 'Стабилизировать первые 9 минут на линии',
-      evidence: `${laning.laneDiffAt9m !== null
-        ? `${laning.laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`
-        : 'Просадка по темпу'}${laning.earlyDeaths > 0
-        ? `, ${formatCountRu(laning.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
-        : ''}.`,
-      recommendation: 'Не форсировать размены без кулдаунов, взять защитный/сустейн T1 слот за 800 и фокусироваться на добивании сфер.',
-      impactLabel: 'Темп мидгейма',
-      rankScore: 86 + laning.earlyDeaths * 8,
-    })
-  }
-  else if (laning.csEfficiencyPct !== null && laning.csEfficiencyPct < 52) {
-    out.push({
-      id: 'action-cs-efficiency',
-      dimension: 'laning',
-      priority: 'medium',
-      title: `Поднять реализацию крипов на линии (${laning.csEfficiencyPct}%)`,
-      evidence: `Добито ${laning.creepKillsAt9m} из ${laning.possibleCreepsAt9m} возможных крипов к 9:00.`,
-      recommendation: 'Добивать крипов ближней атакой под защитой и не пропускать волны ради неокупаемых драк.',
-      impactLabel: '+800-1 600 душ к 9:00',
-      rankScore: 68 + (55 - laning.csEfficiencyPct),
-    })
-  }
-}
-
-function collectEconomyActions(economy: EconomyCoachingSection, out: CandidateAction[]): void {
-  const lobbyThreshold = economy.lobbyAvgUnspentSouls !== null
-    ? Math.max(2400, Math.round(economy.lobbyAvgUnspentSouls * 1.25 + 250))
-    : 2600
-  if (economy.avgUnspentSouls !== null && economy.avgUnspentSouls >= lobbyThreshold) {
-    const lobbyNote = economy.lobbyAvgUnspentSouls !== null
-      ? ` при медиане лобби ${economy.lobbyAvgUnspentSouls.toLocaleString('ru-RU')}`
-      : ''
-    out.push({
-      id: 'action-unspent-gold',
-      dimension: 'economy',
-      priority: economy.avgUnspentSouls >= 3300
-        ? 'high'
-        : 'medium',
-      title: `Снизить средний запас душ в кармане (${economy.avgUnspentSouls.toLocaleString('ru-RU')})`,
-      evidence: `По ходу матча в кармане в среднем лежало ${economy.avgUnspentSouls.toLocaleString('ru-RU')} душ${lobbyNote}. Копить на T3/T4 нормально, но такой запас заметно задерживает пауэрспайки.`,
-      recommendation: 'Забегать в магазин перед ключевыми объективами и файтами, не держа > 2 000-2 400 душ без прямой цели на T4.',
-      impactLabel: 'Ранние пауэрспайки',
-      rankScore: 68 + clamp((economy.avgUnspentSouls - lobbyThreshold) / 60, 0, 20),
-    })
-  }
-
-  if (economy.benchPermanentBuffs !== null && economy.benchPermanentBuffs >= 6 && economy.permanentBuffsCount <= economy.benchPermanentBuffs * 0.6) {
-    out.push({
-      id: 'action-permanent-buffs',
-      dimension: 'economy',
-      priority: 'medium',
-      title: `Собирать больше статуй и ящиков (${economy.permanentBuffsCount} против ${economy.benchPermanentBuffs})`,
-      evidence: `На твоём ранге на этом герое собирают в среднем ${economy.benchPermanentBuffs} постоянных баффов за матч.`,
-      recommendation: 'Ломать золотые статуи и ящики по пути между линиями и лагерями - это бесплатные +1.5-3k душ в статах.',
-      impactLabel: 'Бесплатные статы',
-      rankScore: 66 + (economy.benchPermanentBuffs - economy.permanentBuffsCount) * 2.5,
-    })
-  }
-  else if (economy.netWorthZScore !== null && economy.netWorthZScore <= -0.75) {
-    out.push({
-      id: 'action-farm-pace',
-      dimension: 'economy',
-      priority: 'high',
-      title: `Ускорить фарм (${economy.soulsPerMin.toLocaleString('ru-RU')} против ${economy.benchSoulsPerMin?.toLocaleString('ru-RU')}/мин)`,
-      evidence: `Отставание по экономике от среднего по герою на этом ранге (${economy.netWorthZScore}σ).`,
-      recommendation: 'Добавлять зачистку нейтралов и урны между волнами, не застревать в пустых стычках без объективов.',
-      impactLabel: '+1 слот к 20:00',
-      rankScore: 84 + Math.abs(economy.netWorthZScore) * 10,
-    })
-  }
-}
-
-function collectAbilityAndPositionActions(
-  abilities: AbilitiesCoachingSection,
-  positioning: PositioningCoachingSection,
-  out: CandidateAction[],
-): void {
-  const playerChoice = abilities.maxFirstRankings.find(r => r.isPlayerChoice)
-  if (playerChoice && abilities.metaBestMaxFirst && playerChoice.abilityId !== abilities.metaBestMaxFirst.abilityId) {
-    const gap = Number((abilities.metaBestMaxFirst.winRatePct - playerChoice.winRatePct).toFixed(1))
-    if (gap >= 2.0) {
-      out.push({
-        id: 'action-ability-max',
-        dimension: 'abilities',
-        priority: gap >= 4.0
-          ? 'high'
-          : 'medium',
-        title: `Максить первой "${abilities.metaBestMaxFirst.name}" (+${gap}% WR)`,
-        evidence: `"${playerChoice.name}" даёт ${playerChoice.winRatePct}% WR, а "${abilities.metaBestMaxFirst.name}" - ${abilities.metaBestMaxFirst.winRatePct}% WR.`,
-        recommendation: `Вкладывать первые очки AP в T3 "${abilities.metaBestMaxFirst.name}" для более сильного мидгейм-спайка.`,
-        impactLabel: `+${gap}% винрейт`,
-        rankScore: 72 + gap * 4,
-      })
-    }
-  }
-
-  if (positioning.burstDeaths >= 3) {
-    out.push({
-      id: 'action-burst-deaths',
-      dimension: 'positioning',
-      priority: 'high',
-      title: `Сократить мгновенные смерти (${positioning.burstDeaths} быстрее 3.5 с)`,
-      evidence: `Средний TTK ${positioning.avgTimeToKillS ?? 0} с, в таверне проведено ${positioning.deadTimeSharePct}% матча.`,
-      recommendation: 'Держать дистанцию до инициаторов, выходить в драку после ключевых CC врага и раньше закрывать защитный слот.',
-      impactLabel: 'Выживаемость в файтах',
-      rankScore: 88 + positioning.burstDeaths * 4,
-    })
-  }
-  else if (positioning.benchDeaths !== null && positioning.totalDeaths >= positioning.benchDeaths + 2.5) {
-    out.push({
-      id: 'action-deaths',
-      dimension: 'positioning',
-      priority: 'medium',
-      title: `Снизить число смертей (${positioning.totalDeaths} против ${positioning.benchDeaths})`,
-      evidence: `Потеряно ${Math.round(positioning.totalDeadTimeS / 60)} мин времени в таверне (${positioning.deadTimeSharePct}% матча).`,
-      recommendation: 'Не пушить глубокие линии без вижна на врагов и отступать сразу после размена объектива.',
-      impactLabel: 'Сохранение темпа',
-      rankScore: 76 + (positioning.totalDeaths - positioning.benchDeaths) * 4,
-    })
-  }
-}
-
-function collectBuildActions(
-  threat: ThreatProfile,
-  insights: BuildInsight[],
-  efficiency: BuildEfficiencyBreakdown | undefined,
-  out: CandidateAction[],
-): void {
-  const topHighInsight = insights.find(ins => ins.severity === 'high' && ins.suggestedItems.length > 0)
-  if (topHighInsight) {
-    const names = topHighInsight.suggestedItems.slice(0, 2).map(i => i.name).join(' / ')
-    out.push({
-      id: `action-build-${topHighInsight.id}`,
-      dimension: 'build',
-      priority: 'high',
-      title: topHighInsight.title,
-      evidence: topHighInsight.detail,
-      recommendation: `В похожем матче заранее заложить ${names} в мидгейм-слот.`,
-      impactLabel: 'Прямой контр-слот',
-      rankScore: 92,
-    })
-    return
-  }
-
-  if (efficiency && efficiency.ehpEfficiencyPct < 80 && efficiency.recommendedEhp > efficiency.actualEhp + 400) {
-    const ehpGap = efficiency.recommendedEhp - efficiency.actualEhp
-    out.push({
-      id: 'action-build-ehp',
-      dimension: 'build',
-      priority: 'medium',
-      title: `Недобор выживаемости (-${ehpGap.toLocaleString('ru-RU')} боевого EHP)`,
-      evidence: `Твой боевой EHP ${efficiency.actualEhp.toLocaleString('ru-RU')} против ${efficiency.recommendedEhp.toLocaleString('ru-RU')} у оптимального билда (${threat.incomingDamage.bulletPct}% Bullet / ${threat.incomingDamage.spiritPct}% Spirit).`,
-      recommendation: 'Добавить один профильный резист под доминирующий тип урона вместо лишнего дублирующего слота урона.',
-      impactLabel: `+${ehpGap.toLocaleString('ru-RU')} EHP`,
-      rankScore: 78,
-    })
-  }
-}
-
 /**
  * Synthesizes a 5-dimensional coaching report (Laning, Economy, Abilities, Positioning, Build)
- * with a prioritized Top-3 concrete action plan explaining how to improve next match.
+ * with a unified, prioritized Top-3 concrete action plan explaining how to improve next match.
  */
 export function buildMatchCoachingReport(params: {
   match: NormalizedMatch
@@ -815,31 +636,24 @@ export function buildMatchCoachingReport(params: {
     abilityMaxFirstStats = [],
   } = params
 
+  const durationMin = Math.max(1, match.durationS / 60)
+  const { lobbyAvgUnspentSouls, lobbyAvgUnspentAp } = computeLobbyUnspentMedians(match, durationMin)
+
   const laningRes = buildLaningSection(match, targetPlayer, catalog, performanceCurve)
-  const economyRes = buildEconomySection(match, targetPlayer, catalog, performanceCurve)
-  const abilitiesRes = buildAbilitiesSection(match, targetPlayer, catalog, abilityMaxFirstStats)
+  const economyRes = buildEconomySection(match, targetPlayer, catalog, performanceCurve, lobbyAvgUnspentSouls)
+  const abilitiesRes = buildAbilitiesSection(match, targetPlayer, catalog, abilityMaxFirstStats, lobbyAvgUnspentAp)
   const positioningRes = buildPositioningSection(match, targetPlayer, catalog, performanceCurve)
 
-  const candidates: CandidateAction[] = []
-  collectLaningActions(laningRes.section, candidates)
-  collectEconomyActions(economyRes.section, candidates)
-  collectAbilityAndPositionActions(abilitiesRes.section, positioningRes.section, candidates)
-  collectBuildActions(threatProfile, insights, efficiencyBreakdown, candidates)
-
-  candidates.sort((a, b) => b.rankScore - a.rankScore)
-  const topActions: CoachingActionItem[] = candidates.slice(0, 3).map(({ rankScore: _, ...rest }) => rest)
-
-  if (topActions.length === 0) {
-    topActions.push({
-      id: 'action-solid-game',
-      dimension: 'build',
-      priority: 'low',
-      title: 'Ровный матч без критических провалов',
-      evidence: `Эффективность билда ${buildAlignmentScore}%, темп ${economyRes.section.soulsPerMin.toLocaleString('ru-RU')} душ/мин.`,
-      recommendation: 'Продолжать закреплять спайки 4.8k и ускорять переходы на объективы после выигранных разменов.',
-      impactLabel: 'Закрепление стабильности',
-    })
-  }
+  const topActions = buildCoachingActionPlan({
+    laning: laningRes.section,
+    economy: economyRes.section,
+    abilities: abilitiesRes.section,
+    positioning: positioningRes.section,
+    threatProfile,
+    insights,
+    buildAlignmentScore,
+    efficiencyBreakdown,
+  })
 
   const overall = Math.round(
     laningRes.score * 0.2

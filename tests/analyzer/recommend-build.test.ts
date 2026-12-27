@@ -724,3 +724,77 @@ describe('analyzeMatchBuild (Optimizer v2)', () => {
     expect(perfectRes.buildAlignmentScore).toBeGreaterThan(result.buildAlignmentScore)
   })
 })
+
+function inflateCatalogPastPoolLimit(
+  catalog: DeadlockCatalog,
+  baseStats: ItemStatEntry[],
+): void {
+  const tierCosts = [0, 800, 1600, 3200, 6400] as const
+  const slots: CatalogItem['slotType'][] = ['weapon', 'vitality', 'spirit']
+  for (let extraId = 200; extraId < 245; extraId++) {
+    const tier = (extraId % 4) + 1
+    const cost = tierCosts[tier]!
+    const slot = slots[extraId % 3]!
+    catalog.items[extraId] = item(extraId, `upgrade_extra_${extraId}`, `Extra ${extraId}`, slot, tier, cost)
+    baseStats.push({
+      itemId: extraId,
+      wins: 2100,
+      losses: 1900,
+      matches: 4000,
+      sold: 100,
+      avgBuyTimeS: 900,
+      avgSellTimeS: 0,
+    })
+  }
+}
+
+describe('analyzeMatchBuild (large pool & upgraded items)', () => {
+  it('evaluates all actual owned items even when catalog exceeds 44-slot search pool and ignores upgraded items in soldMidGameTags', () => {
+    const catalog = buildVindictaCatalog()
+    const { baseStats, flowData, pairStats } = buildVindictaStats()
+    inflateCatalogPastPoolLimit(catalog, baseStats)
+
+    // Add an off-meta low-pickrate owned item (id 500) + upgraded Healbane (isUpgraded: true)
+    catalog.items[500] = item(500, 'upgrade_niche_custom', 'Niche Owned', 'vitality', 3, 3200)
+    const match = createVindictaMatch('spirit_heal_cc')
+    match.players[0]!.totals.maxHealth = 2600
+    match.players[0]!.items = [
+      { itemId: 11, gameTimeS: 120, soldTimeS: 0 }, // Late-game T1 kept
+      { itemId: 3, gameTimeS: 900, soldTimeS: 0 },
+      { itemId: 21, gameTimeS: 700, soldTimeS: 0 },
+      { itemId: 500, gameTimeS: 1100, soldTimeS: 0 }, // Off-meta item outside top-44 pool
+      {
+        itemId: 32,
+        gameTimeS: 400,
+        soldTimeS: 1200,
+        isUpgraded: true,
+      },
+    ]
+
+    const result = analyzeMatchBuild({
+      match,
+      targetAccountId: 42,
+      catalog,
+      baselineItemStats: baseStats,
+      matchupItemStats: baseStats,
+      flowData,
+      pairStats,
+      minBadgeUsed: 81,
+      rankTierExpanded: true,
+      timeWindowExpanded: false,
+    })
+
+    for (const owned of result.actualBuild) {
+      expect(owned.marginalImpact).not.toBeNull()
+    }
+
+    const actualEhp = result.efficiencyBreakdown?.actualEhp ?? 0
+    const profileEhp = result.threatProfile.playerCombatEhp?.weightedEhp ?? 0
+    expect(Math.abs(actualEhp - profileEhp)).toBeLessThanOrEqual(25)
+
+    const antiHealInsight = result.insights.find(i => i.id === 'anti-heal')
+    expect(antiHealInsight?.title).not.toContain('продан')
+    expect(result.statsMeta.rankTierExpanded).toBe(true)
+    expect(result.statsMeta.timeWindowExpanded).toBe(false)
+  })
+})

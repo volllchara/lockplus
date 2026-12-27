@@ -313,4 +313,122 @@ describe('purchase-order (step-by-step from 800 souls)', () => {
       expect(stageRank[steps[i]!.stage]).toBeGreaterThanOrEqual(stageRank[steps[i - 1]!.stage])
     }
   })
+
+  it('handles multi-component recipes and 3-tier upgrade chains accurately', () => {
+    const t1 = mkItem(10, 'upgrade_t1', 'Base T1', 'spirit', 1, 800)
+    const t2 = mkItem(11, 'upgrade_t2', 'Mid T2', 'spirit', 2, 1600, ['upgrade_t1'])
+    const compB = mkItem(12, 'upgrade_comp_b', 'Side T1', 'spirit', 1, 800)
+    const t4 = mkItem(13, 'upgrade_t4', 'Final T4', 'spirit', 4, 6400, ['upgrade_t2', 'upgrade_comp_b'])
+
+    const catalog: DeadlockCatalog = {
+      heroes: {
+        1: {
+          id: 1,
+          className: 'hero_hornet',
+          name: 'Vindicta',
+          heroType: 'marksman',
+          cardImage: '',
+          smallImage: '',
+          verticalImage: '',
+          backgroundImage: '',
+          nameSvg: null,
+          accentColor: null,
+          costBonuses: DEFAULT_HERO_COST_BONUSES,
+        },
+      },
+      items: { 10: t1, 11: t2, 12: compB, 13: t4 },
+      ranks: {},
+    }
+
+    const match: NormalizedMatch = {
+      matchId: 55,
+      durationS: 1200,
+      startTime: 1797000000,
+      winningTeam: 0,
+      gameMode: 1,
+      matchMode: 1,
+      averageBadge: 85,
+      players: [
+        {
+          accountId: 1,
+          personaName: 'Self',
+          avatarUrl: null,
+          playerSlot: 1,
+          team: 0,
+          heroId: 1,
+          kills: 1,
+          deaths: 1,
+          assists: 1,
+          netWorth: 12000,
+          lastHits: 50,
+          denies: 2,
+          assignedLane: 1,
+          level: 10,
+          rankBadge: 85,
+          items: [],
+          totals: {
+            playerDamage: 5000,
+            playerDamageTaken: 5000,
+            playerHealing: 0,
+            selfHealing: 0,
+            teammateHealing: 0,
+            healPrevented: 0,
+            damageMitigated: 0,
+            weaponPower: 20,
+            techPower: 20,
+            bulletKills: 1,
+            abilityKills: 0,
+            meleeKills: 0,
+          },
+        },
+      ],
+      damageMatrix: [],
+    }
+
+    const steps = buildPurchaseOrder({
+      recommendedBuild: [
+        {
+          item: t4,
+          stage: 'late',
+          role: 'core',
+          score: 1.5,
+          pickRatePct: 40,
+          metaWinRate: 54,
+          flowWinRateDelta: 1,
+          wpaLow: null,
+          wpaGrade: null,
+          matchupWinRate: null,
+          sampleSize: 400,
+          avgBuyTimeS: 1100,
+          wasBought: false,
+          boughtAtS: null,
+          upgradesFrom: ['Mid T2', 'Side T1'],
+          tags: [],
+          reasons: ['Кор-слот'],
+        },
+      ],
+      catalog,
+      upgradeGraph: buildUpgradeGraph(catalog.items),
+      flowData: null,
+      baselineStats: new Map(),
+      laneStats: new Map(),
+      threatProfile: buildThreatProfile(match, match.players[0]!, catalog),
+      actualBuyTimeMap: new Map(),
+      budget: 12000,
+      targetSlots: 6,
+    })
+
+    const idxT1 = steps.findIndex(s => s.item.id === 10)
+    const idxT2 = steps.findIndex(s => s.item.id === 11)
+    const idxCompB = steps.findIndex(s => s.item.id === 12)
+    const idxT4 = steps.findIndex(s => s.item.id === 13)
+
+    expect(idxT1).toBeLessThan(idxT2)
+    expect(idxT2).toBeLessThan(idxT4)
+    expect(idxCompB).toBeLessThan(idxT4)
+    // T1 upgrades into intermediate T2, not directly T4
+    expect(steps[idxT1]!.upgradesInto).toBe('Mid T2')
+    // T4 incremental cost subtracts BOTH direct components: 6400 - (1600 + 800) = 4000
+    expect(steps[idxT4]!.incrementalCost).toBe(4000)
+  })
 })

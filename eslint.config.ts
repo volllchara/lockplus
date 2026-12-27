@@ -39,15 +39,4 @@ export default antfu(
       'no-undef': 'off',
     },
   },
-  {
-    // Existing complex algorithm & sync modules - tracked for incremental decomposition
-    files: [
-      'shared/analyzer/*.ts',
-      'server/utils/deadlock-client.ts',
-      'server/api/match/*/analyze.get.ts',
-    ],
-    rules: {
-      'sonarjs/cognitive-complexity': 'warn',
-    },
-  },
 )

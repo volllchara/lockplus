@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { MatchCoachingReport } from '~~/shared/types/deadlock'
 import type { MeterSegment } from '~/components/ui/Meter.vue'
+import {
+  LANE_PHASE_CUTOFF_MIN,
+  MID_PHASE_CUTOFF_MIN,
+} from '~~/shared/constants/analysis-thresholds'
 import { formatSouls, formatSoulsExact } from '~/utils/formatters'
 
 const props = defineProps<{
@@ -64,14 +68,12 @@ const chart = computed(() => {
     { y: padTop + innerH, label: `-${formatSouls(maxAbs)}` },
   ]
 
-  const milestones = [9, 20]
+  const milestones = [LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN]
     .filter(m => m < maxMin - 2)
     .map(m => ({
       minute: m,
       x: mapX(m),
-      label: m === 9
-        ? '9м'
-        : '20м',
+      label: `${m}м`,
     }))
 
   const xTicks = [

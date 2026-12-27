@@ -13,8 +13,9 @@ import type {
   MatchPlayerTotals,
 } from '../types/deadlock'
 
-export const LANE_PHASE_CUTOFF_S = 540
-export const MID_PHASE_CUTOFF_S = 1200
+import { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from '../constants/analysis-thresholds'
+
+export { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S }
 
 const KEPT_DAMAGE_MATRIX_STAT_TYPES = new Set([0, 1, 2, 3, 4, 5, 6, 7])
 const SUMMARY_DAMAGE_SOURCES = new Set(['Bullet', 'Ability', 'Melee'])

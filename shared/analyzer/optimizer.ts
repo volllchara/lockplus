@@ -8,6 +8,8 @@ import type {
   TacticalTag,
   WpaGradeLabel,
 } from '../types/deadlock'
+import { INVESTMENT_DEAD_ZONE_MIN } from '../constants/analysis-thresholds'
+import { clamp } from '../utils/math'
 import { evaluateInvestmentBonus, INVESTMENT_SPIKE_4800 } from './investments'
 import { computeAdditiveShredDpsGainPct, computeEffectiveHp } from './item-stats'
 
@@ -179,10 +181,6 @@ interface OptimizerRuntime {
   itemVec: ItemCombatVectors
 }
 
-function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val))
-}
-
 function toLogSurvival(resistPct: number): number {
   const frac = clamp(resistPct / 100, -0.5, 0.85)
   return Math.log(Math.max(0.15, 1 - frac))
@@ -249,10 +247,30 @@ function swapCombatItem(
   }
 }
 
-function evaluateCombatEhp(combat: CombatAggregates, ctx: OptimizerCombatContext): number {
+function addCandidateCombat(base: CombatAggregates, cand: CandidateItem): CombatAggregates {
+  const s = cand.combatStats ?? cand.item.stats
+  if (!s)
+    return base
+  return {
+    logSurvB: base.logSurvB + toLogSurvival(s.bulletResist),
+    logSurvS: base.logSurvS + toLogSurvival(s.spiritResist),
+    logSurvM: base.logSurvM + toLogSurvival(s.meleeResist),
+    bonusHp: base.bonusHp + s.bonusHealth,
+    bonusBaseHpPct: base.bonusBaseHpPct + s.bonusBaseHealthPct,
+    barrier: base.barrier + s.combatBarrier,
+    bulletShredSum: base.bulletShredSum + s.bulletShredPct,
+    spiritShredSum: base.spiritShredSum + s.spiritShredPct,
+  }
+}
+
+function evaluateCombatEhp(
+  combat: CombatAggregates,
+  ctx: OptimizerCombatContext,
+  vitalityBonusPct = 0,
+): number {
   const maxHealth = Math.max(
     100,
-    ctx.baseMaxHealth * (1 + combat.bonusBaseHpPct / 100) + combat.bonusHp,
+    ctx.baseMaxHealth * (1 + (combat.bonusBaseHpPct + vitalityBonusPct) / 100) + combat.bonusHp,
   )
   const bulletResistPct = clamp((1 - Math.exp(combat.logSurvB)) * 100, -50, 88)
   const spiritResistPct = clamp((1 - Math.exp(combat.logSurvS)) * 100, -50, 88)
@@ -268,12 +286,17 @@ function evaluateCombatEhp(combat: CombatAggregates, ctx: OptimizerCombatContext
   })
 }
 
-function evaluateCombatPhysicsTerm(rt: OptimizerRuntime, combat: CombatAggregates): number {
+function evaluateCombatPhysicsTerm(
+  rt: OptimizerRuntime,
+  combat: CombatAggregates,
+  vitalitySouls: number,
+): number {
   const ctx = rt.combatContext
   if (!ctx)
     return 0
 
-  const buildEhp = evaluateCombatEhp(combat, ctx)
+  const vitalityBonusPct = evaluateInvestmentBonus(rt.curves[1]!, vitalitySouls).bonus
+  const buildEhp = evaluateCombatEhp(combat, ctx, vitalityBonusPct)
   const ehpRatio = buildEhp / Math.max(1, rt.baseEhp)
   const ehpTerm = ehpRatio > 1
     ? rt.defNeedWeight * Math.log(ehpRatio)
@@ -338,7 +361,7 @@ function evaluateInvestmentTerm(rt: OptimizerRuntime, gs: [number, number, numbe
     invTerm += 1.65 * rt.targetShare[c]! * (bonus / rt.maxBonusBySlot[c]!)
     if (rt.budget >= 14000 && gs[c]! >= INVESTMENT_SPIKE_4800)
       invTerm += 0.3
-    if (rt.budget >= 18000 && gs[c]! >= 3200 && gs[c]! < INVESTMENT_SPIKE_4800)
+    if (rt.budget >= 18000 && gs[c]! >= INVESTMENT_DEAD_ZONE_MIN && gs[c]! < INVESTMENT_SPIKE_4800)
       invTerm -= 0.16
   }
   return invTerm
@@ -373,7 +396,7 @@ function scoreState(
   const synTerm = 0.55 * (synSum / k)
   const invTerm = evaluateInvestmentTerm(rt, [g0, g1, g2])
   const ctxTerm = evaluateCounterTerm(rt, tMass)
-  const physicsTerm = evaluateCombatPhysicsTerm(rt, combat)
+  const physicsTerm = evaluateCombatPhysicsTerm(rt, combat, g1)
 
   const spent = g0 + g1 + g2
   const invSpent = 1 / Math.max(1, spent)
@@ -767,45 +790,89 @@ function runLocalSearch(rt: OptimizerRuntime, initial: BeamState): BeamState {
   return current
 }
 
-function evaluateIndexSubset(rt: OptimizerRuntime, indices: number[]): { score: number, combat: CombatAggregates } {
-  const k = indices.length
+function pairLookupKey(idA: number, idB: number): string {
+  return idA < idB
+    ? `${idA}:${idB}`
+    : `${idB}:${idA}`
+}
+
+function computePairSynergyValue(
+  ci: CandidateItem,
+  cj: CandidateItem,
+  pair: ItemPairStat,
+  totalMatches: number,
+): number {
+  const pi = Math.max(1e-4, ci.overallPick)
+  const pj = Math.max(1e-4, cj.overallPick)
+  const pij = Math.min(pi, pj, Math.max(1e-5, pair.matches / totalMatches))
+  const npmi = clamp(Math.log(pij / (pi * pj)) / -Math.log(pij), -1, 1)
+
+  const pairWr = pair.matches > 0
+    ? pair.wins / pair.matches
+    : 0.5
+  const excessWr = clamp(pairWr - 0.5 * (ci.wr + cj.wr), -0.03, 0.03)
+  const conf = pair.matches / (pair.matches + 150)
+
+  return conf * (npmi * 0.45 + excessWr * 3.5)
+}
+
+function lookupSubsetPairSynergy(
+  rt: OptimizerRuntime,
+  idA: number,
+  idB: number,
+  idxA: number | undefined,
+  idxB: number | undefined,
+  extraPairBonus: Map<string, number>,
+): number {
+  if (idxA !== undefined && idxB !== undefined)
+    return rt.syn[idxA * rt.M + idxB]!
+  return extraPairBonus.get(pairLookupKey(idA, idB)) ?? 0
+}
+
+function evaluateCandidateSubset(
+  rt: OptimizerRuntime,
+  subset: CandidateItem[],
+  idxById: Map<number, number>,
+  extraPairBonus: Map<string, number>,
+): { score: number, combat: CombatAggregates, vitalitySouls: number } {
+  const k = subset.length
   if (k === 0) {
     return {
       score: 0,
       combat: { ...rt.baseCombat },
+      vitalitySouls: 0,
     }
   }
 
   let metaSum = 0
   let synSum = 0
-  let g0 = 0
-  let g1 = 0
-  let g2 = 0
+  const slotSouls: [number, number, number] = [0, 0, 0]
   const tMass = new Float64Array(COUNTER_KEYS.length)
   let combat: CombatAggregates = { ...rt.baseCombat }
 
   for (let a = 0; a < k; a++) {
-    const idxA = indices[a]!
-    const ca = rt.C[idxA]!
+    const ca = subset[a]!
+    const idxA = idxById.get(ca.item.id)
     metaSum += ca.intrinsicValue
-    if (ca.slotIdx === 0)
-      g0 += ca.item.cost
-    else if (ca.slotIdx === 1)
-      g1 += ca.item.cost
-    else g2 += ca.item.cost
+    slotSouls[ca.slotIdx]! += ca.item.cost
 
-    for (let t = 0; t < COUNTER_KEYS.length; t++) {
+    for (let t = 0; t < COUNTER_KEYS.length; t++)
       tMass[t] = tMass[t]! + ca.tagVec[t]!
-    }
-    combat = addCombatItem(combat, rt.itemVec, idxA)
+
+    combat = idxA !== undefined
+      ? addCombatItem(combat, rt.itemVec, idxA)
+      : addCandidateCombat(combat, ca)
+
     for (let b = a + 1; b < k; b++) {
-      synSum += rt.syn[idxA * rt.M + indices[b]!]!
+      const cb = subset[b]!
+      synSum += lookupSubsetPairSynergy(rt, ca.item.id, cb.item.id, idxA, idxById.get(cb.item.id), extraPairBonus)
     }
   }
 
   return {
-    score: scoreState(rt, k, metaSum, synSum, g0, g1, g2, tMass, combat),
+    score: scoreState(rt, k, metaSum, synSum, slotSouls[0], slotSouls[1], slotSouls[2], tMass, combat),
     combat,
+    vitalitySouls: slotSouls[1],
   }
 }
 
@@ -835,20 +902,7 @@ export function buildSynergyMatrix(
     if ((conflictMask[i]! & (ONE_BIT << BigInt(j))) !== ZERO_MASK)
       continue
 
-    const ci = candidates[i]!
-    const cj = candidates[j]!
-    const pi = Math.max(1e-4, ci.overallPick)
-    const pj = Math.max(1e-4, cj.overallPick)
-    const pij = Math.min(pi, pj, Math.max(1e-5, pair.matches / totalMatches))
-    const npmi = clamp(Math.log(pij / (pi * pj)) / -Math.log(pij), -1, 1)
-
-    const pairWr = pair.matches > 0
-      ? pair.wins / pair.matches
-      : 0.5
-    const excessWr = clamp(pairWr - 0.5 * (ci.wr + cj.wr), -0.03, 0.03)
-    const conf = pair.matches / (pair.matches + 150)
-
-    const val = conf * (npmi * 0.45 + excessWr * 3.5)
+    const val = computePairSynergyValue(candidates[i]!, candidates[j]!, pair, totalMatches)
     syn[i * M + j] = val
     syn[j * M + i] = val
   }
@@ -856,8 +910,35 @@ export function buildSynergyMatrix(
   return syn
 }
 
+export function buildPairBonusLookup(
+  candidatesById: Map<number, CandidateItem>,
+  pairStats: ItemPairStat[],
+  totalMatches: number,
+): Map<string, number> {
+  const lookup = new Map<string, number>()
+  if (pairStats.length === 0 || totalMatches <= 0)
+    return lookup
+
+  for (const pair of pairStats) {
+    if (pair.itemA === pair.itemB)
+      continue
+    const ci = candidatesById.get(pair.itemA)
+    const cj = candidatesById.get(pair.itemB)
+    if (!ci || !cj)
+      continue
+    lookup.set(
+      pairLookupKey(pair.itemA, pair.itemB),
+      computePairSynergyValue(ci, cj, pair, totalMatches),
+    )
+  }
+
+  return lookup
+}
+
 export interface OptimizerParams {
   candidates: CandidateItem[]
+  evaluationCandidatesById?: Map<number, CandidateItem>
+  extraPairBonus?: Map<string, number>
   conflictMask: bigint[]
   synergyMatrix: Float64Array
   curves: CostBonusStep[][]
@@ -895,7 +976,7 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     spiritShredSum: 0,
   }
   const baseEhp = ctx
-    ? evaluateCombatEhp(baseCombat, ctx)
+    ? evaluateCombatEhp(baseCombat, ctx, 0)
     : 1000
   const defNeedWeight = ctx
     ? clamp(
@@ -938,46 +1019,54 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
   const beamBest = runBeamSearch(rt)
   const finalState = runLocalSearch(rt, beamBest)
   const idxById = new Map<number, number>(rt.C.map((c, idx) => [c.item.id, idx]))
+  const extraPairBonus = params.extraPairBonus ?? new Map<string, number>()
 
-  function resolveUniqueIndices(itemIds: number[]): number[] {
-    const indices: number[] = []
+  function resolveUniqueCandidates(itemIds: number[]): CandidateItem[] {
+    const seen = new Set<number>()
+    const subset: CandidateItem[] = []
     for (const id of itemIds) {
+      if (seen.has(id))
+        continue
+      seen.add(id)
       const idx = idxById.get(id)
-      if (idx !== undefined && !indices.includes(idx)) {
-        indices.push(idx)
-      }
+      const cand = idx !== undefined
+        ? rt.C[idx]
+        : params.evaluationCandidatesById?.get(id)
+      if (cand)
+        subset.push(cand)
     }
-    return indices
+    return subset
   }
 
   function computeLeaveOneOutImpacts(itemIds: number[]): Map<number, number> {
-    const indices = resolveUniqueIndices(itemIds)
+    const subset = resolveUniqueCandidates(itemIds)
     const impacts = new Map<number, number>()
-    if (indices.length < 2)
+    if (subset.length < 2)
       return impacts
 
-    const fullScore = evaluateIndexSubset(rt, indices).score
-    for (let i = 0; i < indices.length; i++) {
-      const removedIdx = indices[i]!
-      const subset = indices.filter((_, pos) => pos !== i)
-      const withoutScore = evaluateIndexSubset(rt, subset).score
+    const fullScore = evaluateCandidateSubset(rt, subset, idxById, extraPairBonus).score
+    for (let i = 0; i < subset.length; i++) {
+      const removed = subset[i]!
+      const without = subset.filter((_, pos) => pos !== i)
+      const withoutScore = evaluateCandidateSubset(rt, without, idxById, extraPairBonus).score
       const delta = Number((fullScore - withoutScore - 0.25).toFixed(2))
-      impacts.set(rt.C[removedIdx]!.item.id, delta)
+      impacts.set(removed.item.id, delta)
     }
     return impacts
   }
 
   function scoreItemSubset(itemIds: number[]): number {
-    const indices = resolveUniqueIndices(itemIds)
-    return evaluateIndexSubset(rt, indices).score
+    const subset = resolveUniqueCandidates(itemIds)
+    return evaluateCandidateSubset(rt, subset, idxById, extraPairBonus).score
   }
 
   function computeSubsetEhp(itemIds: number[]): number {
     if (!rt.combatContext)
       return 0
-    const indices = resolveUniqueIndices(itemIds)
-    const { combat } = evaluateIndexSubset(rt, indices)
-    return evaluateCombatEhp(combat, rt.combatContext)
+    const subset = resolveUniqueCandidates(itemIds)
+    const { combat, vitalitySouls } = evaluateCandidateSubset(rt, subset, idxById, extraPairBonus)
+    const vitalityBonusPct = evaluateInvestmentBonus(rt.curves[1]!, vitalitySouls).bonus
+    return evaluateCombatEhp(combat, rt.combatContext, vitalityBonusPct)
   }
 
   return {

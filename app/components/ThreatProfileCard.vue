@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import type { ThreatProfile, ThreatSeverity } from '~~/shared/types/deadlock'
+import type { ThreatProfile } from '~~/shared/types/deadlock'
 import type { MeterSegment } from '~/components/ui/Meter.vue'
-import { formatSeverityLabel } from '~/utils/formatters'
+import {
+  LANE_PHASE_CUTOFF_MIN,
+  MID_PHASE_CUTOFF_MIN,
+} from '~~/shared/constants/analysis-thresholds'
+import { formatSeverityLabel, severityToBadgeTone } from '~/utils/formatters'
 
 const props = defineProps<{
   threat: ThreatProfile
@@ -46,9 +50,9 @@ const phaseRows = computed(() => {
   if (!bp)
     return []
   return [
-    { key: 'lane', label: 'Линия (0-9м)', data: bp.lane },
-    { key: 'mid', label: 'Мид (9-20м)', data: bp.mid },
-    { key: 'late', label: 'Лейт (20м+)', data: bp.late },
+    { key: 'lane', label: `Линия (0-${LANE_PHASE_CUTOFF_MIN}м)`, data: bp.lane },
+    { key: 'mid', label: `Мид (${LANE_PHASE_CUTOFF_MIN}-${MID_PHASE_CUTOFF_MIN}м)`, data: bp.mid },
+    { key: 'late', label: `Лейт (${MID_PHASE_CUTOFF_MIN}м+)`, data: bp.late },
   ]
     .filter(row => row.data.total > 0)
     .map(row => ({
@@ -56,14 +60,6 @@ const phaseRows = computed(() => {
       segments: buildDamageSegments(row.data.bulletPct, row.data.spiritPct, row.data.meleePct),
     }))
 })
-
-function severityTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
-  if (severity === 'high')
-    return 'danger'
-  if (severity === 'medium')
-    return 'warn'
-  return 'good'
-}
 
 function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   if (type === 'bullet')
@@ -171,7 +167,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.incomingDamage.spiritPct }}%
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityTone(threat.severities.spiritThreat)">
+          <UiBadge :tone="severityToBadgeTone(threat.severities.spiritThreat)">
             {{ formatSeverityLabel(threat.severities.spiritThreat) }}
           </UiBadge>
           <span v-if="threat.incomingDamage.mitigated" class="threat-metric__hint">
@@ -189,7 +185,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.incomingDamage.bulletPct }}%
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityTone(threat.severities.bulletThreat)">
+          <UiBadge :tone="severityToBadgeTone(threat.severities.bulletThreat)">
             {{ formatSeverityLabel(threat.severities.bulletThreat) }}
           </UiBadge>
           <span v-if="threat.incomingDamage.mitigated" class="threat-metric__hint">
@@ -207,7 +203,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.enemyHealingPerMin.toLocaleString('ru-RU') }}<span>/мин</span>
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityTone(threat.severities.healThreat)">
+          <UiBadge :tone="severityToBadgeTone(threat.severities.healThreat)">
             {{ formatSeverityLabel(threat.severities.healThreat) }}
           </UiBadge>
           <span class="threat-metric__hint">
@@ -234,7 +230,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.enemyCcSeconds.hardCc }}<span> с</span>
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityTone(threat.severities.ccThreat)">
+          <UiBadge :tone="severityToBadgeTone(threat.severities.ccThreat)">
             {{ formatSeverityLabel(threat.severities.ccThreat) }}
           </UiBadge>
           <span class="threat-metric__hint">

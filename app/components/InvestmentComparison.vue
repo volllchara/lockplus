@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import type { InvestmentComparisonSummary, ItemSlotType } from '~~/shared/types/deadlock'
 import type { MeterMarker } from '~/components/ui/Meter.vue'
+import {
+  INVESTMENT_MAX_TRACK_SOULS,
+  INVESTMENT_SPIKE_4800,
+  INVESTMENT_SPIKE_16000,
+} from '~~/shared/constants/analysis-thresholds'
 import { formatSlotLabel, formatSoulsExact } from '~/utils/formatters'
 
 defineProps<{
   investments: InvestmentComparisonSummary
 }>()
 
-const MAX_TRACK_SOULS = 28800
 const SPIKE_MARKERS: MeterMarker[] = [
-  { pct: (4800 / MAX_TRACK_SOULS) * 100, label: 'Порог 4 800 (главный спайк)', accent: true },
-  { pct: (16000 / MAX_TRACK_SOULS) * 100, label: 'Порог 16 000' },
+  { pct: (INVESTMENT_SPIKE_4800 / INVESTMENT_MAX_TRACK_SOULS) * 100, label: 'Порог 4 800 (главный спайк)', accent: true },
+  { pct: (INVESTMENT_SPIKE_16000 / INVESTMENT_MAX_TRACK_SOULS) * 100, label: 'Порог 16 000' },
 ]
 
 const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [
@@ -20,7 +24,7 @@ const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [
 ]
 
 function barPct(souls: number): number {
-  return Math.min(100, Math.max(0, Math.round((souls / MAX_TRACK_SOULS) * 100)))
+  return Math.min(100, Math.max(0, Math.round((souls / INVESTMENT_MAX_TRACK_SOULS) * 100)))
 }
 </script>
 

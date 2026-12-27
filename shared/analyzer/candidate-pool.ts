@@ -1,0 +1,680 @@
+import type {
+  CatalogHero,
+  CatalogItem,
+  DeadlockCatalog,
+  ItemFlowData,
+  ItemSlotType,
+  ItemStatEntry,
+  ThreatProfile,
+} from '../types/deadlock'
+import type { EffectiveWpaResult } from './matchup-bayes'
+import type { CandidateItem } from './optimizer'
+import { clamp } from '../utils/math'
+import { getCostBonusCurve } from './investments'
+import { getItemTags, getWeightedCounterTags } from './item-tags'
+import { computeEmpiricalBayesMatchupLift } from './matchup-bayes'
+import { COUNTER_INDEX, COUNTER_KEYS, SLOT_INDEX } from './optimizer'
+
+export const MAX_CANDIDATE_POOL = 44
+export const MIN_MATCHES_FOR_TRUST = 35
+export const MIN_LANE_MATCHES_FOR_TRUST = 15
+
+export interface AggregatedFlowMetric {
+  matches: number
+  deltaSum: number
+  avgNetWorthSum: number
+  phasePick: number
+}
+
+/**
+ * Lower bound of the Wilson score confidence interval for a binomial proportion.
+ */
+export function wilsonLowerBound(wins: number, total: number, z = 1.645): number {
+  if (total <= 0)
+    return 0.5
+  const p = Math.min(1, Math.max(0, wins / total))
+  const z2 = z * z
+  const denom = 1 + z2 / total
+  const center = p + z2 / (2 * total)
+  const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)
+  return Math.max(0, (center - margin) / denom)
+}
+
+function computeCcIntensity(
+  threat: ThreatProfile,
+  defenseBoost: number,
+  offenseBoost: number,
+): number {
+  const hardCcPerMin = threat.enemyCcSeconds.hardCcPerMin
+  const ccRaw = hardCcPerMin !== undefined
+    ? (hardCcPerMin - 0.33) / 0.72
+    : (threat.enemyCcSeconds.hardCc + threat.enemyCcSeconds.slow * 0.2 - 10) / 22
+  const needsCcBoost = hardCcPerMin !== undefined
+    ? hardCcPerMin >= 0.45
+    : threat.enemyCcSeconds.hardCc >= 12
+  const boost = needsCcBoost
+    ? Math.max(defenseBoost, offenseBoost)
+    : 0
+  return clamp(ccRaw + boost, 0, 1)
+}
+
+function computeArmorShredIntensity(
+  resistItems: number,
+  weightedResistPct: number,
+  isDominantBlocked: boolean,
+  allySkewed: boolean,
+  offenseBoost: number,
+): number {
+  if (isDominantBlocked)
+    return 0
+  const skewBoost = allySkewed && (resistItems >= 2 || weightedResistPct >= 18)
+    ? 0.15
+    : 0
+  const armorDrive = Math.max((resistItems - 1) / 4, (weightedResistPct - 10) / 28)
+  return clamp(armorDrive + offenseBoost + skewBoost, 0, 1)
+}
+
+export function buildThreatIntensityVector(threat: ThreatProfile): Float64Array {
+  const vec = new Float64Array(COUNTER_KEYS.length)
+  const ctx = threat.context
+
+  const defenseBoost
+    = (ctx.economyState === 'behind'
+      ? 0.12
+      : 0)
+    + (ctx.focusPressure >= 1.25
+      ? 0.14
+      : 0)
+  const offenseBoost = ctx.economyState === 'ahead'
+    ? 0.1
+    : 0
+
+  vec[COUNTER_INDEX.spirit_defense] = clamp(
+    (threat.incomingDamage.spiritPct - 32) / 30
+    + (threat.incomingDamage.spiritPct >= 40
+      ? defenseBoost
+      : 0),
+    0,
+    1,
+  )
+  vec[COUNTER_INDEX.bullet_defense] = clamp(
+    (threat.incomingDamage.bulletPct - 32) / 30
+    + (threat.incomingDamage.bulletPct >= 40
+      ? defenseBoost
+      : 0),
+    0,
+    1,
+  )
+  vec[COUNTER_INDEX.melee_defense] = clamp((threat.incomingDamage.meleePct - 10) / 16, 0, 1)
+
+  const antiHealRaw = clamp((threat.enemyHealingPerMin - 1600) / 2600, 0, 1)
+  const allyCoverage = threat.enemyHealingDetails?.allyAntiHealCoveragePct ?? 0
+  const allyDampening = allyCoverage >= 55 && threat.severities.healThreat !== 'high'
+    ? 0.82
+    : 1
+  vec[COUNTER_INDEX.anti_heal] = clamp(antiHealRaw * allyDampening, 0, 1)
+  vec[COUNTER_INDEX.anti_cc] = computeCcIntensity(threat, defenseBoost, offenseBoost)
+
+  vec[COUNTER_INDEX.bullet_shred] = computeArmorShredIntensity(
+    threat.enemyDefenses.bulletResistItems,
+    threat.enemyDefenses.weightedBulletResistPct ?? 0,
+    threat.outgoingDamage.dominantType === 'spirit',
+    ctx.allyDamageSplit.skewedType === 'bullet',
+    offenseBoost,
+  )
+  vec[COUNTER_INDEX.spirit_shred] = computeArmorShredIntensity(
+    threat.enemyDefenses.spiritResistItems,
+    threat.enemyDefenses.weightedSpiritResistPct ?? 0,
+    threat.outgoingDamage.dominantType === 'bullet',
+    ctx.allyDamageSplit.skewedType === 'spirit',
+    offenseBoost,
+  )
+  vec[COUNTER_INDEX.anti_mobility] = clamp((threat.enemyMobilityThreats - 1) / 3, 0, 1)
+
+  return vec
+}
+
+export function aggregateFlowData(
+  flowData: ItemFlowData | null | undefined,
+  catalog: DeadlockCatalog,
+  maxAllowedTier: number,
+  maxColumn: number,
+): Map<number, AggregatedFlowMetric> {
+  const result = new Map<number, AggregatedFlowMetric>()
+  if (!flowData || flowData.nodes.length === 0)
+    return result
+
+  for (const node of flowData.nodes) {
+    if (node.column > maxColumn)
+      continue
+    const item = catalog.items[node.itemId]
+    if (!item || !item.shopable || item.tier > maxAllowedTier || item.cost <= 0)
+      continue
+
+    const colReached = flowData.reachedPerColumn[node.column] || 1
+    const colWins = flowData.reachedWinsPerColumn[node.column] || 0
+    const delta = node.adjustedWinRate - colWins / colReached
+
+    const cur = result.get(node.itemId) ?? {
+      matches: 0,
+      deltaSum: 0,
+      avgNetWorthSum: 0,
+      phasePick: 0,
+    }
+    cur.matches += node.matches
+    cur.deltaSum += delta * node.matches
+    cur.avgNetWorthSum += node.avgNetWorthAtBuy * node.matches
+    cur.phasePick = Math.max(cur.phasePick, node.matches / colReached)
+    result.set(node.itemId, cur)
+  }
+
+  return result
+}
+
+function accumulateGoldBySlotFromFlow(
+  flowByItem: Map<number, AggregatedFlowMetric>,
+  baseMap: Map<number, ItemStatEntry>,
+  catalog: DeadlockCatalog,
+  totalMatches: number,
+): Record<ItemSlotType, number> {
+  const gold: Record<ItemSlotType, number> = { weapon: 0, vitality: 0, spirit: 0 }
+  for (const [itemId, metric] of flowByItem) {
+    const item = catalog.items[itemId]
+    if (!item)
+      continue
+    const bs = baseMap.get(itemId)
+    const retention = bs && bs.matches > 0
+      ? clamp(1 - bs.sold / bs.matches, 0.1, 1)
+      : 0.55
+    gold[item.slotType] += (metric.matches / totalMatches) * item.cost * retention
+  }
+  return gold
+}
+
+function accumulateGoldBySlotFromBase(
+  baseMap: Map<number, ItemStatEntry>,
+  catalog: DeadlockCatalog,
+  totalMatches: number,
+): Record<ItemSlotType, number> {
+  const gold: Record<ItemSlotType, number> = { weapon: 0, vitality: 0, spirit: 0 }
+  for (const [itemId, bs] of baseMap) {
+    const item = catalog.items[itemId]
+    if (!item || !item.shopable || item.tier > 4)
+      continue
+    const retention = bs.matches > 0
+      ? clamp(1 - bs.sold / bs.matches, 0.1, 1)
+      : 0.55
+    gold[item.slotType] += (bs.matches / totalMatches) * item.cost * retention
+  }
+  return gold
+}
+
+function fallbackCategoryShare(hero: CatalogHero, threat: ThreatProfile): Record<ItemSlotType, number> {
+  const wMax = getCostBonusCurve(hero.costBonuses, 'weapon').at(-1)?.bonus ?? 100
+  const vMax = getCostBonusCurve(hero.costBonuses, 'vitality').at(-1)?.bonus ?? 66
+  const sMax = getCostBonusCurve(hero.costBonuses, 'spirit').at(-1)?.bonus ?? 100
+
+  let w = wMax
+  const v = vMax * 0.9
+  let s = sMax
+  if (threat.outgoingDamage.dominantType === 'bullet')
+    w *= 1.35
+  else if (threat.outgoingDamage.dominantType === 'spirit')
+    s *= 1.35
+  const sum = w + v + s
+  return { weapon: w / sum, vitality: v / sum, spirit: s / sum }
+}
+
+export function computeEmpiricalCategoryShare(
+  flowByItem: Map<number, AggregatedFlowMetric>,
+  baseMap: Map<number, ItemStatEntry>,
+  catalog: DeadlockCatalog,
+  totalMatches: number,
+  hero: CatalogHero,
+  threat: ThreatProfile,
+): Record<ItemSlotType, number> {
+  let gold: Record<ItemSlotType, number> = { weapon: 0, vitality: 0, spirit: 0 }
+  if (flowByItem.size > 0 && totalMatches > 0)
+    gold = accumulateGoldBySlotFromFlow(flowByItem, baseMap, catalog, totalMatches)
+  else if (baseMap.size > 0 && totalMatches > 0)
+    gold = accumulateGoldBySlotFromBase(baseMap, catalog, totalMatches)
+
+  const total = gold.weapon + gold.vitality + gold.spirit
+  if (total > 0) {
+    return {
+      weapon: gold.weapon / total,
+      vitality: gold.vitality / total,
+      spirit: gold.spirit / total,
+    }
+  }
+  return fallbackCategoryShare(hero, threat)
+}
+
+/**
+ * Prevents forcing an average-hero split onto a player playing a distinct viable archetype
+ * (e.g. Spirit Kelvin vs Gun Kelvin) or a match requiring extra survivability.
+ */
+export function computeContextualTargetShare(
+  empShare: Record<ItemSlotType, number>,
+  threat: ThreatProfile,
+): { targetShare: [number, number, number], shareDeviationWeight: number } {
+  let w = empShare.weapon
+  let v = empShare.vitality
+  let s = empShare.spirit
+  let devWeight = 1.45
+
+  const { playerArchetype, economyState, focusPressure, allyDamageSplit } = threat.context
+
+  if (playerArchetype === 'spirit' && empShare.spirit >= 0.18 && empShare.spirit < 0.45) {
+    s += 0.16
+    w = Math.max(0.15, w - 0.14)
+    devWeight = 1.05
+  }
+  else if (playerArchetype === 'weapon' && empShare.weapon >= 0.18 && empShare.weapon < 0.45) {
+    w += 0.16
+    s = Math.max(0.15, s - 0.14)
+    devWeight = 1.05
+  }
+  else if (playerArchetype === 'vitality' && empShare.vitality >= 0.2) {
+    v += 0.1
+    devWeight = 1.15
+  }
+
+  if (economyState === 'behind' || focusPressure >= 1.3)
+    v += 0.06
+
+  if (
+    (allyDamageSplit.skewedType === 'bullet' && threat.enemyDefenses.bulletResistItems >= 3)
+    || (allyDamageSplit.skewedType === 'spirit' && threat.enemyDefenses.spiritResistItems >= 3)
+  ) {
+    devWeight = Math.min(devWeight, 1.1)
+  }
+
+  const total = Math.max(0.01, w + v + s)
+  return {
+    targetShare: [w / total, v / total, s / total],
+    shareDeviationWeight: devWeight,
+  }
+}
+
+function resolveMatchupSignal(params: {
+  itemId: number
+  bs: ItemStatEntry | undefined
+  vs: ItemStatEntry | undefined
+  enemyBucketIndex: Map<number, Map<number, ItemStatEntry>>
+  enemyWeights: Map<number, number>
+  catalog: DeadlockCatalog
+}): {
+  vsDelta: number
+  matchupWinRate: number | null
+  sampleMatches: number
+  topCounteredEnemy: CandidateItem['topCounteredEnemy']
+} {
+  const { itemId, bs, vs, enemyBucketIndex, enemyWeights, catalog } = params
+
+  if (enemyBucketIndex.size > 0 && enemyWeights.size > 0) {
+    const eb = computeEmpiricalBayesMatchupLift({
+      baseStat: bs,
+      perEnemyStats: enemyBucketIndex.get(itemId),
+      enemyWeights,
+    })
+    return {
+      vsDelta: eb.vsDelta,
+      matchupWinRate: eb.weightedWinRatePct,
+      sampleMatches: eb.totalMatches,
+      topCounteredEnemy: eb.topCounteredEnemy
+        ? {
+            heroId: eb.topCounteredEnemy.enemyHeroId,
+            heroName: catalog.heroes[eb.topCounteredEnemy.enemyHeroId]?.name
+              ?? `Hero #${eb.topCounteredEnemy.enemyHeroId}`,
+            liftPct: eb.topCounteredEnemy.liftPct,
+          }
+        : null,
+    }
+  }
+
+  const vsDelta
+    = vs && bs && vs.matches >= MIN_MATCHES_FOR_TRUST
+      ? (vs.matches / (vs.matches + 300))
+      * clamp(
+        wilsonLowerBound(vs.wins, vs.matches) - wilsonLowerBound(bs.wins, bs.matches),
+        -0.04,
+        0.04,
+      )
+      : 0
+  const matchupWinRate
+    = vs && vs.matches >= MIN_MATCHES_FOR_TRUST
+      ? Number(((vs.wins / vs.matches) * 100).toFixed(1))
+      : null
+
+  return {
+    vsDelta,
+    matchupWinRate,
+    sampleMatches: vs?.matches ?? 0,
+    topCounteredEnemy: null,
+  }
+}
+
+export interface BuildCandidatePoolParams {
+  catalog: DeadlockCatalog
+  baseMap: Map<number, ItemStatEntry>
+  matchupMap: Map<number, ItemStatEntry>
+  enemyBucketIndex: Map<number, Map<number, ItemStatEntry>>
+  enemyWeights: Map<number, number>
+  laneMap: Map<number, ItemStatEntry>
+  flowByItem: Map<number, AggregatedFlowMetric>
+  wpaMap: Map<number, EffectiveWpaResult>
+  actualOwnedSet: Set<number>
+  threatIntensity: Float64Array
+  baselineSampleMatches: number
+  hasStats: boolean
+  maxAllowedTier: number
+  maxT4Count: number
+  budget: number
+  avgBudgetPerSlot: number
+}
+
+function computeItemFlowDelta(
+  fm: AggregatedFlowMetric | undefined,
+  bs: ItemStatEntry | undefined,
+): number {
+  if (fm && fm.matches > 0)
+    return (fm.matches / (fm.matches + 300)) * clamp(fm.deltaSum / fm.matches, -0.05, 0.05)
+  if (bs && bs.matches > 0)
+    return (bs.matches / (bs.matches + 300)) * clamp(wilsonLowerBound(bs.wins, bs.matches) - 0.5, -0.05, 0.05)
+  return 0
+}
+
+function computeLaneDelta(
+  item: CatalogItem,
+  ls: ItemStatEntry | undefined,
+  bs: ItemStatEntry | undefined,
+): number {
+  if (!ls || !bs || item.tier > 2 || ls.matches < MIN_LANE_MATCHES_FOR_TRUST)
+    return 0
+  const lift = wilsonLowerBound(ls.wins, ls.matches) - wilsonLowerBound(bs.wins, bs.matches)
+  return (ls.matches / (ls.matches + 120)) * clamp(lift, -0.035, 0.035)
+}
+
+function shouldIncludeInSearchPool(params: {
+  item: CatalogItem
+  hasStats: boolean
+  pickRate: number
+  retention: number
+  isCriticalCounter: boolean
+  hasCounterTags: boolean
+  budget: number
+  maxT4Count: number
+}): boolean {
+  const { item, hasStats, pickRate, retention, isCriticalCounter, hasCounterTags, budget, maxT4Count } = params
+  if (item.tier === 4 && maxT4Count === 0)
+    return false
+  if (!hasStats)
+    return true
+
+  const minPick = isCriticalCounter
+    ? 0.008
+    : item.tier === 1 || hasCounterTags
+      ? 0.025
+      : 0.035
+  if (pickRate < minPick)
+    return false
+  if (budget >= 38000 && item.tier === 1 && retention < 0.3 && !isCriticalCounter)
+    return false
+  return true
+}
+
+function computePickAndRetention(
+  bs: ItemStatEntry | undefined,
+  fm: AggregatedFlowMetric | undefined,
+  hasStats: boolean,
+  baselineSampleMatches: number,
+): { overallPick: number, pickRate: number, retention: number } {
+  const itemMatches = bs?.matches ?? fm?.matches ?? 0
+  const overallPick = hasStats
+    ? clamp(itemMatches / Math.max(1, baselineSampleMatches), 0, 1)
+    : 0.2
+  const pickRate = hasStats
+    ? Math.max(overallPick, fm?.phasePick ?? 0)
+    : 0.2
+  const retention = bs && bs.matches > 0
+    ? clamp(1 - bs.sold / bs.matches, 0.08, 1)
+    : 0.55
+  return { overallPick, pickRate, retention }
+}
+
+function computeCandidateViability(hasStats: boolean, isCriticalCounter: boolean, pickRate: number): number {
+  if (!hasStats)
+    return 0.85
+  if (isCriticalCounter)
+    return clamp(Math.sqrt(Math.max(pickRate, 0.06) / 0.16), 0.55, 1.0)
+  return clamp(Math.sqrt(pickRate / 0.16), 0.3, 1.0)
+}
+
+function extractCandidateDisplayMetrics(
+  bs: ItemStatEntry | undefined,
+  fm: AggregatedFlowMetric | undefined,
+  validWpa: EffectiveWpaResult | null,
+  matchupSampleMatches: number,
+): Pick<
+  CandidateItem,
+  'flowDelta' | 'wpaLow' | 'wpaGrade' | 'stateWpaLow' | 'metaWinRate' | 'sampleSize' | 'avgBuyTimeS' | 'avgNetWorthAtBuy' | 'wr'
+> {
+  const hasBase = Boolean(bs && bs.matches > 0)
+  const hasFlow = Boolean(fm && fm.matches > 0)
+  return {
+    flowDelta: hasFlow
+      ? Number(((fm!.deltaSum / fm!.matches) * 100).toFixed(2))
+      : null,
+    wpaLow: validWpa?.effectiveWpaLow ?? null,
+    wpaGrade: validWpa?.grade ?? null,
+    stateWpaLow: validWpa?.usedStateConditioning
+      ? validWpa.stateWpaLow
+      : null,
+    metaWinRate: hasBase
+      ? Number(((bs!.wins / bs!.matches) * 100).toFixed(1))
+      : null,
+    sampleSize: matchupSampleMatches || bs?.matches || fm?.matches || 0,
+    avgBuyTimeS: bs && bs.avgBuyTimeS > 0
+      ? Math.round(bs.avgBuyTimeS)
+      : null,
+    avgNetWorthAtBuy: hasFlow && fm!.avgNetWorthSum > 0
+      ? Math.round(fm!.avgNetWorthSum / fm!.matches)
+      : null,
+    wr: hasBase
+      ? bs!.wins / bs!.matches
+      : 0.5,
+  }
+}
+
+function buildSingleCandidate(
+  item: CatalogItem,
+  params: BuildCandidatePoolParams,
+  hasWpa: boolean,
+): { candidate: CandidateItem, eligibleForSearch: boolean } {
+  const bs = params.baseMap.get(item.id)
+  const vs = params.matchupMap.get(item.id)
+  const ls = params.laneMap.get(item.id)
+  const fm = params.flowByItem.get(item.id)
+  const wpa = params.wpaMap.get(item.id)
+  const weightedTags = getWeightedCounterTags(item)
+  const rawTags = getItemTags(item)
+
+  const { overallPick, pickRate, retention } = computePickAndRetention(
+    bs,
+    fm,
+    params.hasStats,
+    params.baselineSampleMatches,
+  )
+  const rawCounterDrive = weightedTags.reduce(
+    (max, entry) => Math.max(max, entry.weight * params.threatIntensity[COUNTER_INDEX[entry.tag]]!),
+    0,
+  )
+  const isCriticalCounter = rawCounterDrive >= 0.45
+
+  const eligibleForSearch = shouldIncludeInSearchPool({
+    item,
+    hasStats: params.hasStats,
+    pickRate,
+    retention,
+    isCriticalCounter,
+    hasCounterTags: weightedTags.length > 0,
+    budget: params.budget,
+    maxT4Count: params.maxT4Count,
+  })
+
+  const viability = computeCandidateViability(params.hasStats, isCriticalCounter, pickRate)
+  const tagVec = new Float64Array(COUNTER_KEYS.length)
+  for (const entry of weightedTags)
+    tagVec[COUNTER_INDEX[entry.tag]] = entry.weight * viability
+
+  const flowDelta = computeItemFlowDelta(fm, bs)
+  const validWpa = wpa && wpa.effectivePurchases >= 20
+    ? wpa
+    : null
+  const wpaSignal = validWpa
+    ? (validWpa.effectivePurchases / (validWpa.effectivePurchases + 120)) * clamp(validWpa.effectiveWpaLow / 100, -0.04, 0.04)
+    : 0
+
+  const matchup = resolveMatchupSignal({
+    itemId: item.id,
+    bs,
+    vs,
+    enemyBucketIndex: params.enemyBucketIndex,
+    enemyWeights: params.enemyWeights,
+    catalog: params.catalog,
+  })
+  const laneDelta = computeLaneDelta(item, ls, bs)
+
+  const effectivePick = params.budget < 28000 && fm
+    ? Math.max(fm.phasePick, overallPick * retention)
+    : pickRate * retention
+  const corePrior = Math.log(1 + 30 * effectivePick) / Math.log(31)
+  const tierFit = -0.15 * Math.abs(Math.log2(item.cost / Math.max(800, params.avgBudgetPerSlot)))
+  const qualityTerm = hasWpa && validWpa
+    ? 5.0 * wpaSignal + 2.4 * flowDelta
+    : 4.5 * flowDelta
+  const intrinsicValue = qualityTerm + 3.8 * matchup.vsDelta + 2.5 * laneDelta + 0.48 * corePrior + tierFit
+
+  const candidate: CandidateItem = {
+    item,
+    slotIdx: SLOT_INDEX[item.slotType],
+    overallPick,
+    pickRate,
+    retention,
+    vsDelta: matchup.vsDelta,
+    laneDelta,
+    matchupWinRate: matchup.matchupWinRate,
+    topCounteredEnemy: matchup.topCounteredEnemy,
+    intrinsicValue,
+    tagVec,
+    rawTags,
+    combatStats: item.stats,
+    ...extractCandidateDisplayMetrics(bs, fm, validWpa, matchup.sampleMatches),
+  }
+
+  return { candidate, eligibleForSearch }
+}
+
+function computeMaxCounterDrive(cand: CandidateItem, threatIntensity: Float64Array): number {
+  let maxDrive = 0
+  for (let t = 0; t < COUNTER_KEYS.length; t++) {
+    const drive = cand.tagVec[t]! * threatIntensity[t]!
+    if (drive > maxDrive)
+      maxDrive = drive
+  }
+  return maxDrive
+}
+
+function addTierQuotaCandidates(
+  sorted: CandidateItem[],
+  tier: number,
+  quota: number,
+  picked: Set<number>,
+  pushUnique: (cand: CandidateItem) => void,
+): void {
+  let added = 0
+  for (const cand of sorted) {
+    if (cand.item.tier !== tier || picked.has(cand.item.id))
+      continue
+    pushUnique(cand)
+    added += 1
+    if (added >= quota)
+      break
+  }
+}
+
+function selectStratifiedSearchPool(
+  eligibleCandidates: CandidateItem[],
+  threatIntensity: Float64Array,
+): CandidateItem[] {
+  const sorted = [...eligibleCandidates].sort((a, b) => b.intrinsicValue - a.intrinsicValue)
+  const selected: CandidateItem[] = []
+  const picked = new Set<number>()
+
+  const pushUnique = (cand: CandidateItem) => {
+    if (selected.length >= MAX_CANDIDATE_POOL || picked.has(cand.item.id))
+      return
+    selected.push(cand)
+    picked.add(cand.item.id)
+  }
+
+  const counterRanked = sorted
+    .map(cand => ({
+      cand,
+      maxDrive: computeMaxCounterDrive(cand, threatIntensity),
+    }))
+    .filter(entry => entry.maxDrive >= 0.35)
+    .sort((a, b) => b.maxDrive - a.maxDrive)
+
+  for (const entry of counterRanked.slice(0, 8))
+    pushUnique(entry.cand)
+
+  const tierQuotas: Array<[number, number]> = [
+    [1, 8],
+    [2, 12],
+    [3, 12],
+    [4, 12],
+  ]
+  for (const [tier, quota] of tierQuotas)
+    addTierQuotaCandidates(sorted, tier, quota, picked, pushUnique)
+
+  for (const cand of sorted) {
+    if (selected.length >= MAX_CANDIDATE_POOL)
+      break
+    pushUnique(cand)
+  }
+
+  return selected
+}
+
+/**
+ * Separates the bounded Beam Search pool (`searchPool <= 44`) from the complete evaluation index
+ * (`allCandidatesById`) so off-meta or late-game T1 items owned by the player are NEVER dropped
+ * when computing `scoreItemSubset`, `computeSubsetEhp`, or Leave-One-Out marginal impacts.
+ */
+export function buildCandidatePool(params: BuildCandidatePoolParams): {
+  searchPool: CandidateItem[]
+  allCandidatesById: Map<number, CandidateItem>
+} {
+  const hasWpa = params.wpaMap.size > 0
+  const eligible: CandidateItem[] = []
+  const allCandidatesById = new Map<number, CandidateItem>()
+
+  for (const item of Object.values(params.catalog.items)) {
+    if (!item.shopable || item.tier < 1 || item.tier > params.maxAllowedTier || item.cost <= 0)
+      continue
+    const isOwned = params.actualOwnedSet.has(item.id)
+    const { candidate, eligibleForSearch } = buildSingleCandidate(item, params, hasWpa)
+    if (eligibleForSearch) {
+      eligible.push(candidate)
+      allCandidatesById.set(item.id, candidate)
+    }
+    else if (isOwned) {
+      allCandidatesById.set(item.id, candidate)
+    }
+  }
+
+  const searchPool = selectStratifiedSearchPool(eligible, params.threatIntensity)
+  return { searchPool, allCandidatesById }
+}

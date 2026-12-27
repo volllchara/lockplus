@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import type { MatchRosterResponse } from '~~/server/api/match/[id].get'
-import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
+import type { MatchBuildAnalysis, MatchRosterResponse } from '~~/shared/types/deadlock'
 import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy, Users } from '@lucide/vue'
 import { DEFAULT_FALLBACK_RANK_LABEL, RANK_FILTER_PRESETS } from '~~/shared/analyzer/ranks'
 import { formatCountRu } from '~~/shared/utils/pluralize'
-import { formatDuration, formatTeamName } from '~/utils/formatters'
+import { extractApiError, formatDuration, formatTeamName } from '~/utils/formatters'
 
 const route = useRoute()
 const router = useRouter()
@@ -114,13 +113,6 @@ function selectPlayer(accountId: number) {
   })
 }
 
-const requestedRankLabel = computed(() => {
-  if (selectedMinBadge.value) {
-    return RANK_FILTER_PRESETS.find(p => p.badge === selectedMinBadge.value)?.label ?? null
-  }
-  return roster.value?.matchRank?.label ?? DEFAULT_FALLBACK_RANK_LABEL
-})
-
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
 
 const groupMode = ref<'category' | 'stage' | 'order'>('category')
@@ -192,24 +184,11 @@ function isClientAbort(err: unknown): boolean {
   return e.name === 'AbortError' || e.cause?.name === 'AbortError'
 }
 
-function extractAnalysisError(err: unknown): string {
-  const e = err as {
-    data?: { message?: string, statusMessage?: string }
-    statusMessage?: string
-    message?: string
-  } | null
-  return e?.data?.message || e?.data?.statusMessage || e?.statusMessage || 'Не удалось выполнить разбор матча.'
-}
-
-const rosterErrorMessage = computed(() => {
-  if (!rosterError.value)
-    return ''
-  const err = rosterError.value as {
-    data?: { message?: string, statusMessage?: string }
-    statusMessage?: string
-  }
-  return err.data?.message || err.data?.statusMessage || err.statusMessage || 'Проверьте корректность Match ID и повторите попытку.'
-})
+const rosterErrorMessage = computed(() =>
+  rosterError.value
+    ? extractApiError(rosterError.value, 'Проверьте корректность Match ID и повторите попытку.')
+    : '',
+)
 
 function cancelPendingAnalysis() {
   if (debounceTimer) {
@@ -260,7 +239,7 @@ async function fetchAnalysisNow(matchId: string, accountId: number, minBadge: nu
   catch (err: unknown) {
     if (seq !== requestSeq || isClientAbort(err))
       return
-    analysisError.value = extractAnalysisError(err)
+    analysisError.value = extractApiError(err, 'Не удалось выполнить разбор матча.')
     analysisLoading.value = false
   }
   finally {
@@ -283,7 +262,7 @@ if (initialAnalysisResult) {
     analysis.value = initialAnalysisResult.data.value
   }
   else if (initialAnalysisResult.error.value && !rosterError.value) {
-    analysisError.value = extractAnalysisError(initialAnalysisResult.error.value)
+    analysisError.value = extractApiError(initialAnalysisResult.error.value, 'Не удалось выполнить разбор матча.')
   }
 }
 
@@ -449,7 +428,6 @@ useHead(() => ({
           v-if="analysis"
           :analysis="analysis"
           :loading="analysisLoading"
-          :requested-rank-label="requestedRankLabel"
           layout="rail"
         >
           <template #controls>
