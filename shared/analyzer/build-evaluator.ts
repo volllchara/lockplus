@@ -3,11 +3,14 @@ import type {
   BuildEfficiencyBreakdown,
   CatalogHero,
   CatalogItem,
+  CounterThreatKey,
+  DamageSplitBreakdown,
   DeadlockCatalog,
   InvestmentComparisonSummary,
   ItemStatEntry,
   MatchPlayer,
   NormalizedMatch,
+  OffMetaArchetype,
   RecommendedItem,
 } from '../types/deadlock'
 import type { runBuildOptimizer } from './optimizer'
@@ -54,6 +57,41 @@ export function calibrateBaseMaxHealth(
   return clamp(inferred, 400, observedMaxHp)
 }
 
+function resolveFallbackItemVerdict(params: {
+  item: CatalogItem
+  marginalImpact: number | null
+  pickRatePct: number | null
+  metaWinRate: number | null
+  offMetaArchetype: OffMetaArchetype | null
+}): { status: ActualBuildItem['status'], note: string } {
+  const { item, marginalImpact, pickRatePct, metaWinRate, offMetaArchetype } = params
+  const hasSolidWinRate = metaWinRate === null || metaWinRate >= 50.5
+
+  if (marginalImpact !== null && marginalImpact >= 0.25 && hasSolidWinRate) {
+    const isOffMetaSlot = (offMetaArchetype !== null && item.slotType === offMetaArchetype)
+      || (pickRatePct !== null && pickRatePct < 8)
+    return {
+      status: 'keep',
+      note: isOffMetaSlot
+        ? 'Сильный офф-мета слот под этот билд'
+        : 'Сильный слот под этот билд',
+    }
+  }
+
+  if (pickRatePct !== null && pickRatePct < 4) {
+    const isStrongRare = metaWinRate !== null
+      && metaWinRate >= 51
+      && (marginalImpact === null || marginalImpact >= 0.08)
+    return isStrongRare
+      ? { status: 'keep', note: 'Сильный офф-мета слот под этот билд' }
+      : { status: 'replace', note: `Редкий предмет на герое (${pickRatePct}% пик)` }
+  }
+
+  if (metaWinRate !== null && metaWinRate < 47.5)
+    return { status: 'replace', note: `Слабый винрейт (${metaWinRate}%)` }
+  return { status: 'replace', note: 'Лучше заменить на кор или контр' }
+}
+
 function classifyActualItemVerdict(params: {
   item: CatalogItem
   inRecommended: boolean
@@ -64,6 +102,7 @@ function classifyActualItemVerdict(params: {
   metaWinRate: number | null
   durationS: number
   netWorth: number
+  offMetaArchetype?: OffMetaArchetype | null
 }): { status: ActualBuildItem['status'], note: string } {
   const {
     item,
@@ -75,6 +114,7 @@ function classifyActualItemVerdict(params: {
     metaWinRate,
     durationS,
     netWorth,
+    offMetaArchetype = null,
   } = params
 
   if (inRecommended)
@@ -87,11 +127,13 @@ function classifyActualItemVerdict(params: {
     return { status: 'replace', note: 'T1 слот остался до лейта' }
   if (marginalImpact !== null && marginalImpact < -0.1)
     return { status: 'replace', note: 'Ослаблял синергию и баланс билда' }
-  if (pickRatePct !== null && pickRatePct < 4)
-    return { status: 'replace', note: `Редкий предмет на герое (${pickRatePct}% пик)` }
-  if (metaWinRate !== null && metaWinRate < 47.5)
-    return { status: 'replace', note: `Слабый винрейт (${metaWinRate}%)` }
-  return { status: 'replace', note: 'Лучше заменить на кор или контр' }
+  return resolveFallbackItemVerdict({
+    item,
+    marginalImpact,
+    pickRatePct,
+    metaWinRate,
+    offMetaArchetype,
+  })
 }
 
 function collectRecommendedAncestors(
@@ -120,6 +162,7 @@ export function evaluateActualBuild(params: {
   actualLooImpacts: Map<number, number>
   durationS: number
   netWorth: number
+  offMetaArchetype?: OffMetaArchetype | null
 }): ActualBuildItem<CatalogItem>[] {
   const {
     targetPlayerItems,
@@ -132,6 +175,7 @@ export function evaluateActualBuild(params: {
     actualLooImpacts,
     durationS,
     netWorth,
+    offMetaArchetype = null,
   } = params
 
   const recommendedAncestorIds = collectRecommendedAncestors(selectedIds, upgradeGraph)
@@ -174,6 +218,7 @@ export function evaluateActualBuild(params: {
       metaWinRate,
       durationS,
       netWorth,
+      offMetaArchetype,
     })
 
     actualBuild.push({
@@ -223,17 +268,32 @@ function computeInvestmentEfficiency(investments: InvestmentComparisonSummary): 
   return clamp(clamp(1 - l1Dist / 1.4, 0, 1) * 0.72 + spikeRatio * 0.28, 0, 1)
 }
 
+function resolveCoverageThreatIntensity(
+  key: CounterThreatKey,
+  baseIntensity: number,
+  preMitigation?: DamageSplitBreakdown,
+): number {
+  if (!preMitigation || preMitigation.total <= 0)
+    return baseIntensity
+  if (key === 'bullet_defense')
+    return Math.max(baseIntensity, clamp((preMitigation.bulletPct - 32) / 30, 0, 1))
+  if (key === 'spirit_defense')
+    return Math.max(baseIntensity, clamp((preMitigation.spiritPct - 32) / 30, 0, 1))
+  return baseIntensity
+}
+
 function computeThreatCoverageRatio(
   actualBuild: ActualBuildItem<CatalogItem>[],
   threatIntensity: Float64Array,
+  preMitigation?: DamageSplitBreakdown,
 ): number {
   let activeThreats = 0
   let coveredThreats = 0
   for (let t = 0; t < COUNTER_KEYS.length; t++) {
-    if (threatIntensity[t]! < 0.55)
+    const key = COUNTER_KEYS[t]!
+    if (resolveCoverageThreatIntensity(key, threatIntensity[t]!, preMitigation) < 0.55)
       continue
     activeThreats += 1
-    const key = COUNTER_KEYS[t]!
     if (actualBuild.some(a => getItemTags(a.item).includes(key)))
       coveredThreats += 1
   }
@@ -249,6 +309,7 @@ export function computeBuildEfficiency(params: {
   recommendedIds: number[]
   investments: InvestmentComparisonSummary
   threatIntensity: Float64Array
+  preMitigation?: DamageSplitBreakdown
   optResult: ReturnType<typeof runBuildOptimizer>
 }): BuildEfficiencyBreakdown {
   const {
@@ -258,6 +319,7 @@ export function computeBuildEfficiency(params: {
     recommendedIds,
     investments,
     threatIntensity,
+    preMitigation,
     optResult,
   } = params
 
@@ -267,7 +329,7 @@ export function computeBuildEfficiency(params: {
     = exactOverlap / Math.max(1, Math.min(actualBuild.length || 1, recommendedBuild.length || 1))
 
   const investEfficiency = computeInvestmentEfficiency(investments)
-  const threatCoverage = computeThreatCoverageRatio(actualBuild, threatIntensity)
+  const threatCoverage = computeThreatCoverageRatio(actualBuild, threatIntensity, preMitigation)
 
   const recScore = optResult.bestScore
   const actualScore = actualOwnedIds.length > 0

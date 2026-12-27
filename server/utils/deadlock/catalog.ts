@@ -17,6 +17,7 @@ import type {
   CatalogLaneInfo,
   CatalogMapInfo,
   CatalogMapObjectiveMarker,
+  CatalogMapZiplinePath,
   CostBonusStep,
   DeadlockCatalog,
   DeadlockSemanticIcons,
@@ -364,6 +365,15 @@ function parseMapObjectiveMarker(
   else if (lower.includes('tier2')) {
     kind = 'walker'
   }
+  else if (lower.includes('base_guardian') || lower.includes('barracks')) {
+    kind = 'base_guardian'
+  }
+  else if (lower.includes('titan')) {
+    kind = 'core'
+  }
+  else if (lower.includes('shrine')) {
+    kind = 'shrine'
+  }
   if (!kind)
     return null
 
@@ -374,6 +384,135 @@ function parseMapObjectiveMarker(
     xNorm: Number(clamp(pos.left_relative + offsetX, 0.04, 0.96).toFixed(4)),
     yNorm: Number(clamp(pos.top_relative + offsetY, 0.04, 0.96).toFixed(4)),
   }
+}
+
+function decodeZiplinePaths(rawMap: MapData): CatalogMapZiplinePath[] {
+  const radius = rawMap.radius
+  const rawPaths = rawMap.zipline_paths ?? []
+  const result: CatalogMapZiplinePath[] = []
+
+  for (const zp of rawPaths) {
+    const pts = zp.P0_points
+    const origin = zp.origin
+    if (!Array.isArray(pts) || pts.length < 2 || !Array.isArray(origin) || origin.length < 2)
+      continue
+    const ox = origin[0] ?? 0
+    const oy = origin[1] ?? 0
+    const decoded: Array<[number, number]> = []
+    for (const p of pts) {
+      const wx = ox + (p[0] ?? 0)
+      const wy = oy + (p[1] ?? 0)
+      const xNorm = Number(clamp((wx + radius) / (2 * radius), 0.03, 0.97).toFixed(4))
+      const yNorm = Number(clamp(1 - (wy + radius) / (2 * radius), 0.03, 0.97).toFixed(4))
+      decoded.push([xNorm, yNorm])
+    }
+    if (decoded.length >= 2)
+      result.push({ color: zp.color || '#6e8ec8', points: decoded })
+  }
+
+  return result
+}
+
+function sampleZiplineAtY(points: Array<[number, number]>, targetY: number): [number, number] | null {
+  let best: [number, number] | null = null
+  let bestDiff = Infinity
+  for (const pt of points) {
+    const diff = Math.abs(pt[1] - targetY)
+    if (diff < bestDiff) {
+      bestDiff = diff
+      best = pt
+    }
+  }
+  return best
+}
+
+function deriveBaseGuardianMarkers(ziplines: CatalogMapZiplinePath[]): CatalogMapObjectiveMarker[] {
+  const laneNumbers = [1, 3, 4] as const
+  const sortedZips = [...ziplines].sort((a, b) => {
+    const midA = a.points[Math.floor(a.points.length / 2)]?.[0] ?? 0.5
+    const midB = b.points[Math.floor(b.points.length / 2)]?.[0] ?? 0.5
+    return midA - midB
+  })
+  if (sortedZips.length < 3)
+    return []
+
+  const result: CatalogMapObjectiveMarker[] = []
+  for (let idx = 0; idx < 3; idx++) {
+    const zp = sortedZips[idx]!
+    const lane = laneNumbers[idx]!
+    const t0Y = lane === 3
+      ? 0.785
+      : 0.805
+    const t1Y = lane === 3
+      ? 0.215
+      : 0.195
+    const t0Pt = sampleZiplineAtY(zp.points, t0Y)
+    const t1Pt = sampleZiplineAtY(zp.points, t1Y)
+    if (t0Pt) {
+      result.push({
+        key: `team0_base_guardian_${lane}`,
+        team: 0,
+        kind: 'base_guardian',
+        xNorm: t0Pt[0],
+        yNorm: t0Pt[1],
+      })
+    }
+    if (t1Pt) {
+      result.push({
+        key: `team1_base_guardian_${lane}`,
+        team: 1,
+        kind: 'base_guardian',
+        xNorm: t1Pt[0],
+        yNorm: t1Pt[1],
+      })
+    }
+  }
+  return result
+}
+
+function buildShrinePair(
+  titan: CatalogMapObjectiveMarker,
+  team: 0 | 1,
+): CatalogMapObjectiveMarker[] {
+  const yOffset = team === 0
+    ? 0.012
+    : -0.012
+  const y = Number((titan.yNorm + yOffset).toFixed(4))
+  return [
+    {
+      key: `team${team}_shrine_left`,
+      team,
+      kind: 'shrine',
+      xNorm: Number((titan.xNorm - 0.058).toFixed(4)),
+      yNorm: y,
+    },
+    {
+      key: `team${team}_shrine_right`,
+      team,
+      kind: 'shrine',
+      xNorm: Number((titan.xNorm + 0.058).toFixed(4)),
+      yNorm: y,
+    },
+  ]
+}
+
+function deriveBaseDefenseMarkers(
+  existing: CatalogMapObjectiveMarker[],
+  ziplines: CatalogMapZiplinePath[],
+): CatalogMapObjectiveMarker[] {
+  const derived: CatalogMapObjectiveMarker[] = []
+  if (!existing.some(m => m.kind === 'base_guardian'))
+    derived.push(...deriveBaseGuardianMarkers(ziplines))
+
+  if (!existing.some(m => m.kind === 'shrine')) {
+    const t0Titan = existing.find(m => m.key === 'team0_titan')
+    const t1Titan = existing.find(m => m.key === 'team1_titan')
+    if (t0Titan)
+      derived.push(...buildShrinePair(t0Titan, 0))
+    if (t1Titan)
+      derived.push(...buildShrinePair(t1Titan, 1))
+  }
+  return derived
 }
 
 function buildCatalogMap(rawMap: MapData | null): CatalogMapInfo | null {
@@ -388,17 +527,27 @@ function buildCatalogMap(rawMap: MapData | null): CatalogMapInfo | null {
     if (!marker)
       continue
     markers.push(marker)
-    if (marker.kind === 'core' && marker.team === 0)
+    if (marker.key === 'team0_core')
       team0CoreY = marker.yNorm
-    else if (marker.kind === 'core' && marker.team === 1)
+    else if (marker.key === 'team1_core')
       team1CoreY = marker.yNorm
   }
 
+  const ziplinePaths = decodeZiplinePaths(rawMap)
+  const derivedMarkers = deriveBaseDefenseMarkers(markers, ziplinePaths)
+  const allMarkers = [
+    ...markers.filter(m => m.key !== 'team0_core' && m.key !== 'team1_core'),
+    ...derivedMarkers,
+  ]
+
   return {
     radius: rawMap.radius,
-    midImage: rawMap.images.mid || rawMap.images.minimap || rawMap.images.plain || '',
-    objectiveMarkers: markers.length > 0
-      ? markers
+    midImage: rawMap.images.minimap || rawMap.images.mid || rawMap.images.plain || '',
+    objectiveMarkers: allMarkers.length > 0
+      ? allMarkers
+      : undefined,
+    ziplinePaths: ziplinePaths.length > 0
+      ? ziplinePaths
       : undefined,
     teamCoreYNorm: team0CoreY !== null && team1CoreY !== null
       ? [team0CoreY, team1CoreY]

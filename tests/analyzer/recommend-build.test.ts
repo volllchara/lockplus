@@ -7,8 +7,11 @@ import type {
   NormalizedMatch,
 } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
+import { evaluateActualBuild } from '../../shared/analyzer/build-evaluator'
 import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
+import { COUNTER_KEYS } from '../../shared/analyzer/optimizer'
 import { analyzeMatchBuild, wilsonLowerBound } from '../../shared/analyzer/recommend-build'
+import { buildUpgradeGraph } from '../../shared/analyzer/upgrade-chains'
 
 function item(
   id: number,
@@ -796,5 +799,303 @@ describe('analyzeMatchBuild (large pool & upgraded items)', () => {
     expect(antiHealInsight?.title).not.toContain('продан')
     expect(result.statsMeta.rankTierExpanded).toBe(true)
     expect(result.statsMeta.timeWindowExpanded).toBe(false)
+  })
+
+  it('adapts recommendations and efficiency for committed off-meta gun build on a spirit-dominant hero', () => {
+    const catalog = buildVindictaCatalog()
+    catalog.heroes[3] = {
+      ...catalog.heroes[3]!,
+      name: 'Rem',
+      heroType: 'healer',
+    }
+    // Build stats where ~90% of hero matches are Spirit/Vitality and weapon items have 2-4% pick rate
+    const spiritHeavyBaseStats: ItemStatEntry[] = [
+      {
+        itemId: 11,
+        wins: 130,
+        losses: 120,
+        matches: 250,
+        sold: 30,
+        avgBuyTimeS: 200,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 2,
+        wins: 160,
+        losses: 140,
+        matches: 300,
+        sold: 20,
+        avgBuyTimeS: 600,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 3,
+        wins: 190,
+        losses: 140,
+        matches: 330,
+        sold: 10,
+        avgBuyTimeS: 1000,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 4,
+        wins: 150,
+        losses: 130,
+        matches: 280,
+        sold: 10,
+        avgBuyTimeS: 500,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 5,
+        wins: 140,
+        losses: 130,
+        matches: 270,
+        sold: 10,
+        avgBuyTimeS: 550,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 8,
+        wins: 145,
+        losses: 105,
+        matches: 250,
+        sold: 5,
+        avgBuyTimeS: 1500,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 10,
+        wins: 155,
+        losses: 95,
+        matches: 250,
+        sold: 5,
+        avgBuyTimeS: 1600,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 20,
+        wins: 4100,
+        losses: 3900,
+        matches: 8000,
+        sold: 100,
+        avgBuyTimeS: 200,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 21,
+        wins: 3600,
+        losses: 3300,
+        matches: 6900,
+        sold: 100,
+        avgBuyTimeS: 900,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 22,
+        wins: 3900,
+        losses: 3600,
+        matches: 7500,
+        sold: 100,
+        avgBuyTimeS: 500,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 23,
+        wins: 2800,
+        losses: 2400,
+        matches: 5200,
+        sold: 50,
+        avgBuyTimeS: 1500,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 31,
+        wins: 2100,
+        losses: 2000,
+        matches: 4100,
+        sold: 100,
+        avgBuyTimeS: 450,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 32,
+        wins: 1900,
+        losses: 1800,
+        matches: 3700,
+        sold: 100,
+        avgBuyTimeS: 900,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 33,
+        wins: 1800,
+        losses: 1500,
+        matches: 3300,
+        sold: 50,
+        avgBuyTimeS: 1300,
+        avgSellTimeS: 0,
+      },
+      {
+        itemId: 35,
+        wins: 1700,
+        losses: 1400,
+        matches: 3100,
+        sold: 50,
+        avgBuyTimeS: 1500,
+        avgSellTimeS: 0,
+      },
+    ]
+
+    const match = createVindictaMatch('spirit_heal_cc')
+    match.winningTeam = 0
+    match.players[0]!.kills = 12
+    match.players[0]!.deaths = 3
+    match.players[0]!.netWorth = 46000
+    // Committed Gun build: 16000 weapon (66.7%) + 4800 vitality (20%) + 3200 spirit (13.3%)
+    match.players[0]!.items = [
+      { itemId: 4, gameTimeS: 300, soldTimeS: 0 },
+      { itemId: 5, gameTimeS: 480, soldTimeS: 0 },
+      { itemId: 2, gameTimeS: 800, soldTimeS: 0 },
+      { itemId: 3, gameTimeS: 1050, soldTimeS: 0 },
+      { itemId: 10, gameTimeS: 1450, soldTimeS: 0 },
+      { itemId: 31, gameTimeS: 650, soldTimeS: 0 },
+      { itemId: 32, gameTimeS: 1150, soldTimeS: 0 },
+      { itemId: 22, gameTimeS: 900, soldTimeS: 0 },
+    ]
+
+    const result = analyzeMatchBuild({
+      match,
+      targetAccountId: 42,
+      catalog,
+      baselineItemStats: spiritHeavyBaseStats,
+      matchupItemStats: spiritHeavyBaseStats,
+      minBadgeUsed: 71,
+    })
+
+    expect(result.investments.empiricalShare.weapon).toBeLessThan(0.18)
+    expect(result.investments.recommended.weapon.souls).toBeGreaterThanOrEqual(4800)
+    expect(result.buildAlignmentScore).toBeGreaterThanOrEqual(45)
+    expect(result.offMetaFlair?.kind).toBe('chef')
+    expect(result.offMetaFlair?.archetype).toBe('weapon')
+    expect(result.offMetaFlair?.label).toBe('Шеф-повар')
+  })
+
+  it('keeps high-LOO off-meta slots even when pickRatePct is above 4%', () => {
+    const catalog = buildVindictaCatalog()
+    const upgradeGraph = buildUpgradeGraph(catalog.items)
+    // Item 10 = Lucky Shot (weapon T4, 6400), pickRate = 4.2%, WR = 51.4%, LOO = +0.47
+    const baseMap = new Map<number, ItemStatEntry>([
+      [
+        10,
+        {
+          itemId: 10,
+          wins: 216,
+          losses: 204,
+          matches: 420,
+          sold: 10,
+          avgBuyTimeS: 1600,
+          avgSellTimeS: 0,
+        },
+      ],
+    ])
+
+    const actual = evaluateActualBuild({
+      targetPlayerItems: [
+        { itemId: 10, gameTimeS: 1600, soldTimeS: 0 },
+      ],
+      catalog,
+      baseMap,
+      baselineSampleMatches: 10000,
+      selectedIds: new Set<number>(),
+      upgradeGraph,
+      threatIntensity: new Float64Array(COUNTER_KEYS.length),
+      actualLooImpacts: new Map<number, number>([
+        [10, 0.47],
+      ]),
+      durationS: 2100,
+      netWorth: 48000,
+      offMetaArchetype: 'weapon',
+    })
+
+    expect(actual).toHaveLength(1)
+    expect(actual[0]!.status).toBe('keep')
+    expect(actual[0]!.note).toBe('Сильный офф-мета слот под этот билд')
+  })
+
+  it('credits bullet_defense in threatCoveragePct when pre-mitigation bullet damage is dominant', () => {
+    const catalog = buildVindictaCatalog()
+    const { baseStats, flowData, pairStats } = buildVindictaStats()
+    const match = createVindictaMatch('spirit_heal_cc')
+    // Enemy deals 50%+ pre-mitigation bullet damage, but player mitigated most bullet damage
+    // with Battle Vest (31) + Bullet Resilience (36), leaving lethal damage Spirit-heavy.
+    match.players[0]!.items = [
+      { itemId: 2, gameTimeS: 800, soldTimeS: 0 },
+      { itemId: 3, gameTimeS: 1100, soldTimeS: 0 },
+      { itemId: 31, gameTimeS: 600, soldTimeS: 0 },
+      { itemId: 36, gameTimeS: 1400, soldTimeS: 0 },
+    ]
+    match.damageMatrix = [
+      {
+        dealerSlot: 7,
+        sources: [
+          {
+            sourceName: 'Bullet',
+            statType: 0,
+            targets: [
+              { targetSlot: 1, finalValue: 6000 },
+            ],
+          },
+          {
+            sourceName: 'Bullet',
+            statType: 3,
+            targets: [
+              { targetSlot: 1, finalValue: 10000 },
+            ],
+          },
+          {
+            sourceName: 'Ability',
+            statType: 0,
+            targets: [
+              { targetSlot: 1, finalValue: 11000 },
+            ],
+          },
+          {
+            sourceName: 'Ability',
+            statType: 3,
+            targets: [
+              { targetSlot: 1, finalValue: 500 },
+            ],
+          },
+          {
+            sourceName: 'enemy_nuke',
+            statType: 4,
+            targets: [
+              { targetSlot: 1, finalValue: 8000 },
+            ],
+          },
+          {
+            sourceName: 'citadel_weapon_enemy',
+            statType: 4,
+            targets: [
+              { targetSlot: 1, finalValue: 2000 },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const result = analyzeMatchBuild({
+      match,
+      targetAccountId: 42,
+      catalog,
+      baselineItemStats: baseStats,
+      matchupItemStats: baseStats,
+      flowData,
+      pairStats,
+    })
+
+    expect(result.threatProfile.incomingDamage.preMitigation?.bulletPct).toBeGreaterThanOrEqual(50)
+    expect(result.efficiencyBreakdown?.threatCoveragePct).toBeGreaterThan(0)
   })
 })

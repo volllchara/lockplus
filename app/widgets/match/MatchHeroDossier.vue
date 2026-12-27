@@ -1,20 +1,88 @@
 <script setup lang="ts">
-import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
-import { formatSoulsExact } from '~/utils/formatters'
+import type {
+  MatchBuildAnalysis,
+  PlayerPerformanceRating,
+  PlayerRatingPillarKey,
+} from '~~/shared/types/deadlock'
+import { ChefHat } from '@lucide/vue'
+import {
+  formatPillarLabel,
+  formatRoleLabel,
+  formatSoulsExact,
+  formatVerdictLabel,
+  gradeToBadgeTone,
+  resolvePrimaryVerdict,
+  verdictToBadgeTone,
+} from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
     analysis: MatchBuildAnalysis
+    rating?: PlayerPerformanceRating | null
     headingTag?: 'h1' | 'h2'
     headingId?: string
     loading?: boolean
   }>(),
   {
+    rating: null,
     headingTag: 'h2',
     headingId: undefined,
     loading: false,
   },
 )
+
+const PILLAR_ORDER: readonly PlayerRatingPillarKey[] = [
+  'combat',
+  'economy',
+  'laning',
+  'objectives',
+  'survival',
+  'utility',
+]
+
+const primaryVerdict = computed(() => resolvePrimaryVerdict(props.rating ?? undefined))
+
+const chefTone = computed<'warn' | 'spirit'>(() =>
+  props.analysis.player.team === 0
+    ? 'warn'
+    : 'spirit',
+)
+
+const activePillars = computed(() => {
+  if (!props.rating)
+    return []
+  return PILLAR_ORDER
+    .map(key => ({
+      key,
+      label: formatPillarLabel(key),
+      score: props.rating!.pillars[key],
+    }))
+    .filter((entry): entry is { key: PlayerRatingPillarKey, label: string, score: number } => entry.score !== null)
+})
+
+const archetypeSummary = computed(() => {
+  const flair = props.analysis.offMetaFlair
+  if (flair) {
+    return flair.kind === 'chef'
+      ? `${flair.detail} - рекомендации и оценка билда адаптированы под этот архетип.`
+      : `Экспериментальный билд: ${flair.detail}. Рекомендации адаптированы под выбранный архетип.`
+  }
+
+  const inv = props.analysis.investments.actual
+  const total = Math.max(1, inv.weapon.souls + inv.vitality.souls + inv.spirit.souls)
+  const wPct = Math.round((inv.weapon.souls / total) * 100)
+  const vPct = Math.round((inv.vitality.souls / total) * 100)
+  const sPct = Math.round((inv.spirit.souls / total) * 100)
+
+  const archLabels: Record<string, string> = {
+    weapon: 'Ган-билд',
+    spirit: 'Спирит-билд',
+    vitality: 'Выживаемость',
+    hybrid: 'Гибрид',
+  }
+  const arch = archLabels[props.analysis.threatProfile.context.playerArchetype] ?? 'Гибрид'
+  return `Архетип: ${arch} (W ${wPct}% / V ${vPct}% / S ${sPct}%)`
+})
 
 const rankSampleSub = computed(() => {
   const { baselineSampleMatches, rankTierExpanded, timeWindowExpanded } = props.analysis.statsMeta
@@ -75,15 +143,60 @@ const rankSampleSub = computed(() => {
             <UiBadge :tone="analysis.player.won ? 'good' : 'danger'">
               {{ analysis.player.won ? 'Победа' : 'Поражение' }}
             </UiBadge>
+            <UiBadge
+              v-if="primaryVerdict"
+              :tone="verdictToBadgeTone(primaryVerdict)"
+            >
+              {{ formatVerdictLabel(primaryVerdict, rating?.abandonMatchTimeS) }}
+            </UiBadge>
+            <UiBadge
+              v-if="analysis.offMetaFlair?.kind === 'chef'"
+              :tone="chefTone"
+              :title="analysis.offMetaFlair.detail"
+            >
+              <ChefHat :size="12" :stroke-width="2" aria-hidden="true" />
+              {{ analysis.offMetaFlair.label }}
+            </UiBadge>
             <TeamLogo :team="analysis.player.team" size="sm" />
           </div>
         </div>
       </div>
 
-      <div class="match-hero-dossier__score-block">
-        <div class="match-hero-dossier__score">
-          <span class="match-hero-dossier__score-val">{{ analysis.buildAlignmentScore }}%</span>
-          <span class="match-hero-dossier__score-lbl">Эффективность билда</span>
+      <!-- Primary block: Match Performance Rating (bridges Overview -> Player Detail) -->
+      <section v-if="rating" class="match-hero-dossier__rating-block" aria-label="Оценка матча">
+        <div class="match-hero-dossier__rating-head">
+          <UiBadge :tone="gradeToBadgeTone(rating.grade)" size="md">
+            <span class="match-hero-dossier__grade">{{ rating.grade }}</span>
+          </UiBadge>
+          <div class="match-hero-dossier__rating-meta">
+            <div class="match-hero-dossier__rating-top">
+              <span class="match-hero-dossier__rating-score">{{ rating.score }} / 99</span>
+              <span class="match-hero-dossier__rating-lbl">Оценка матча</span>
+            </div>
+            <span class="match-hero-dossier__rating-role">
+              {{ formatRoleLabel(rating.roleProfile) }}
+              · {{ rating.teamMedianDelta >= 0 ? '+' : '' }}{{ rating.teamMedianDelta }} от медианы
+            </span>
+          </div>
+        </div>
+
+        <ul v-if="activePillars.length > 0" class="match-hero-dossier__pillars">
+          <li v-for="p in activePillars" :key="p.key" class="match-hero-dossier__pillar">
+            <span>{{ p.label }}</span>
+            <strong>{{ p.score }}</strong>
+          </li>
+        </ul>
+      </section>
+
+      <p class="match-hero-dossier__archetype">
+        {{ archetypeSummary }}
+      </p>
+
+      <!-- Secondary compact block: Build Efficiency -->
+      <section class="match-hero-dossier__build-block" aria-label="Эффективность билда">
+        <div class="match-hero-dossier__build-head">
+          <span class="match-hero-dossier__build-lbl">Эффективность билда</span>
+          <strong class="match-hero-dossier__build-val">{{ analysis.buildAlignmentScore }}%</strong>
         </div>
 
         <dl v-if="analysis.efficiencyBreakdown" class="match-hero-dossier__breakdown">
@@ -116,7 +229,7 @@ const rankSampleSub = computed(() => {
             size="sm"
           />
         </dl>
-      </div>
+      </section>
 
       <dl class="match-hero-dossier__kpis">
         <UiStat
@@ -193,7 +306,7 @@ const rankSampleSub = computed(() => {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     padding: var(--space-md);
     border-radius: inherit;
     background: linear-gradient(180deg, var(--color-scrim-mid), var(--color-scrim-strong));
@@ -250,11 +363,11 @@ const rankSampleSub = computed(() => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-2xs);
     margin-top: var(--space-3xs);
   }
 
-  &__score-block {
+  &__rating-block {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
@@ -265,28 +378,122 @@ const rankSampleSub = computed(() => {
     border-radius: var(--radius-xs);
   }
 
-  &__score {
+  &__rating-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-xs);
     padding-bottom: var(--space-xs);
     border-bottom: 1px solid var(--color-border-subtle);
   }
 
-  &__score-val {
-    @include tabular-nums;
-
+  &__grade {
     font-family: var(--font-display);
-    font-size: var(--text-2xl);
+    font-size: var(--text-lg);
+    font-weight: 700;
     line-height: 1;
-    color: var(--color-soul);
   }
 
-  &__score-lbl {
+  &__rating-meta {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__rating-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+
+  &__rating-score {
+    @include tabular-nums;
+
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-text-primary);
+  }
+
+  &__rating-role {
+    font-size: var(--text-2xs);
+    line-height: 1.3;
+    color: var(--color-text-muted);
+  }
+
+  &__rating-lbl {
     @include eyebrow-label;
 
+    flex-shrink: 0;
     text-align: right;
+  }
+
+  &__pillars {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3xs) var(--space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__pillar {
+    @include tabular-nums;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2xs);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+
+    strong {
+      font-weight: 600;
+      color: var(--color-text-primary);
+    }
+  }
+
+  &__archetype {
+    margin: 0;
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+  }
+
+  &__build-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+  }
+
+  &__build-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding-bottom: var(--space-2xs);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  &__build-lbl {
+    @include eyebrow-label;
+  }
+
+  &__build-val {
+    @include tabular-nums;
+
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-text-primary);
   }
 
   &__breakdown {

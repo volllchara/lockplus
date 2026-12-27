@@ -162,6 +162,7 @@ interface OptimizerRuntime {
   M: number
   conflictMask: bigint[]
   syn: Float64Array
+  synergyWeight: number
   curves: CostBonusStep[][]
   maxBonusBySlot: number[]
   targetShare: [number, number, number]
@@ -359,8 +360,12 @@ function evaluateInvestmentTerm(rt: OptimizerRuntime, gs: [number, number, numbe
   for (let c = 0; c < 3; c++) {
     const { bonus } = evaluateInvestmentBonus(rt.curves[c]!, gs[c]!)
     invTerm += 1.65 * rt.targetShare[c]! * (bonus / rt.maxBonusBySlot[c]!)
-    if (rt.budget >= 14000 && gs[c]! >= INVESTMENT_SPIKE_4800)
-      invTerm += 0.3
+    if (rt.budget >= 14000 && gs[c]! >= INVESTMENT_SPIKE_4800) {
+      const spikeScale = rt.targetShare[c]! < 0.2
+        ? clamp(rt.targetShare[c]! / 0.2, 0.25, 1)
+        : 1
+      invTerm += 0.3 * spikeScale
+    }
     if (rt.budget >= 18000 && gs[c]! >= INVESTMENT_DEAD_ZONE_MIN && gs[c]! < INVESTMENT_SPIKE_4800)
       invTerm -= 0.16
   }
@@ -393,7 +398,7 @@ function scoreState(
   if (k === 0)
     return -1e9
 
-  const synTerm = 0.55 * (synSum / k)
+  const synTerm = rt.synergyWeight * (synSum / k)
   const invTerm = evaluateInvestmentTerm(rt, [g0, g1, g2])
   const ctxTerm = evaluateCounterTerm(rt, tMass)
   const physicsTerm = evaluateCombatPhysicsTerm(rt, combat, g1)
@@ -943,6 +948,7 @@ interface OptimizerParams {
   extraPairBonus?: Map<string, number>
   conflictMask: bigint[]
   synergyMatrix: Float64Array
+  synergyWeight?: number
   curves: CostBonusStep[][]
   targetShare: [number, number, number]
   shareDeviationWeight: number
@@ -997,6 +1003,7 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     M,
     conflictMask: params.conflictMask,
     syn: params.synergyMatrix,
+    synergyWeight: params.synergyWeight ?? 0.55,
     curves: params.curves,
     maxBonusBySlot: params.curves.map(curve => curve.at(-1)?.bonus ?? 100),
     targetShare: params.targetShare,

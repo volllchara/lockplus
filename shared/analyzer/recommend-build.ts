@@ -60,6 +60,7 @@ import {
   computeEnemyThreatWeights,
   indexEnemyBucketStats,
 } from './matchup-bayes'
+import { buildOffMetaFlair, detectOffMetaBuild } from './off-meta'
 import {
   buildPairBonusLookup,
   buildSynergyMatrix,
@@ -361,9 +362,24 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     playerHero,
     threatProfile,
   )
-  const { targetShare, shareDeviationWeight } = computeContextualTargetShare(empShare, threatProfile)
-
   const invScan = scanActualInventory(targetPlayer, catalog)
+  const offMetaDetection = detectOffMetaBuild({
+    player: targetPlayer,
+    catalog,
+    outgoingDamage: threatProfile.outgoingDamage,
+    empiricalShare: empShare,
+  })
+  const offMetaSlot = offMetaDetection && offMetaDetection.archetype !== 'melee'
+    ? offMetaDetection.archetype
+    : offMetaDetection?.archetype === 'melee'
+      ? 'weapon'
+      : null
+  const { targetShare, shareDeviationWeight } = computeContextualTargetShare(
+    empShare,
+    threatProfile,
+    offMetaDetection?.archetype ?? null,
+  )
+
   const actualInvestments = summarizeBuildInvestments(invScan.actualOwnedItemsList, playerHero.costBonuses)
   const { budget, targetSlots, maxT4Count, avgBudgetPerSlot } = resolveBudgetAndSlots(
     match,
@@ -390,6 +406,10 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     maxT4Count,
     budget,
     avgBudgetPerSlot,
+    offMetaSlot,
+    offMetaSlotEmpShare: offMetaSlot
+      ? empShare[offMetaSlot]
+      : undefined,
   })
 
   const conflictMask = buildConflictMasks(searchPool, upgradeGraph)
@@ -424,6 +444,9 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     extraPairBonus,
     conflictMask,
     synergyMatrix,
+    synergyWeight: offMetaSlot
+      ? 0.25
+      : 0.55,
     curves,
     targetShare,
     shareDeviationWeight,
@@ -490,6 +513,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     actualLooImpacts: optResult.computeLeaveOneOutImpacts(actualOwnedIds),
     durationS: match.durationS,
     netWorth: targetPlayer.netWorth,
+    offMetaArchetype: offMetaDetection?.archetype ?? null,
   })
 
   const rolePriority: Record<SlotRole, number> = { counter: 0, investment: 1, core: 2 }
@@ -505,6 +529,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     recommendedIds: recommendedItemsList.map(i => i.id),
     investments,
     threatIntensity,
+    preMitigation: threatProfile.incomingDamage.preMitigation,
     optResult,
   })
 
@@ -538,6 +563,11 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   })
 
   const enemies = buildEnemySummaries(match, targetPlayer, catalog)
+  const offMetaFlair = buildOffMetaFlair(offMetaDetection, {
+    won: targetPlayer.team === match.winningTeam,
+    kills: targetPlayer.kills,
+    deaths: targetPlayer.deaths,
+  })
 
   return {
     matchId: match.matchId,
@@ -564,6 +594,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     investments,
     buildAlignmentScore: efficiencyBreakdown.overallScore,
     efficiencyBreakdown,
+    offMetaFlair,
     coaching,
     actualBuild,
     recommendedBuild,

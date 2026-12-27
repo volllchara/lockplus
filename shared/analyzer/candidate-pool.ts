@@ -5,6 +5,7 @@ import type {
   ItemFlowData,
   ItemSlotType,
   ItemStatEntry,
+  OffMetaArchetype,
   ThreatProfile,
 } from '../types/deadlock'
 import type { EffectiveWpaResult } from './matchup-bayes'
@@ -257,6 +258,7 @@ export function computeEmpiricalCategoryShare(
 export function computeContextualTargetShare(
   empShare: Record<ItemSlotType, number>,
   threat: ThreatProfile,
+  offMetaArchetype?: OffMetaArchetype | null,
 ): { targetShare: [number, number, number], shareDeviationWeight: number } {
   let w = empShare.weapon
   let v = empShare.vitality
@@ -265,7 +267,33 @@ export function computeContextualTargetShare(
 
   const { playerArchetype, economyState, focusPressure, allyDamageSplit } = threat.context
 
-  if (playerArchetype === 'spirit' && empShare.spirit >= 0.18 && empShare.spirit < 0.45) {
+  if (offMetaArchetype === 'weapon') {
+    w = Math.max(w, 0.48)
+    v = clamp(v, 0.28, 0.36)
+    s = Math.max(0.1, 1 - w - v)
+    devWeight = 3.2
+  }
+  else if (offMetaArchetype === 'spirit') {
+    s = Math.max(s, 0.48)
+    v = clamp(v, 0.28, 0.36)
+    w = Math.max(0.1, 1 - s - v)
+    devWeight = 3.2
+  }
+  else if (offMetaArchetype === 'vitality') {
+    v = Math.max(v, 0.48)
+    const rem = Math.max(0.01, w + s)
+    const targetRem = Math.max(0.1, 1 - v)
+    w = (w / rem) * targetRem
+    s = (s / rem) * targetRem
+    devWeight = 2.6
+  }
+  else if (offMetaArchetype === 'melee') {
+    w = Math.max(w, 0.38)
+    v = Math.max(v, 0.38)
+    s = Math.max(0.14, 1 - w - v)
+    devWeight = 2.4
+  }
+  else if (playerArchetype === 'spirit' && empShare.spirit >= 0.18 && empShare.spirit < 0.45) {
     s += 0.16
     w = Math.max(0.15, w - 0.14)
     devWeight = 1.05
@@ -372,6 +400,8 @@ interface BuildCandidatePoolParams {
   maxT4Count: number
   budget: number
   avgBudgetPerSlot: number
+  offMetaSlot?: ItemSlotType | null
+  offMetaSlotEmpShare?: number
 }
 
 function computeItemFlowDelta(
@@ -403,20 +433,33 @@ function shouldIncludeInSearchPool(params: {
   retention: number
   isCriticalCounter: boolean
   hasCounterTags: boolean
+  isOffMetaPrimarySlot: boolean
   budget: number
   maxT4Count: number
 }): boolean {
-  const { item, hasStats, pickRate, retention, isCriticalCounter, hasCounterTags, budget, maxT4Count } = params
+  const {
+    item,
+    hasStats,
+    pickRate,
+    retention,
+    isCriticalCounter,
+    hasCounterTags,
+    isOffMetaPrimarySlot,
+    budget,
+    maxT4Count,
+  } = params
   if (item.tier === 4 && maxT4Count === 0)
     return false
   if (!hasStats)
     return true
 
-  const minPick = isCriticalCounter
-    ? 0.008
-    : item.tier === 1 || hasCounterTags
-      ? 0.025
-      : 0.035
+  const minPick = isOffMetaPrimarySlot
+    ? 0.005
+    : isCriticalCounter
+      ? 0.008
+      : item.tier === 1 || hasCounterTags
+        ? 0.025
+        : 0.035
   if (pickRate < minPick)
     return false
   if (budget >= 38000 && item.tier === 1 && retention < 0.3 && !isCriticalCounter)
@@ -512,6 +555,13 @@ function buildSingleCandidate(
   )
   const isCriticalCounter = rawCounterDrive >= 0.45
 
+  const isOffMetaPrimarySlot = Boolean(params.offMetaSlot && item.slotType === params.offMetaSlot)
+  const isOppositeOffMetaSlot = Boolean(
+    (params.offMetaSlot === 'weapon' && item.slotType === 'spirit')
+    || (params.offMetaSlot === 'spirit' && item.slotType === 'weapon'),
+  )
+  const isOffMetaDampened = isOppositeOffMetaSlot && !isCriticalCounter
+
   const eligibleForSearch = shouldIncludeInSearchPool({
     item,
     hasStats: params.hasStats,
@@ -519,6 +569,7 @@ function buildSingleCandidate(
     retention,
     isCriticalCounter,
     hasCounterTags: weightedTags.length > 0,
+    isOffMetaPrimarySlot,
     budget: params.budget,
     maxT4Count: params.maxT4Count,
   })
@@ -546,9 +597,15 @@ function buildSingleCandidate(
   })
   const laneDelta = computeLaneDelta(item, ls, bs)
 
-  const effectivePick = params.budget < 28000 && fm
+  const rawEffectivePick = params.budget < 28000 && fm
     ? Math.max(fm.phasePick, overallPick * retention)
     : pickRate * retention
+  const offMetaPriorDenom = Math.max(0.05, params.offMetaSlotEmpShare ?? 0.12)
+  const effectivePick = isOffMetaPrimarySlot
+    ? clamp(rawEffectivePick / offMetaPriorDenom, 0, 1)
+    : isOffMetaDampened
+      ? rawEffectivePick * 0.35
+      : rawEffectivePick
   const corePrior = Math.log(1 + 30 * effectivePick) / Math.log(31)
   const tierFit = -0.15 * Math.abs(Math.log2(item.cost / Math.max(800, params.avgBudgetPerSlot)))
   const qualityTerm = hasWpa && validWpa
@@ -607,6 +664,7 @@ function addTierQuotaCandidates(
 function selectStratifiedSearchPool(
   eligibleCandidates: CandidateItem[],
   threatIntensity: Float64Array,
+  offMetaSlot?: ItemSlotType | null,
 ): CandidateItem[] {
   const sorted = [...eligibleCandidates].sort((a, b) => b.intrinsicValue - a.intrinsicValue)
   const selected: CandidateItem[] = []
@@ -629,6 +687,12 @@ function selectStratifiedSearchPool(
 
   for (const entry of counterRanked.slice(0, 8))
     pushUnique(entry.cand)
+
+  if (offMetaSlot) {
+    const offMetaRanked = sorted.filter(cand => cand.item.slotType === offMetaSlot)
+    for (const cand of offMetaRanked.slice(0, 14))
+      pushUnique(cand)
+  }
 
   const tierQuotas: Array<[number, number]> = [
     [1, 8],
@@ -675,6 +739,6 @@ export function buildCandidatePool(params: BuildCandidatePoolParams): {
     }
   }
 
-  const searchPool = selectStratifiedSearchPool(eligible, params.threatIntensity)
+  const searchPool = selectStratifiedSearchPool(eligible, params.threatIntensity, params.offMetaSlot)
   return { searchPool, allCandidatesById }
 }
