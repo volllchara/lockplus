@@ -14,6 +14,8 @@
     "spiritDamage": "/game-assets/icons/spiritdamage.svg",
     "spiritResist": "/game-assets/icons/spiritresist.svg",
     "stun": "/game-assets/icons/stun.svg",
+    "teamAmber": "/game-assets/icons/teamamber.webp",
+    "teamSapphire": "/game-assets/icons/teamsapphire.webp",
     "vitality": "/game-assets/icons/vitality.webp",
     "weapon": "/game-assets/icons/weapon.webp"
   },

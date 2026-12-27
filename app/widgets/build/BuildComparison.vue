@@ -142,7 +142,11 @@ const actualGroups = computed(() =>
       padding="md"
     >
       <ul class="build-missed">
-        <li v-for="entry in missedHighImpactItems.slice(0, 4)" :key="entry.item.id">
+        <li
+          v-for="entry in missedHighImpactItems.slice(0, 4)"
+          :key="entry.item.id"
+          class="build-missed__item"
+        >
           <BuildItemCard
             :item="entry.item"
             status="missing"
@@ -370,6 +374,11 @@ const actualGroups = computed(() =>
 
   @container (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+  }
+
+  &__item {
+    display: grid;
   }
 }
 

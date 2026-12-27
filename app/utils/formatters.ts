@@ -64,8 +64,58 @@ export function severityToBadgeTone(severity: ThreatSeverity): 'danger' | 'warn'
 
 export function formatTeamName(team: 0 | 1): string {
   return team === 0
-    ? 'Amber Hand'
-    : 'Sapphire Flame'
+    ? 'Hidden King'
+    : 'Archmother'
+}
+
+export function formatMatchMode(gameMode: number, matchMode: number): string {
+  if (gameMode === 4)
+    return 'Street Brawl'
+  if (gameMode === 2)
+    return '1v1 Test'
+  if (gameMode === 3)
+    return 'Sandbox'
+
+  const matchModeMap: Record<number, string> = {
+    1: 'Unranked',
+    2: 'Private Lobby',
+    3: 'Co-op Bot',
+    4: 'Ranked',
+    6: 'Tutorial',
+    7: 'Hero Labs',
+    8: 'Placement',
+  }
+  return matchModeMap[matchMode] ?? 'Normal'
+}
+
+export function formatMatchDateTime(startTimeS: number, utc = false): string {
+  if (!Number.isFinite(startTimeS) || startTimeS <= 0)
+    return '-'
+  const date = new Date(startTimeS * 1000)
+  if (Number.isNaN(date.getTime()))
+    return '-'
+  const parts = utc
+    ? [
+        date.getUTCDate(),
+        date.getUTCMonth() + 1,
+        date.getUTCFullYear(),
+        date.getUTCHours(),
+        date.getUTCMinutes(),
+      ]
+    : [
+        date.getDate(),
+        date.getMonth() + 1,
+        date.getFullYear(),
+        date.getHours(),
+        date.getMinutes(),
+      ]
+  const [d, m, y, h, min] = parts
+  const day = String(d).padStart(2, '0')
+  const month = String(m).padStart(2, '0')
+  const year = String(y).slice(-2)
+  const hours = String(h).padStart(2, '0')
+  const minutes = String(min).padStart(2, '0')
+  return `${day}/${month}/${year} ${hours}:${minutes}`
 }
 
 export function extractApiError(err: unknown, fallback: string): string {

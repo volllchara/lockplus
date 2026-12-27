@@ -92,7 +92,7 @@ function handleSelect(accountId: number) {
           :class="`match-roster-bar__faction--${team.mod}`"
         >
           <p class="match-roster-bar__faction-name">
-            {{ team.name }}
+            <TeamLogo :team="team.id" size="xs" />
           </p>
           <ul class="match-roster-bar__list" :aria-label="team.name">
             <li v-for="player in team.players" :key="player.accountId">
@@ -107,11 +107,12 @@ function handleSelect(accountId: number) {
                 <img
                   v-if="player.hero.smallImage || player.hero.cardImage"
                   class="match-roster-pill__img"
+                  :style="player.hero.accentColor ? { '--hero-accent': player.hero.accentColor } : undefined"
                   :src="player.hero.smallImage || player.hero.cardImage"
                   alt=""
                   aria-hidden="true"
-                  width="22"
-                  height="22"
+                  width="24"
+                  height="24"
                 >
                 <span class="match-roster-pill__name">{{ player.hero.name }}</span>
                 <Loader2
@@ -156,7 +157,8 @@ function handleSelect(accountId: number) {
         >
           <header class="match-roster-team__header">
             <h3 :id="`team-${team.mod}-heading`" class="match-roster-team__name">
-              {{ team.name }}
+              <TeamLogo :team="team.id" size="md" decorative />
+              <span class="sr-only">{{ team.name }}</span>
             </h3>
             <UiBadge :tone="winningTeam === team.id ? 'good' : 'neutral'">
               {{ winningTeam === team.id ? 'Победа' : 'Поражение' }}
@@ -172,7 +174,10 @@ function handleSelect(accountId: number) {
                 :aria-pressed="selectedAccountId === player.accountId"
                 @click="handleSelect(player.accountId)"
               >
-                <span class="match-roster-player__portrait">
+                <span
+                  class="match-roster-player__portrait"
+                  :style="player.hero.accentColor ? { '--hero-accent': player.hero.accentColor } : undefined"
+                >
                   <img
                     v-if="player.hero.smallImage || player.hero.cardImage"
                     :src="player.hero.smallImage || player.hero.cardImage"
@@ -292,7 +297,7 @@ function handleSelect(accountId: number) {
   &__faction {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-xs);
     padding-left: var(--space-xs);
     border-left: 2px solid var(--color-border-default);
 
@@ -351,11 +356,12 @@ function handleSelect(accountId: number) {
   }
 
   &__img {
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-xs);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
     object-fit: cover;
-    background: var(--color-bg-inset);
+    object-position: center top;
+    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
     flex-shrink: 0;
   }
 
@@ -392,7 +398,7 @@ function handleSelect(accountId: number) {
     justify-content: space-between;
     gap: var(--space-sm);
     margin-bottom: var(--space-sm);
-    padding-bottom: var(--space-xs);
+    padding-bottom: var(--space-sm);
     border-bottom: 1px solid var(--color-border-subtle);
   }
 
@@ -412,7 +418,7 @@ function handleSelect(accountId: number) {
 
 .match-roster-player {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-sm);
   width: 100%;
@@ -440,17 +446,17 @@ function handleSelect(accountId: number) {
   &__portrait {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 42px;
+    height: 42px;
     overflow: hidden;
-    border-radius: var(--radius-xs);
-    background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
 
     img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      object-position: center top;
     }
   }
 

@@ -46,6 +46,8 @@ export interface DeadlockSemanticIcons {
   knockdown: string
   lifestealBullet: string
   lifestealSpirit: string
+  teamAmber: string
+  teamSapphire: string
 }
 
 export interface CostBonusStep {
@@ -100,6 +102,7 @@ export interface HeroSummary {
   cardImage: string
   smallImage: string
   backgroundImage: string
+  accentColor?: string | null
 }
 
 export interface CatalogHero extends HeroSummary {
@@ -1098,6 +1101,7 @@ export interface MatchRosterResponse {
   startTime: number
   winningTeam: 0 | 1
   gameMode: number
+  matchMode: number
   matchRank: ResolvedBadgeInfo | null
   rankOptions: RankFilterOption[]
   players: MatchRosterPlayer[]

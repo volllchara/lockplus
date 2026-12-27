@@ -16,6 +16,7 @@ export function toHeroSummary(hero: HeroSummary): HeroSummary {
     cardImage: hero.cardImage,
     smallImage: hero.smallImage,
     backgroundImage: hero.backgroundImage,
+    accentColor: hero.accentColor ?? null,
   }
 }
 

@@ -28,6 +28,7 @@ describe('hTTP DTO projection', () => {
       cardImage: '/card.webp',
       smallImage: '/small.webp',
       backgroundImage: '/bg.webp',
+      accentColor: '#ffffff',
     })
     expect('costBonuses' in dto).toBe(false)
     expect('kit' in dto).toBe(false)

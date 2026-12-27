@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
-import { formatSoulsExact, formatTeamName } from '~/utils/formatters'
+import { formatSoulsExact } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -75,9 +75,7 @@ const rankSampleSub = computed(() => {
             <UiBadge :tone="analysis.player.won ? 'good' : 'danger'">
               {{ analysis.player.won ? 'Победа' : 'Поражение' }}
             </UiBadge>
-            <UiBadge tone="neutral">
-              {{ formatTeamName(analysis.player.team) }}
-            </UiBadge>
+            <TeamLogo :team="analysis.player.team" size="sm" />
           </div>
         </div>
       </div>
@@ -251,7 +249,8 @@ const rankSampleSub = computed(() => {
   &__badges {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2xs);
+    align-items: center;
+    gap: var(--space-xs);
     margin-top: var(--space-3xs);
   }
 

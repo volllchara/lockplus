@@ -27,6 +27,7 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
     startTime: match.startTime,
     winningTeam: match.winningTeam,
     gameMode: match.gameMode,
+    matchMode: match.matchMode,
     matchRank,
     rankOptions: buildRankFilterOptions(catalog.ranks),
     players: match.players.map(p => ({

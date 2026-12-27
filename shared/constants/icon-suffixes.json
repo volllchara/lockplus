@@ -14,5 +14,7 @@
   "silence": "properties/condition_silence.svg",
   "knockdown": "properties/condition_knockdown.svg",
   "lifestealBullet": "properties/health_stealing_bullets_color.svg",
-  "lifestealSpirit": "properties/health_stealing_spirit_color.svg"
+  "lifestealSpirit": "properties/health_stealing_spirit_color.svg",
+  "teamAmber": "hud/core/team1_patron_logo.webp",
+  "teamSapphire": "hud/core/team2_patron_logo.webp"
 }

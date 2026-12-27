@@ -22,11 +22,12 @@ withDefaults(
           <img
             v-if="enemy.hero.smallImage || enemy.hero.cardImage"
             class="threat-enemy-row__portrait"
+            :style="enemy.hero.accentColor ? { '--hero-accent': enemy.hero.accentColor } : undefined"
             :src="enemy.hero.smallImage || enemy.hero.cardImage"
             alt=""
             aria-hidden="true"
-            width="34"
-            height="34"
+            width="36"
+            height="36"
             loading="lazy"
           >
           <div class="threat-enemy-row__meta">
@@ -76,12 +77,12 @@ withDefaults(
   }
 
   &__portrait {
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius-xs);
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
     object-fit: cover;
-    background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    object-position: center top;
+    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
     flex-shrink: 0;
   }
 

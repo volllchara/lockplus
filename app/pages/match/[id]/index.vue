@@ -7,7 +7,7 @@ import {
   quantizeBadgeToTier,
   RANK_FILTER_PRESETS,
 } from '~~/shared/analyzer/ranks'
-import { extractApiError, formatDuration, formatTeamName } from '~/utils/formatters'
+import { extractApiError, formatDuration, formatMatchDateTime, formatMatchMode } from '~/utils/formatters'
 
 const route = useRoute()
 const router = useRouter()
@@ -112,6 +112,16 @@ const rankFilterOptions = computed(() => {
   ]
 })
 
+const matchStartIso = computed<string | null>(() => {
+  const startTime = roster.value?.startTime
+  if (typeof startTime !== 'number' || !Number.isFinite(startTime) || startTime <= 0)
+    return null
+  const date = new Date(startTime * 1000)
+  if (Number.isNaN(date.getTime()))
+    return null
+  return date.toISOString()
+})
+
 function selectPlayer(accountId: number) {
   if (accountId === selectedAccountId.value)
     return
@@ -206,9 +216,26 @@ useHead(() => ({
 
         <dl v-if="roster" class="match-bar__meta">
           <div class="match-bar__meta-item">
-            <dt class="sr-only">
-              Длительность
-            </dt>
+            <dt>Режим</dt>
+            <dd>{{ formatMatchMode(roster.gameMode, roster.matchMode) }}</dd>
+          </div>
+          <div v-if="matchStartIso" class="match-bar__meta-item">
+            <dt>Сыгран</dt>
+            <dd>
+              <ClientOnly>
+                <time :datetime="matchStartIso">
+                  {{ formatMatchDateTime(roster.startTime) }}
+                </time>
+                <template #fallback>
+                  <time :datetime="matchStartIso">
+                    {{ formatMatchDateTime(roster.startTime, true) }}
+                  </time>
+                </template>
+              </ClientOnly>
+            </dd>
+          </div>
+          <div class="match-bar__meta-item">
+            <dt>Длительность</dt>
             <dd>
               <Clock :size="13" :stroke-width="2" aria-hidden="true" />
               <time :datetime="`PT${roster.durationS}S`">
@@ -217,15 +244,13 @@ useHead(() => ({
             </dd>
           </div>
           <div class="match-bar__meta-item">
-            <dt class="sr-only">
-              Победитель
-            </dt>
+            <dt>Победитель</dt>
             <dd
               class="match-bar__winner"
               :class="roster.winningTeam === 0 ? 'match-bar__winner--amber' : 'match-bar__winner--sapphire'"
             >
-              <Trophy :size="13" :stroke-width="2" aria-hidden="true" />
-              {{ formatTeamName(roster.winningTeam) }}
+              <Trophy :size="15" :stroke-width="2" aria-hidden="true" />
+              <TeamLogo :team="roster.winningTeam" size="sm" />
             </dd>
           </div>
         </dl>
@@ -448,30 +473,44 @@ useHead(() => ({
   &__meta {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs) var(--space-md);
-    font-size: var(--text-xs);
-    color: var(--color-text-secondary);
+    align-items: flex-end;
+    gap: var(--space-sm) var(--space-lg);
+    margin-top: var(--space-2xs);
+    color: var(--color-text-primary);
   }
 
-  &__meta-item dd {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2xs);
+  &__meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
 
-    @include tabular-nums;
+    dt {
+      @include eyebrow-label;
+    }
+
+    dd {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2xs);
+      min-height: 28px;
+      font-size: var(--text-sm);
+      font-weight: 500;
+
+      @include tabular-nums;
+    }
   }
 
   &__winner {
+    gap: var(--space-xs);
     font-family: var(--font-sans);
     font-weight: 600;
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire);
     }
   }
 

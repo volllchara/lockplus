@@ -240,6 +240,7 @@ const formattedPickRate = computed(() => {
   grid-template-columns: 46px minmax(0, 1fr);
   gap: var(--space-sm);
   align-items: start;
+  height: 100%;
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
