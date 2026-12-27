@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MatchOverviewInteractions, MatchRosterResponse } from '~~/shared/types/deadlock'
-import { Clock, LayoutDashboard, RefreshCw, Sparkles, Trophy } from '@lucide/vue'
+import { Clock, LayoutDashboard, RefreshCw, Sparkles } from '@lucide/vue'
 import {
   DEFAULT_FALLBACK_MIN_BADGE,
   DEFAULT_FALLBACK_RANK_LABEL,
@@ -306,7 +306,6 @@ useHead(() => ({
               class="match-bar__winner"
               :class="roster.winningTeam === 0 ? 'match-bar__winner--amber' : 'match-bar__winner--sapphire'"
             >
-              <Trophy :size="15" :stroke-width="2" aria-hidden="true" />
               <TeamLogo :team="roster.winningTeam" size="sm" />
             </dd>
           </div>
