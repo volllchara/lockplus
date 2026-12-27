@@ -21,12 +21,10 @@ const minBadge = computed(() => {
     ? n
     : null
 })
-const initialGroupMode = computed<'category' | 'stage' | 'order'>(() =>
-  route.query.group === 'stage'
-    ? 'stage'
-    : route.query.group === 'order'
-      ? 'order'
-      : 'category',
+const initialGroupMode = computed<'stage' | 'order'>(() =>
+  route.query.group === 'order'
+    ? 'order'
+    : 'stage',
 )
 
 const {

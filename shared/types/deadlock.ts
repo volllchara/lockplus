@@ -900,6 +900,12 @@ export interface MatchRosterPlayer {
   hero: CatalogHero
 }
 
+export interface RankFilterOption {
+  badge: number
+  tier: number
+  label: string
+}
+
 export interface MatchRosterResponse {
   matchId: number
   durationS: number
@@ -907,5 +913,6 @@ export interface MatchRosterResponse {
   winningTeam: 0 | 1
   gameMode: number
   matchRank: ResolvedBadgeInfo | null
+  rankOptions: RankFilterOption[]
   players: MatchRosterPlayer[]
 }

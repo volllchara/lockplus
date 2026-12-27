@@ -2,14 +2,13 @@
 import type {
   ActualBuildItem,
   BuildStage,
-  ItemSlotType,
   PurchaseStep,
   PurchaseStepStage,
   RecommendedItem,
 } from '~~/shared/types/deadlock'
-import { formatDuration, formatSlotLabel, formatSoulsExact, formatStageLabel } from '~/utils/formatters'
+import { formatDuration, formatSoulsExact, formatStageLabel } from '~/utils/formatters'
 
-type GroupMode = 'category' | 'stage' | 'order'
+type GroupMode = 'stage' | 'order'
 
 const props = withDefaults(
   defineProps<{
@@ -21,7 +20,7 @@ const props = withDefaults(
   }>(),
   {
     purchaseOrder: () => [],
-    initialGroupMode: 'category',
+    initialGroupMode: 'stage',
   },
 )
 
@@ -41,9 +40,9 @@ watch(
 const groupModeModel = computed({
   get: () => groupMode.value,
   set: (val: string) => {
-    const mode = (val === 'stage' || val === 'order'
-      ? val
-      : 'category') as GroupMode
+    const mode: GroupMode = val === 'order'
+      ? 'order'
+      : 'stage'
     groupMode.value = mode
     emit('update:groupMode', mode)
   },
@@ -51,7 +50,6 @@ const groupModeModel = computed({
 
 const groupModeOptions = computed(() => {
   const opts = [
-    { value: 'category', label: 'По веткам' },
     { value: 'stage', label: 'По стадиям' },
   ]
   if (props.purchaseOrder.length > 0) {
@@ -85,7 +83,6 @@ function formatStepAction(action: PurchaseStep['action']): { label: string, tone
 }
 
 const stages: BuildStage[] = ['early', 'mid', 'late']
-const categories: ItemSlotType[] = ['weapon', 'vitality', 'spirit']
 
 const recommendedTotalCost = computed(() =>
   props.recommendedBuild.reduce((sum, r) => sum + r.item.cost, 0),
@@ -94,53 +91,25 @@ const actualTotalCost = computed(() =>
   props.actualBuild.reduce((sum, a) => sum + a.item.cost, 0),
 )
 
-const recommendedGroups = computed(() => {
-  if (groupMode.value === 'stage') {
-    return stages
-      .map(stage => ({
-        key: stage,
-        label: formatStageLabel(stage),
-        slotIcon: null as ItemSlotType | null,
-        items: props.recommendedBuild.filter(r => r.stage === stage),
-      }))
-      .filter(g => g.items.length > 0)
-  }
-
-  return categories
-    .map(slot => ({
-      key: slot,
-      label: formatSlotLabel(slot),
-      slotIcon: slot as ItemSlotType | null,
-      items: props.recommendedBuild
-        .filter(r => r.item.slotType === slot)
-        .sort((a, b) => b.item.cost - a.item.cost),
+const recommendedGroups = computed(() =>
+  stages
+    .map(stage => ({
+      key: stage,
+      label: formatStageLabel(stage),
+      items: props.recommendedBuild.filter(r => r.stage === stage),
     }))
-    .filter(g => g.items.length > 0)
-})
+    .filter(g => g.items.length > 0),
+)
 
-const actualGroups = computed(() => {
-  if (groupMode.value === 'stage') {
-    return stages
-      .map(stage => ({
-        key: stage,
-        label: formatStageLabel(stage),
-        slotIcon: null as ItemSlotType | null,
-        items: props.actualBuild.filter(a => a.stage === stage),
-      }))
-      .filter(g => g.items.length > 0)
-  }
-
-  return categories
-    .map(slot => ({
-      key: slot,
-      label: formatSlotLabel(slot),
-      slotIcon: slot as ItemSlotType | null,
-      items: props.actualBuild
-        .filter(a => a.item.slotType === slot)
-        .sort((a, b) => b.item.cost - a.item.cost),
+const actualGroups = computed(() =>
+  stages
+    .map(stage => ({
+      key: stage,
+      label: formatStageLabel(stage),
+      items: props.actualBuild.filter(a => a.stage === stage),
     }))
-    .filter(g => g.items.length > 0)
-})
+    .filter(g => g.items.length > 0),
+)
 </script>
 
 <template>
@@ -151,10 +120,11 @@ const actualGroups = computed(() => {
       </h2>
 
       <UiSegmented
+        v-if="groupModeOptions.length > 1"
         v-model="groupModeModel"
         class="view-switch"
         :options="groupModeOptions"
-        legend="Группировка предметов"
+        legend="Режим отображения билда"
         size="sm"
       />
     </header>
@@ -287,7 +257,6 @@ const actualGroups = computed(() => {
             :aria-label="group.label"
           >
             <h4 class="build-group__label">
-              <CategoryIcon v-if="group.slotIcon" :name="group.slotIcon" :size="13" />
               {{ group.label }} ({{ group.items.length }})
             </h4>
             <ul class="build-group__list">
@@ -337,7 +306,6 @@ const actualGroups = computed(() => {
             :aria-label="group.label"
           >
             <h4 class="build-group__label">
-              <CategoryIcon v-if="group.slotIcon" :name="group.slotIcon" :size="13" />
               {{ group.label }} ({{ group.items.length }})
             </h4>
             <ul class="build-group__list">

@@ -21,12 +21,12 @@ const chart = computed(() => {
   if (deltaPts.length < 2)
     return null
 
-  const width = 380
-  const height = 148
-  const padLeft = 42
-  const padRight = 10
-  const padTop = 12
-  const padBottom = 22
+  const width = 680
+  const height = 168
+  const padLeft = 46
+  const padRight = 14
+  const padTop = 14
+  const padBottom = 24
   const innerW = width - padLeft - padRight
   const innerH = height - padTop - padBottom
 
@@ -291,7 +291,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
             :aria-label="`${pt.minute} мин: ${pt.delta >= 0 ? '+' : ''}${formatSoulsExact(pt.delta)} от нормы`"
             :cx="pt.x"
             :cy="pt.y"
-            r="10"
+            r="12"
             @mouseenter="activeIdx = pt.idx"
             @focus="activeIdx = pt.idx"
             @click="activeIdx = pt.idx"
@@ -344,6 +344,13 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     align-items: stretch;
     gap: var(--space-3xs);
     font-size: var(--text-2xs);
+
+    @container workspace-main (min-width: 560px) {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
   }
 
   &__title {
@@ -386,7 +393,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
   &__svg {
     width: 100%;
-    height: 138px;
+    height: auto;
     display: block;
   }
 

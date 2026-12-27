@@ -97,7 +97,7 @@ const laningVerdictMeta = computed(() => {
       </li>
     </ul>
 
-    <!-- 2x2 Deep-Dive Coaching Panels -->
+    <!-- Deep-Dive Coaching Panels (2-col top row + full-width Economy & Positioning) -->
     <div class="coaching-grid">
       <!-- 1. Laning (0-9m) -->
       <UiPanel title="Лайнинг (0-9 мин)" heading-id="coaching-laning-heading">
@@ -151,48 +151,7 @@ const laningVerdictMeta = computed(() => {
         </dl>
       </UiPanel>
 
-      <!-- 2. Economy & Tempo -->
-      <UiPanel title="Экономика и темп" heading-id="coaching-economy-heading">
-        <template #actions>
-          <UiBadge v-if="coaching.economy.netWorthZScore !== null" tone="neutral">
-            {{ coaching.economy.netWorthZScore >= 0 ? '+' : '' }}{{ coaching.economy.netWorthZScore }}σ к рангу
-          </UiBadge>
-          <UiBadge v-else-if="!coaching.usedPerformanceCurve" tone="neutral">
-            Без нормы ранга
-          </UiBadge>
-        </template>
-
-        <p class="dim-summary">
-          <Coins :size="14" :stroke-width="2" aria-hidden="true" />
-          {{ coaching.economy.summary }}
-        </p>
-
-        <EconomyCurveChart :economy="coaching.economy" :hero-name="heroName" />
-
-        <dl class="dim-kpis dim-kpis--economy">
-          <UiStat
-            label="Душ / мин"
-            :value="coaching.economy.soulsPerMin.toLocaleString('ru-RU')"
-            :sub="coaching.economy.benchSoulsPerMin ? `/ ${coaching.economy.benchSoulsPerMin.toLocaleString('ru-RU')}` : undefined"
-            boxed
-          />
-          <UiStat
-            v-if="coaching.economy.avgUnspentSouls !== null"
-            label="В кармане (ср.)"
-            :value="coaching.economy.avgUnspentSouls.toLocaleString('ru-RU')"
-            :sub="coaching.economy.lobbyAvgUnspentSouls !== null ? `/ ${coaching.economy.lobbyAvgUnspentSouls.toLocaleString('ru-RU')}` : undefined"
-            boxed
-          />
-          <UiStat
-            label="Вечные баффы"
-            :value="coaching.economy.permanentBuffsCount"
-            :sub="coaching.economy.benchPermanentBuffs !== null ? `/ ${coaching.economy.benchPermanentBuffs} норма` : undefined"
-            boxed
-          />
-        </dl>
-      </UiPanel>
-
-      <!-- 3. Ability Upgrade Order -->
+      <!-- 2. Ability Upgrade Order -->
       <UiPanel title="Прокачка способностей" heading-id="coaching-abilities-heading">
         <template #actions>
           <UiBadge
@@ -255,8 +214,57 @@ const laningVerdictMeta = computed(() => {
         </ul>
       </UiPanel>
 
-      <!-- 4. Positioning & Deaths Map -->
-      <UiPanel title="Позиционирование и смерти" heading-id="coaching-pos-heading">
+      <!-- 3. Economy & Tempo (Full Width) -->
+      <UiPanel
+        class="coaching-grid__wide"
+        title="Экономика и темп"
+        heading-id="coaching-economy-heading"
+      >
+        <template #actions>
+          <UiBadge v-if="coaching.economy.netWorthZScore !== null" tone="neutral">
+            {{ coaching.economy.netWorthZScore >= 0 ? '+' : '' }}{{ coaching.economy.netWorthZScore }}σ к рангу
+          </UiBadge>
+          <UiBadge v-else-if="!coaching.usedPerformanceCurve" tone="neutral">
+            Без нормы ранга
+          </UiBadge>
+        </template>
+
+        <p class="dim-summary">
+          <Coins :size="14" :stroke-width="2" aria-hidden="true" />
+          {{ coaching.economy.summary }}
+        </p>
+
+        <EconomyCurveChart :economy="coaching.economy" :hero-name="heroName" />
+
+        <dl class="dim-kpis dim-kpis--economy">
+          <UiStat
+            label="Душ / мин"
+            :value="coaching.economy.soulsPerMin.toLocaleString('ru-RU')"
+            :sub="coaching.economy.benchSoulsPerMin ? `/ ${coaching.economy.benchSoulsPerMin.toLocaleString('ru-RU')}` : undefined"
+            boxed
+          />
+          <UiStat
+            v-if="coaching.economy.avgUnspentSouls !== null"
+            label="В кармане (ср.)"
+            :value="coaching.economy.avgUnspentSouls.toLocaleString('ru-RU')"
+            :sub="coaching.economy.lobbyAvgUnspentSouls !== null ? `/ ${coaching.economy.lobbyAvgUnspentSouls.toLocaleString('ru-RU')}` : undefined"
+            boxed
+          />
+          <UiStat
+            label="Вечные баффы"
+            :value="coaching.economy.permanentBuffsCount"
+            :sub="coaching.economy.benchPermanentBuffs !== null ? `/ ${coaching.economy.benchPermanentBuffs} норма` : undefined"
+            boxed
+          />
+        </dl>
+      </UiPanel>
+
+      <!-- 4. Positioning & Deaths Map (Full Width) -->
+      <UiPanel
+        class="coaching-grid__wide"
+        title="Позиционирование и смерти"
+        heading-id="coaching-pos-heading"
+      >
         <template #actions>
           <UiBadge :tone="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'danger' : 'neutral'">
             Берст-смерти: {{ coaching.positioning.burstDeaths }}
@@ -268,7 +276,10 @@ const laningVerdictMeta = computed(() => {
           {{ coaching.positioning.summary }}
         </p>
 
-        <div class="pos-layout">
+        <div
+          class="pos-layout"
+          :class="{ 'pos-layout--with-map': coaching.positioning.deathPoints.length > 0 }"
+        >
           <DeathMapPlot
             v-if="coaching.positioning.deathPoints.length > 0"
             :death-points="coaching.positioning.deathPoints"
@@ -280,37 +291,27 @@ const laningVerdictMeta = computed(() => {
               label="Смерти"
               :value="coaching.positioning.totalDeaths"
               :sub="coaching.positioning.benchDeaths !== null ? `/ ${coaching.positioning.benchDeaths} норма` : undefined"
-              layout="inline"
-              size="sm"
               boxed
             />
             <UiStat
               v-if="coaching.positioning.avgTimeToKillS !== null"
               label="Средний TTK"
               :value="`${coaching.positioning.avgTimeToKillS} с`"
-              layout="inline"
-              size="sm"
               boxed
             />
             <UiStat
               label="Время в таверне"
               :value="`${coaching.positioning.deadTimeSharePct}% матча`"
-              layout="inline"
-              size="sm"
               boxed
             />
             <UiStat
               label="По фазам"
               :value="`${coaching.positioning.deathsByPhase.lane}Л / ${coaching.positioning.deathsByPhase.mid}М / ${coaching.positioning.deathsByPhase.late}Лт`"
-              layout="inline"
-              size="sm"
               boxed
             />
             <UiStat
               v-if="coaching.positioning.parrySuccess + coaching.positioning.parryMiss > 0"
               label="Парирования"
-              layout="inline"
-              size="sm"
               boxed
             >
               <span class="dim-inline-val">
@@ -321,8 +322,6 @@ const laningVerdictMeta = computed(() => {
             <UiStat
               v-if="coaching.positioning.heroHitRatePct !== null"
               label="Точность / Крит"
-              layout="inline"
-              size="sm"
               boxed
             >
               <span class="dim-inline-val">
@@ -400,11 +399,15 @@ const laningVerdictMeta = computed(() => {
 .coaching-grid {
   display: grid;
   grid-template-columns: 1fr;
-  align-items: start;
+  align-items: stretch;
   gap: var(--space-md);
 
   @container workspace-main (min-width: 820px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  &__wide {
+    grid-column: 1 / -1;
   }
 }
 
@@ -453,10 +456,8 @@ const laningVerdictMeta = computed(() => {
 .dim-inline-val {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-2xs);
   min-width: 0;
-  text-align: right;
 
   svg {
     flex-shrink: 0;
@@ -560,17 +561,27 @@ const laningVerdictMeta = computed(() => {
 .pos-layout {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-sm);
+  gap: var(--space-md);
 
-  @container workspace-main (min-width: 480px) {
-    grid-template-columns: 160px minmax(0, 1fr);
-    align-items: start;
+  &--with-map {
+    @container workspace-main (min-width: 480px) {
+      grid-template-columns: 180px minmax(0, 1fr);
+      align-items: start;
+    }
+
+    @container workspace-main (min-width: 720px) {
+      grid-template-columns: 240px minmax(0, 1fr);
+    }
   }
 }
 
 .pos-kpis {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xs);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-xs);
+
+  @container workspace-main (min-width: 680px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

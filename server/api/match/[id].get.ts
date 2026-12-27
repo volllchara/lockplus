@@ -1,7 +1,7 @@
 import type { MatchRosterResponse } from '~~/shared/types/deadlock'
 import { createError, getRouterParam } from 'h3'
 import { fetchDeadlockCatalog, fetchNormalizedMatch } from '~~/server/utils/deadlock-client'
-import { resolveBadgeInfo } from '~~/shared/analyzer/ranks'
+import { buildRankFilterOptions, resolveBadgeInfo } from '~~/shared/analyzer/ranks'
 import { createFallbackHero } from '~~/shared/utils/hero-fallback'
 
 export default defineEventHandler(async (event): Promise<MatchRosterResponse> => {
@@ -26,6 +26,7 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
     winningTeam: match.winningTeam,
     gameMode: match.gameMode,
     matchRank,
+    rankOptions: buildRankFilterOptions(catalog.ranks),
     players: match.players.map(p => ({
       accountId: p.accountId,
       personaName: p.personaName,

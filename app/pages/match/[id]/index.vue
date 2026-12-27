@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { MatchBuildAnalysis, MatchRosterResponse } from '~~/shared/types/deadlock'
-import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy, Users } from '@lucide/vue'
-import { DEFAULT_FALLBACK_RANK_LABEL, RANK_FILTER_PRESETS } from '~~/shared/analyzer/ranks'
-import { formatCountRu } from '~~/shared/utils/pluralize'
+import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy } from '@lucide/vue'
+import {
+  DEFAULT_FALLBACK_MIN_BADGE,
+  DEFAULT_FALLBACK_RANK_LABEL,
+  RANK_FILTER_PRESETS,
+} from '~~/shared/analyzer/ranks'
 import { extractApiError, formatDuration, formatTeamName } from '~/utils/formatters'
 
 const route = useRoute()
@@ -26,7 +29,7 @@ const selectedAccountId = computed<number | null>(() => {
 const selectedMinBadge = computed<number | null>(() => {
   const fromQuery = Number(route.query.minBadge)
   if (Number.isInteger(fromQuery) && fromQuery >= 11 && fromQuery <= 116)
-    return fromQuery
+    return Math.floor(fromQuery / 10) * 10 + 1
   return null
 })
 
@@ -89,13 +92,19 @@ const rankFilterModel = computed({
 })
 
 const rankFilterOptions = computed(() => {
-  const avgLabel = roster.value?.matchRank
-    ? `Аверага (${roster.value.matchRank.label}+)`
-    : `Аверага (${DEFAULT_FALLBACK_RANK_LABEL}+)`
+  const presets = roster.value?.rankOptions?.length
+    ? roster.value.rankOptions
+    : RANK_FILTER_PRESETS
+  const fallbackPreset = presets.find(preset => preset.badge === DEFAULT_FALLBACK_MIN_BADGE)
+  const avgRankLabel = roster.value?.matchRank
+    ? `${roster.value.matchRank.tierName} I+`
+    : fallbackPreset
+      ? fallbackPreset.label.replace(/\s*\(\d+\+\)$/, '')
+      : `${DEFAULT_FALLBACK_RANK_LABEL}+`
 
   return [
-    { value: '', label: avgLabel },
-    ...RANK_FILTER_PRESETS.map(preset => ({
+    { value: '', label: `Аверага (${avgRankLabel})` },
+    ...presets.map(preset => ({
       value: String(preset.badge),
       label: preset.label,
     })),
@@ -115,7 +124,7 @@ function selectPlayer(accountId: number) {
 
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
 
-const groupMode = ref<'category' | 'stage' | 'order'>('category')
+const groupMode = ref<'stage' | 'order'>('stage')
 const analysis = ref<MatchBuildAnalysis | null>(null)
 const analysisLoading = ref(false)
 const analysisError = ref<string | null>(null)
@@ -166,7 +175,7 @@ const shareCardUrl = computed(() => {
   })
   if (selectedMinBadge.value)
     params.set('minBadge', String(selectedMinBadge.value))
-  if (groupMode.value !== 'category')
+  if (groupMode.value !== 'stage')
     params.set('group', groupMode.value)
   return `/match/${matchIdParam.value}/card?${params.toString()}`
 })
@@ -351,15 +360,6 @@ useHead(() => ({
             >
               <Trophy :size="13" :stroke-width="2" aria-hidden="true" />
               {{ formatTeamName(roster.winningTeam) }}
-            </dd>
-          </div>
-          <div class="match-bar__meta-item">
-            <dt class="sr-only">
-              Участников
-            </dt>
-            <dd>
-              <Users :size="13" :stroke-width="2" aria-hidden="true" />
-              {{ formatCountRu(roster.players.length, 'игрок', 'игрока', 'игроков') }}
             </dd>
           </div>
         </dl>

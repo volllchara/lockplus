@@ -1,16 +1,45 @@
-import type { RankTierInfo, ResolvedBadgeInfo } from '../types/deadlock'
+import type { RankFilterOption, RankTierInfo, ResolvedBadgeInfo } from '../types/deadlock'
 
-export const DEFAULT_FALLBACK_MIN_BADGE = 71 // Archon I
-export const DEFAULT_FALLBACK_RANK_LABEL = 'Archon I'
+export const DEFAULT_FALLBACK_MIN_BADGE = 71
+export const DEFAULT_FALLBACK_RANK_LABEL = 'Tier 7 I'
 export const DEFAULT_RANK_COLOR = '#948f84'
 
-export const RANK_FILTER_PRESETS = [
-  { badge: 71, label: 'Archon I+ (71+)' },
-  { badge: 81, label: 'Oracle I+ (81+)' },
-  { badge: 91, label: 'Phantom I+ (91+)' },
-  { badge: 101, label: 'Ascendant I+ (101+)' },
-  { badge: 111, label: 'Eternus I+ (111+)' },
-] as const
+export const RANK_FILTER_PRESETS: readonly RankFilterOption[] = [
+  { badge: 11, tier: 1, label: 'Initiate I+ (11+)' },
+  { badge: 21, tier: 2, label: 'Seeker I+ (21+)' },
+  { badge: 31, tier: 3, label: 'Alchemist I+ (31+)' },
+  { badge: 41, tier: 4, label: 'Arcanist I+ (41+)' },
+  { badge: 51, tier: 5, label: 'Ritualist I+ (51+)' },
+  { badge: 61, tier: 6, label: 'Emissary I+ (61+)' },
+  { badge: 71, tier: 7, label: 'Archon I+ (71+)' },
+  { badge: 81, tier: 8, label: 'Oracle I+ (81+)' },
+  { badge: 91, tier: 9, label: 'Phantom I+ (91+)' },
+  { badge: 101, tier: 10, label: 'Ascendant I+ (101+)' },
+  { badge: 111, tier: 11, label: 'Eternus I+ (111+)' },
+]
+
+export function buildRankFilterOptions(
+  ranks?: Record<number, RankTierInfo>,
+): RankFilterOption[] {
+  if (!ranks)
+    return [...RANK_FILTER_PRESETS]
+
+  const fromCatalog = Object.values(ranks)
+    .filter(r => Number.isInteger(r.tier) && r.tier >= 1 && r.tier <= 11 && Boolean(r.name))
+    .sort((a, b) => a.tier - b.tier)
+    .map((r) => {
+      const badge = r.tier * 10 + 1
+      return {
+        badge,
+        tier: r.tier,
+        label: `${r.name} I+ (${badge}+)`,
+      }
+    })
+
+  return fromCatalog.length > 0
+    ? fromCatalog
+    : [...RANK_FILTER_PRESETS]
+}
 
 const ROMAN_SUBRANKS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 
