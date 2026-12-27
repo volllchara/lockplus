@@ -81,7 +81,11 @@ Architecture uses 3 runtime layers (`app/` / `server/` / `shared/`) plus `tests/
   - `app/components/`: reusable game-domain primitives (`CategoryIcon`, `SoulIcon`, `ItemChip`).
   - `app/widgets/`: composite domain widgets grouped by domain area (`match/`, `build/`, `coaching/`, `threats/`), registered in `nuxt.config.ts` with `pathPrefix: false`. MUST reuse `Ui*` primitives instead of hand-styling buttons, badges, inputs, selects, or panels.
   - `app/pages/`: route composition (`index.vue`, `match/[id]/index.vue`). MUST NOT call external Deadlock API directly; always fetch via `/api/*` Nitro routes.
-- `server/`: Nitro API routes (`server/api/**`) and Deadlock API integration (`server/utils/deadlock-client.ts`) with bounded in-memory caching and ClickHouse concurrency limiting. MUST NOT import from `app/`.
+- `server/`: Nitro API routes (`server/api/**`) and Deadlock API integration (`server/utils/deadlock/`) with bounded in-memory caching and ClickHouse concurrency limiting. MUST NOT import from `app/`.
+- **Deadlock API & Caching Policy (MUST / SHOULD)**:
+  - Additional Deadlock API / ClickHouse requests are allowed when they add meaningful analytical value (do NOT force zero extra requests at the cost of analytical quality).
+  - MUST avoid request overhead and N+1 fan-outs (prefer single batched/bucketed queries like `bucket="hero"` cached across matches by rank tier and patch window rather than firing per-player queries on overview endpoints).
+  - MUST guard ClickHouse requests with `withClickhouseSlot`, `BoundedTtlCache`, `CancellableInFlightMap`, and graceful fallback on `429`/`503`/`504` so non-critical enrichments never break page rendering.
 - `shared/`: pure, framework-agnostic TypeScript (`types/`, `analyzer/`, `utils/`, `constants/`, `generated/`). Contains pure match analysis algorithms (`recommend-build.ts`, `optimizer.ts`, `threat-profile.ts`, `investments.ts`, `purchase-order.ts`, `item-tags.ts`, `ranks.ts`, `upgrade-chains.ts`). MUST NOT import `vue`, `nuxt`, `h3`, `app/`, or `server/`.
 - `public/game-assets/`: locally synced Deadlock icons, heroes, items, and ranks with CDN fallback via `shared/utils/local-assets.ts`.
 
