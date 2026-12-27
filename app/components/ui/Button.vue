@@ -134,9 +134,6 @@ function onClick(event: MouseEvent) {
     color: var(--color-text-inverse);
     background: var(--color-weapon);
     border-color: var(--color-weapon-light);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
 
     &:hover:not(:disabled, .ui-btn--disabled) {
       background: var(--color-weapon-light);
