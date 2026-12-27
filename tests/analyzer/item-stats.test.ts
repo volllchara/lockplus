@@ -244,4 +244,37 @@ describe('deriveHeroKitProfile and hero trait classification', () => {
     expect(isHighMobilityOrChannelHero(makeHero('hero_nano'))).toBe(true)
     expect(isHighMobilityOrChannelHero(makeHero('hero_synth'))).toBe(true)
   })
+
+  it('guards zero incoming weights in computeEffectiveHp and symmetric resist clamps in shred DPS gain', () => {
+    expect(computeEffectiveHp({
+      maxHealth: 1500,
+      bulletResistPct: 0,
+      spiritResistPct: 0,
+      barrier: 200,
+      weights: { bullet: 0, spirit: 0, melee: 0 },
+    })).toBe(1700)
+
+    // Extreme resist / negative resist must never produce negative DPS gain from positive shred
+    expect(computeAdditiveShredDpsGainPct(95, 5)).toBeGreaterThanOrEqual(0)
+    expect(computeAdditiveShredDpsGainPct(-60, 10)).toBeGreaterThanOrEqual(0)
+  })
+
+  it('does not misclassify plain max_health shopFilters as sustain_source', () => {
+    const plainHpItem: CatalogItem = {
+      id: 999,
+      className: 'upgrade_plain_hp',
+      name: 'Extra Health Test',
+      image: '',
+      shopImage: '',
+      summary: '',
+      slotType: 'vitality',
+      tier: 1,
+      cost: 800,
+      isActive: false,
+      shopable: true,
+      shopFilters: ['max_health', 'health'],
+      componentClasses: [],
+    }
+    expect(getItemTags(plainHpItem)).not.toContain('sustain_source')
+  })
 })

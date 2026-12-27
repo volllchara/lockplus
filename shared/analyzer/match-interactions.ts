@@ -250,7 +250,7 @@ function samplePlayerSnapshot(
       deaths: Math.round(player.deaths * ratio),
       assists: Math.round(player.assists * ratio),
       netWorth: Math.round(player.netWorth * ratio),
-      creepKills: Math.round(player.lastHits * ratio),
+      creepKills: Math.round((player.totals.creepKills ?? player.lastHits) * ratio),
       denies: Math.round(player.denies * ratio),
       playerDamage: Math.round(player.totals.playerDamage * ratio),
     }

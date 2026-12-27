@@ -171,7 +171,7 @@ function resolveBudgetAndSlots(
     maxAffordableSlots,
     Math.max(9, actualOwnedCount, unlockedByObjectives),
   )
-  const maxT4Count = Math.floor(Math.max(0, budget - targetSlots * 1700) / 4800)
+  const maxT4Count = Math.floor(Math.max(0, budget - targetSlots * 1300) / 4800)
   const avgBudgetPerSlot = budget / Math.max(1, targetSlots)
   return {
     budget,
@@ -371,9 +371,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   })
   const offMetaSlot = offMetaDetection && offMetaDetection.archetype !== 'melee'
     ? offMetaDetection.archetype
-    : offMetaDetection?.archetype === 'melee'
-      ? 'weapon'
-      : null
+    : null
   const { targetShare, shareDeviationWeight } = computeContextualTargetShare(
     empShare,
     threatProfile,
@@ -565,6 +563,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   const enemies = buildEnemySummaries(match, targetPlayer, catalog)
   const offMetaFlair = buildOffMetaFlair(offMetaDetection, {
     won: targetPlayer.team === match.winningTeam,
+    score: coaching.scores.overall,
     kills: targetPlayer.kills,
     deaths: targetPlayer.deaths,
   })

@@ -7,7 +7,7 @@ import type {
   NormalizedMatch,
   PerformanceCurvePoint,
 } from '../types/deadlock'
-import { LANE_PHASE_CUTOFF_S } from '../constants/analysis-thresholds'
+import { LANE_PHASE_CUTOFF_S, SUMMARY_DAMAGE_SOURCE_NAMES } from '../constants/analysis-thresholds'
 import { clamp, computeMedian } from '../utils/math'
 import { formatCountRu } from '../utils/pluralize'
 
@@ -93,10 +93,15 @@ function accumulateDealerLaneDamage(
   if (!isPlayerDealing && !enemyDealer)
     return 0
 
+  const summarySources = dealer.sources.filter(
+    src => src.statType === 0 && SUMMARY_DAMAGE_SOURCE_NAMES.has(src.sourceName),
+  )
+  const sources = summarySources.length > 0
+    ? summarySources
+    : dealer.sources.filter(src => src.statType === 0)
+
   let added = 0
-  for (const src of dealer.sources) {
-    if (src.statType !== 0)
-      continue
+  for (const src of sources) {
     for (const tp of src.targets) {
       const val = tp.laneValue ?? 0
       const enemyLane = val > 0
@@ -225,6 +230,8 @@ export function resolveGuardianOutcome(
     ? enemyTakenS
     : null
 
+  if (validEnemyTaken !== null && validAllyLost !== null && validEnemyTaken === validAllyLost)
+    return { outcome: null, eventTimeS: validEnemyTaken }
   if (validEnemyTaken !== null && (validAllyLost === null || validEnemyTaken < validAllyLost))
     return { outcome: 'destroyed_first', eventTimeS: validEnemyTaken }
   if (validAllyLost !== null && (validEnemyTaken === null || validAllyLost < validEnemyTaken))
@@ -246,11 +253,22 @@ function resolveLaningVerdict(
     ? adjustedLaneDiff + guardianBonus
     : null
 
-  if ((effectiveDiff !== null && effectiveDiff >= 650) || (earlyDeaths === 0 && (effectiveDiff ?? 0) >= 350))
+  if (
+    earlyDeaths <= 2
+    && ((effectiveDiff !== null && effectiveDiff >= 650) || (earlyDeaths === 0 && (effectiveDiff ?? 0) >= 350))
+  ) {
     return 'won'
-  if ((effectiveDiff !== null && effectiveDiff <= -650) || earlyDeaths >= 2)
+  }
+  if ((effectiveDiff !== null && effectiveDiff <= -650) || (earlyDeaths >= 2 && (effectiveDiff ?? 0) < 350))
     return 'lost'
   return 'even'
+}
+
+function formatSignedSouls(diff: number): string {
+  const sign = diff >= 0
+    ? '+'
+    : ''
+  return `${sign}${diff.toLocaleString('ru-RU')}`
 }
 
 function formatLaningSummary(params: {
@@ -273,20 +291,18 @@ function formatLaningSummary(params: {
   } = params
   const swapSuffix = laneSwapped ? ' (учтён свап линии)' : ''
   const matchupNote = expectedMatchupDiff !== null && Math.abs(expectedMatchupDiff) >= 300
-    ? ` (ожидание 2v2 матчапа ${expectedMatchupDiff >= 0
-      ? '+'
-      : ''}${Math.round(expectedMatchupDiff / 2).toLocaleString('ru-RU')})`
+    ? ` (ожидание 2v2 матчапа ${formatSignedSouls(Math.round(expectedMatchupDiff / 2))})`
     : ''
 
   if (verdict === 'won') {
     const diffText = laneDiffAt9m !== null
-      ? ` (+${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00)`
+      ? ` (${formatSignedSouls(laneDiffAt9m)} душ к 9:00)`
       : ''
     return `Уверенная линия${diffText}${matchupNote}${swapSuffix}. Темп позволяет диктовать ранние ротации.`
   }
   if (verdict === 'lost') {
     const diffText = laneDiffAt9m !== null
-      ? ` (${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00)`
+      ? ` (${formatSignedSouls(laneDiffAt9m)} душ к 9:00)`
       : ''
     const deathsText = earlyDeaths >= 2
       ? `, ${formatCountRu(earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`

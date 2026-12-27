@@ -304,10 +304,10 @@ function evaluateCombatPhysicsTerm(
     : 0
 
   const effBulletShred = combat.bulletShredSum > 0
-    ? 36 * (1 - Math.exp(-combat.bulletShredSum / 26))
+    ? 36 * (1 - Math.exp(-combat.bulletShredSum / 36))
     : 0
   const effSpiritShred = combat.spiritShredSum > 0
-    ? 36 * (1 - Math.exp(-combat.spiritShredSum / 26))
+    ? 36 * (1 - Math.exp(-combat.spiritShredSum / 36))
     : 0
 
   const bulletGain = effBulletShred > 0
@@ -321,12 +321,12 @@ function evaluateCombatPhysicsTerm(
     ? 1
     : ctx.outgoingDominantType === 'spirit'
       ? 0
-      : 0.55
+      : 0.5
   const wSpirit = ctx.outgoingDominantType === 'spirit'
     ? 1
     : ctx.outgoingDominantType === 'bullet'
       ? 0
-      : 0.55
+      : 0.5
   const shredTerm = 0.32 * (bulletGain * wBullet + spiritGain * wSpirit)
 
   return ehpTerm + shredTerm
@@ -436,7 +436,7 @@ function canAddCandidate(
     return false
   if (ci.slotIdx === 1 && vitCount + 1 > rt.maxVitalitySlots)
     return false
-  if (ci.item.tier === 4 && t4Count + 1 > rt.maxT4Count)
+  if (ci.item.tier >= 4 && t4Count + 1 > rt.maxT4Count)
     return false
   if (ci.item.isActive && activeCount + 1 > MAX_ACTIVE_ITEMS)
     return false
@@ -499,7 +499,7 @@ function buildBeamExpansion(
     vitCount: st.vitCount + (ci.slotIdx === 1
       ? 1
       : 0),
-    t4Count: st.t4Count + (ci.item.tier === 4
+    t4Count: st.t4Count + (ci.item.tier >= 4
       ? 1
       : 0),
     activeCount: st.activeCount + (ci.item.isActive
@@ -555,7 +555,10 @@ function materializeBeamState(rt: OptimizerRuntime, exp: PendingExpansion): Beam
   }
 }
 
-function runBeamSearch(rt: OptimizerRuntime): BeamState {
+function runBeamSearchForSlotCount(rt: OptimizerRuntime, slotCount: number): BeamState {
+  const effectiveRt = slotCount === rt.targetSlots
+    ? rt
+    : { ...rt, targetSlots: slotCount }
   let beam: BeamState[] = [
     {
       indices: [],
@@ -570,15 +573,15 @@ function runBeamSearch(rt: OptimizerRuntime): BeamState {
       t4Count: 0,
       activeCount: 0,
       tMass: new Float64Array(COUNTER_KEYS.length),
-      combat: { ...rt.baseCombat },
-      synWithState: new Float64Array(rt.M),
+      combat: { ...effectiveRt.baseCombat },
+      synWithState: new Float64Array(effectiveRt.M),
       score: -1e9,
     },
   ]
   let bestState = beam[0]!
 
-  for (let step = 0; step < rt.targetSlots; step++) {
-    const nextMap = expandBeamLayer(rt, beam, step)
+  for (let step = 0; step < effectiveRt.targetSlots; step++) {
+    const nextMap = expandBeamLayer(effectiveRt, beam, step)
     if (nextMap.size === 0)
       break
 
@@ -589,7 +592,7 @@ function runBeamSearch(rt: OptimizerRuntime): BeamState {
       .slice(0, BEAM_WIDTH)
 
     beam = topNext.map((exp) => {
-      const nextState = materializeBeamState(rt, exp)
+      const nextState = materializeBeamState(effectiveRt, exp)
       if (
         nextState.indices.length > bestState.indices.length
         || (nextState.indices.length === bestState.indices.length && nextState.score > bestState.score)
@@ -601,6 +604,14 @@ function runBeamSearch(rt: OptimizerRuntime): BeamState {
   }
 
   return bestState
+}
+
+function runBeamSearch(rt: OptimizerRuntime): BeamState {
+  let best = runBeamSearchForSlotCount(rt, rt.targetSlots)
+  // If hard minCostForRemaining pruned all branches at targetSlots, gracefully step down to largest feasible build
+  for (let slots = rt.targetSlots - 1; best.indices.length === 0 && slots >= 1; slots--)
+    best = runBeamSearchForSlotCount(rt, slots)
+  return best
 }
 
 interface SwapBaseContext {
@@ -648,7 +659,7 @@ function buildSwapBaseContext(rt: OptimizerRuntime, current: BeamState, pos: num
     bVit: current.vitCount - (cu.slotIdx === 1
       ? 1
       : 0),
-    bT4: current.t4Count - (cu.item.tier === 4
+    bT4: current.t4Count - (cu.item.tier >= 4
       ? 1
       : 0),
     bAct: current.activeCount - (cu.item.isActive
@@ -709,7 +720,7 @@ function evaluateSwapCandidate(
     nVit: base.bVit + (cv.slotIdx === 1
       ? 1
       : 0),
-    nT4: base.bT4 + (cv.item.tier === 4
+    nT4: base.bT4 + (cv.item.tier >= 4
       ? 1
       : 0),
     nAct: base.bAct + (cv.item.isActive
@@ -812,12 +823,17 @@ function computePairSynergyValue(
   const pi = Math.max(1e-4, ci.overallPick)
   const pj = Math.max(1e-4, cj.overallPick)
   const pij = Math.min(pi, pj, Math.max(1e-5, pair.matches / totalMatches))
-  const npmi = clamp(Math.log(pij / (pi * pj)) / -Math.log(pij), -1, 1)
+  const npmi = pij >= 0.9999
+    ? (pi >= 0.9999 && pj >= 0.9999
+        ? 0
+        : 1)
+    : clamp(Math.log(pij / (pi * pj)) / -Math.log(pij), -1, 1)
 
   const pairWr = pair.matches > 0
     ? pair.wins / pair.matches
     : 0.5
-  const excessWr = clamp(pairWr - 0.5 * (ci.wr + cj.wr), -0.03, 0.03)
+  const expectedIndependentWr = clamp(ci.wr + cj.wr - 0.5, 0.1, 0.9)
+  const excessWr = clamp(pairWr - expectedIndependentWr, -0.03, 0.03)
   const conf = pair.matches / (pair.matches + 150)
 
   return conf * (npmi * 0.45 + excessWr * 3.5)

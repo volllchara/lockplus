@@ -395,15 +395,29 @@ function buildMeleeDefenseInsight(ctx: BuildInsightContext): BuildInsight | null
   }
 }
 
+function resolvePreferredShredTag(threat: ThreatProfile): TacticalTag {
+  if (threat.outgoingDamage.dominantType === 'spirit')
+    return 'spirit_shred'
+  if (threat.outgoingDamage.dominantType === 'bullet')
+    return 'bullet_shred'
+  const sItems = threat.enemyDefenses.spiritResistItems
+  const bItems = threat.enemyDefenses.bulletResistItems
+  const sPct = threat.enemyDefenses.weightedSpiritResistPct ?? 0
+  const bPct = threat.enemyDefenses.weightedBulletResistPct ?? 0
+  if (sItems > bItems || (sItems === bItems && sPct > bPct))
+    return 'spirit_shred'
+  return 'bullet_shred'
+}
+
 function buildArmorShredInsight(ctx: BuildInsightContext): BuildInsight | null {
   const { threat, actualBuild } = ctx
   if (threat.severities.armorShredNeed === 'low')
     return null
 
-  const shredTag: TacticalTag = threat.outgoingDamage.dominantType === 'spirit'
-    ? 'spirit_shred'
-    : 'bullet_shred'
+  const shredTag = resolvePreferredShredTag(threat)
   const covered = hasActualTag(actualBuild, shredTag)
+    || (threat.outgoingDamage.dominantType === 'hybrid'
+      && (hasActualTag(actualBuild, 'bullet_shred') || hasActualTag(actualBuild, 'spirit_shred')))
   const count = shredTag === 'spirit_shred'
     ? threat.enemyDefenses.spiritResistItems
     : threat.enemyDefenses.bulletResistItems
@@ -431,6 +445,12 @@ function buildArmorShredInsight(ctx: BuildInsightContext): BuildInsight | null {
       ? []
       : pickSuggestedItemsForTag(ctx, shredTag),
   }
+}
+
+const INSIGHT_SEVERITY_RANK: Record<BuildInsight['severity'], number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
 }
 
 /**
@@ -465,13 +485,25 @@ export function buildMatchInsights(params: BuildInsightContext): BuildInsight[] 
     })
   }
 
-  return candidates.slice(0, 6)
+  // Sort by severity (stable) before truncating so high-severity alerts are never dropped by low-severity praise
+  return [...candidates]
+    .sort((a, b) => INSIGHT_SEVERITY_RANK[a.severity] - INSIGHT_SEVERITY_RANK[b.severity])
+    .slice(0, 6)
 }
 
 function makeHabitBadge(isRecurring: boolean, matchesPlayed: number): CoachingHabitContext {
   return isRecurring
     ? { kind: 'recurring', label: `Системно (${matchesPlayed} игр)` }
     : { kind: 'isolated', label: 'Разовый сбой' }
+}
+
+function formatSignedLaneDiff(laneDiffAt9m: number | null): string {
+  if (laneDiffAt9m === null)
+    return 'Просадка по темпу'
+  const sign = laneDiffAt9m >= 0
+    ? '+'
+    : ''
+  return `${sign}${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`
 }
 
 function collectLaningActions(
@@ -483,10 +515,8 @@ function collectLaningActions(
   if (isBrawlMode)
     return
 
-  if (laning.verdict === 'lost' || laning.earlyDeaths >= 2) {
-    const diffText = laning.laneDiffAt9m !== null
-      ? `${laning.laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`
-      : 'Просадка по темпу'
+  if (laning.verdict === 'lost' || (laning.verdict !== 'won' && laning.earlyDeaths >= 2)) {
+    const signedDiff = formatSignedLaneDiff(laning.laneDiffAt9m)
     const deathsText = laning.earlyDeaths > 0
       ? `, ${formatCountRu(laning.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
       : ''
@@ -499,7 +529,7 @@ function collectLaningActions(
       dimension: 'laning',
       priority: 'high',
       title: 'Стабилизировать первые 9 минут на линии',
-      evidence: `${diffText}${deathsText}.`,
+      evidence: `${signedDiff}${deathsText}.`,
       recommendation: rec,
       impactLabel: 'Темп мидгейма',
       rankScore: 86 + laning.earlyDeaths * 8,
@@ -597,11 +627,14 @@ function collectFarmAndPhaseActions(
     const habitContext = playerBaseline && economy.benchSoulsPerMin
       ? makeHabitBadge(playerBaseline.avgNetworthPerMin < economy.benchSoulsPerMin * 0.92, playerBaseline.matchesPlayed)
       : undefined
+    const farmTitle = economy.benchSoulsPerMin !== null
+      ? `Ускорить фарм (${economy.soulsPerMin.toLocaleString('ru-RU')} против ${economy.benchSoulsPerMin.toLocaleString('ru-RU')}/мин)`
+      : `Ускорить фарм (${economy.soulsPerMin.toLocaleString('ru-RU')} душ/мин)`
     out.push({
       id: 'action-farm-pace',
       dimension: 'economy',
       priority: 'high',
-      title: `Ускорить фарм (${economy.soulsPerMin.toLocaleString('ru-RU')} против ${economy.benchSoulsPerMin?.toLocaleString('ru-RU')}/мин)`,
+      title: farmTitle,
       evidence,
       recommendation,
       impactLabel: '+1 слот к 20:00',
@@ -936,7 +969,9 @@ function scoreBuildInsightForAction(ins: BuildInsight): { rankScore: number, imp
       rankScore: ins.severity === 'high'
         ? 84
         : 70,
-      impactLabel: 'Спайк 4.8k',
+      impactLabel: ins.id === 'primary-invest-gap'
+        ? 'Баланс слотов'
+        : 'Спайк 4.8k',
     }
   }
   return { rankScore: 50, impactLabel: 'Коррекция билда' }

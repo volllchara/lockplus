@@ -218,15 +218,19 @@ function mapBuffAnalytics(rows: AnalyticsBuffStats[]): BuffAnalyticsSummary | nu
 
   let permPickups = 0
   let tempPickups = 0
-  let firstTimeWeightedSum = 0
-  let firstTimeWeight = 0
+  let earliestPermPickupS: number | null = null
+  const minSignificantPickups = Math.max(10, totalMatches * 0.05)
 
   for (const row of rows) {
     if (row.is_permanent) {
       permPickups += row.pickups
-      if (typeof row.avg_first_pickup_time_s === 'number' && row.timed_matches > 0) {
-        firstTimeWeightedSum += row.avg_first_pickup_time_s * row.timed_matches
-        firstTimeWeight += row.timed_matches
+      if (
+        typeof row.avg_first_pickup_time_s === 'number'
+        && row.timed_matches > 0
+        && row.pickups >= minSignificantPickups
+        && (earliestPermPickupS === null || row.avg_first_pickup_time_s < earliestPermPickupS)
+      ) {
+        earliestPermPickupS = row.avg_first_pickup_time_s
       }
     }
     else {
@@ -241,8 +245,8 @@ function mapBuffAnalytics(rows: AnalyticsBuffStats[]): BuffAnalyticsSummary | nu
     avgTempBuffs: tempPickups > 0
       ? Number((tempPickups / totalMatches).toFixed(2))
       : null,
-    avgFirstPermanentBuffTimeS: firstTimeWeight > 0
-      ? Math.round(firstTimeWeightedSum / firstTimeWeight)
+    avgFirstPermanentBuffTimeS: earliestPermPickupS !== null
+      ? Math.round(earliestPermPickupS)
       : null,
     matches: totalMatches,
   }
@@ -949,6 +953,59 @@ function pickBenchmarkMetric(
   return null
 }
 
+function extractBucketMatchCount(row: PlayerStatsMetricsBucket): number | null {
+  if (typeof row.total_matches === 'number')
+    return row.total_matches
+  if (typeof row.matches === 'number')
+    return row.matches
+  return null
+}
+
+function combineMitigatedMetrics(
+  mitigated: HeroBenchmarkMetric | null,
+  absorbed: HeroBenchmarkMetric | null,
+): HeroBenchmarkMetric | null {
+  if (!mitigated || !absorbed)
+    return mitigated
+  const std = mitigated.std !== null && absorbed.std !== null
+    ? Math.hypot(mitigated.std, absorbed.std)
+    : null
+  return { avg: mitigated.avg + absorbed.avg, std }
+}
+
+function mapSingleHeroBenchmarkRow(row: PlayerStatsMetricsBucket): HeroRoleBenchmark | null {
+  if (typeof row.bucket !== 'number' || row.bucket <= 0)
+    return null
+  const netWorthPerMin = pickBenchmarkMetric(row, ['net_worth_per_min', 'networth_per_min'])
+  const playerDamagePerMin = pickBenchmarkMetric(row, ['player_damage_per_min', 'damage_per_min'])
+  if (!netWorthPerMin && !playerDamagePerMin)
+    return null
+
+  const reportedMatches = extractBucketMatchCount(row)
+  if (reportedMatches !== null && reportedMatches < HERO_BENCHMARK_MIN_MATCHES)
+    return null
+  const hasReliableSpread = (netWorthPerMin?.std ?? 0) > 0 || (playerDamagePerMin?.std ?? 0) > 0
+  if (reportedMatches === null && !hasReliableSpread)
+    return null
+
+  return {
+    heroId: row.bucket,
+    matches: reportedMatches ?? HERO_BENCHMARK_MIN_MATCHES,
+    avgDurationS: null,
+    netWorthPerMin,
+    playerDamagePerMin,
+    bossDamagePerMin: pickBenchmarkMetric(row, ['boss_damage_per_min', 'obj_damage_per_min']),
+    deathsPerMin: pickBenchmarkMetric(row, ['deaths_per_min']),
+    damagePerSoul: pickBenchmarkMetric(row, ['damage_per_soul']),
+    mitigatedPerMin: combineMitigatedMetrics(
+      pickBenchmarkMetric(row, ['damage_mitigated_per_min']),
+      pickBenchmarkMetric(row, ['damage_absorbed_per_min']),
+    ),
+    teammateHealingPerMin: pickBenchmarkMetric(row, ['teammate_healing_per_min']),
+    healPreventedPerMin: pickBenchmarkMetric(row, ['heal_prevented_per_min']),
+  }
+}
+
 function mapHeroBenchmarksFromMetrics(
   raw: PlayerStatsMetricsResponse | null,
 ): Record<number, HeroRoleBenchmark> | null {
@@ -959,27 +1016,11 @@ function mapHeroBenchmarksFromMetrics(
   let usableCount = 0
 
   for (const row of raw as PlayerStatsMetricsBucket[]) {
-    if (typeof row.bucket !== 'number' || row.bucket <= 0)
+    const mapped = mapSingleHeroBenchmarkRow(row)
+    if (!mapped)
       continue
-    const netWorthPerMin = pickBenchmarkMetric(row, ['net_worth_per_min', 'networth_per_min'])
-    const playerDamagePerMin = pickBenchmarkMetric(row, ['player_damage_per_min', 'damage_per_min'])
-    if (!netWorthPerMin && !playerDamagePerMin)
-      continue
-
     usableCount += 1
-    byHero[row.bucket] = {
-      heroId: row.bucket,
-      matches: HERO_BENCHMARK_MIN_MATCHES * 4,
-      avgDurationS: null,
-      netWorthPerMin,
-      playerDamagePerMin,
-      bossDamagePerMin: pickBenchmarkMetric(row, ['boss_damage_per_min', 'obj_damage_per_min']),
-      deathsPerMin: pickBenchmarkMetric(row, ['deaths_per_min']),
-      damagePerSoul: pickBenchmarkMetric(row, ['damage_per_soul']),
-      mitigatedPerMin: pickBenchmarkMetric(row, ['damage_mitigated_per_min']),
-      teammateHealingPerMin: pickBenchmarkMetric(row, ['teammate_healing_per_min', 'player_healing_per_min']),
-      healPreventedPerMin: pickBenchmarkMetric(row, ['heal_prevented_per_min']),
-    }
+    byHero[mapped.heroId] = mapped
   }
 
   return usableCount >= 8
@@ -1047,11 +1088,14 @@ export async function fetchHeroRoleBenchmarks(params: {
   const { requestedMinBadge, gameMode, latestBigPatchTs, signal } = params
   const apiGameMode = toApiGameMode(gameMode)
   const tierBadge = quantizeBadgeToTier(requestedMinBadge)
+  const minAverageBadge = tierBadge >= 21
+    ? tierBadge - 10
+    : 11
   const maxAverageBadge = tierBadge < 101
-    ? Math.min(116, tierBadge + 19)
+    ? Math.min(116, tierBadge + 15)
     : undefined
   const minUnixTimestamp = computePatchAwareMinTimestamp(latestBigPatchTs)
-  const cacheKey = `heroBench:${tierBadge}:${maxAverageBadge ?? 'open'}:${apiGameMode}:${minUnixTimestamp}`
+  const cacheKey = `heroBench:${minAverageBadge}:${maxAverageBadge ?? 'open'}:${apiGameMode}:${minUnixTimestamp}`
 
   const cached = heroBenchmarksCache.get(cacheKey)
   if (cached !== undefined)
@@ -1068,7 +1112,7 @@ export async function fetchHeroRoleBenchmarks(params: {
             clients.analytics.playerStatsMetrics({
               bucket: 'hero',
               gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
+              minAverageBadge,
               maxAverageBadge,
               minUnixTimestamp,
               includeBuffMetrics: false,
@@ -1097,7 +1141,7 @@ export async function fetchHeroRoleBenchmarks(params: {
             clients.analytics.gameStats({
               bucket: 'hero',
               gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
+              minAverageBadge,
               maxAverageBadge,
               minUnixTimestamp,
             }, { signal: upstreamSignal }),

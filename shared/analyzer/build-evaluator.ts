@@ -238,10 +238,13 @@ export function evaluateActualBuild(params: {
 }
 
 function computeInvestmentEfficiency(investments: InvestmentComparisonSummary): number {
-  const actualTotal = Math.max(
-    1,
-    investments.actual.weapon.souls + investments.actual.vitality.souls + investments.actual.spirit.souls,
-  )
+  const rawActualTotal
+    = investments.actual.weapon.souls
+      + investments.actual.vitality.souls
+      + investments.actual.spirit.souls
+  if (rawActualTotal <= 0)
+    return 0
+  const actualTotal = rawActualTotal
   const recTotal = Math.max(
     1,
     investments.recommended.weapon.souls
@@ -325,8 +328,9 @@ export function computeBuildEfficiency(params: {
 
   const recIds = new Set(recommendedIds)
   const exactOverlap = actualBuild.filter(a => recIds.has(a.item.id) || a.status === 'keep').length
-  const slotOverlapRatio
-    = exactOverlap / Math.max(1, Math.min(actualBuild.length || 1, recommendedBuild.length || 1))
+  const slotOverlapRatio = recommendedBuild.length > 0
+    ? clamp(exactOverlap / recommendedBuild.length, 0, 1)
+    : 0
 
   const investEfficiency = computeInvestmentEfficiency(investments)
   const threatCoverage = computeThreatCoverageRatio(actualBuild, threatIntensity, preMitigation)

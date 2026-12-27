@@ -14,46 +14,44 @@ import {
 } from '../constants/analysis-thresholds'
 import { clamp } from '../utils/math'
 
-function normalizeRatePct(val: number | null | undefined): number | null {
-  if (typeof val !== 'number' || !Number.isFinite(val))
-    return null
-  return val <= 1
-    ? val * 100
-    : val
-}
-
 /**
- * Estimates a player's approximate percentile (5..95) against p10/p25/p50/p75/p90 anchors.
+ * Estimates a player's approximate percentile against p10/p25/p50/p75/p90 anchors.
+ * Detects fraction `[0, 1]` vs percentage `[0, 100]` scale jointly across all anchors
+ * so small tail values (e.g. `p10 = 0.8%`) never flip scale independently.
  */
 export function estimateMetricPercentile(
   value: number | null,
   bench: PlayerMetricPercentiles | null | undefined,
   isRatePct = false,
 ): number | null {
-  if (value === null || !bench)
+  if (value === null || !Number.isFinite(value) || !bench)
     return null
 
-  const anchors: Array<[number, number]> = []
-  const pushAnchor = (pct: number, raw: number | null) => {
-    const v = isRatePct
-      ? normalizeRatePct(raw)
-      : raw
-    if (v !== null)
-      anchors.push([pct, v])
-  }
-  pushAnchor(10, bench.p10)
-  pushAnchor(25, bench.p25)
-  pushAnchor(50, bench.p50)
-  pushAnchor(75, bench.p75)
-  pushAnchor(90, bench.p90)
-
-  if (anchors.length < 3)
+  const rawPairs: Array<[number, number | null]> = [
+    [10, bench.p10],
+    [25, bench.p25],
+    [50, bench.p50],
+    [75, bench.p75],
+    [90, bench.p90],
+  ]
+  const validPairs = rawPairs.filter(
+    (entry): entry is [number, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]),
+  )
+  if (validPairs.length < 3)
     return null
 
-  if (value <= anchors[0]![1])
-    return 5
-  if (value >= anchors.at(-1)![1])
-    return 95
+  const maxAnchor = Math.max(...validPairs.map(([, v]) => v))
+  const scaleFactor = isRatePct && maxAnchor <= 1
+    ? 100
+    : 1
+  const anchors: Array<[number, number]> = validPairs.map(([pct, v]) => [pct, v * scaleFactor])
+
+  const first = anchors[0]!
+  const last = anchors.at(-1)!
+  if (value <= first[1])
+    return Math.max(1, first[0] - 5)
+  if (value >= last[1])
+    return Math.min(99, last[0] + 5)
 
   for (let i = 0; i < anchors.length - 1; i++) {
     const [pLo, vLo] = anchors[i]!
@@ -151,6 +149,7 @@ function computeCombatScore(params: {
   bossDamage: number
   benchBossDamage: number | null
   teamBossDamage: number
+  teamKills: number
   killParticipationPct: number
   accuracyPercentile: number | null
   maxFalloffPct: number | null
@@ -165,6 +164,7 @@ function computeCombatScore(params: {
     bossDamage,
     benchBossDamage,
     teamBossDamage,
+    teamKills,
     killParticipationPct,
     isBrawlMode,
   } = params
@@ -184,11 +184,11 @@ function computeCombatScore(params: {
       score += clamp(bossRatio * 14, -12, 0)
   }
 
-  // Guard split-pushers: never penalize low KP if objective damage is strong
+  // Guard split-pushers and 0-kill team games: never penalize undefined 0/0 KP
   const isStrongObjectivePusher = !isBrawlMode && benchBossDamage !== null && bossDamage >= benchBossDamage * 1.15
-  if (killParticipationPct < 38 && !isStrongObjectivePusher)
+  if (teamKills > 0 && killParticipationPct < 38 && !isStrongObjectivePusher)
     score -= clamp((38 - killParticipationPct) * 0.45, 0, 10)
-  else if (killParticipationPct >= 58)
+  else if (teamKills > 0 && killParticipationPct >= 58)
     score += Math.min(6, (killParticipationPct - 55) * 0.25)
 
   score += scoreMechanicsDelta(params)
@@ -196,6 +196,7 @@ function computeCombatScore(params: {
 }
 
 function formatCombatSummary(params: {
+  score: number
   damageSharePct: number
   bossDamage: number
   benchBossDamage: number | null
@@ -205,6 +206,7 @@ function formatCombatSummary(params: {
   isBrawlMode: boolean
 }): string {
   const {
+    score,
     damageSharePct,
     bossDamage,
     benchBossDamage,
@@ -224,7 +226,7 @@ function formatCombatSummary(params: {
     return `Низкое давление на объекты (${bossDamage.toLocaleString('ru-RU')} против нормы ${benchBossDamage.toLocaleString('ru-RU')}), при ${damageSharePct}% командного урона по героям.`
   }
 
-  if (accuracyPercentile !== null && accuracyPercentile >= 75) {
+  if (score >= 68 && accuracyPercentile !== null && accuracyPercentile >= 75) {
     return `Сильная боевая реализация: ${damageSharePct}% урона команды, ${killParticipationPct}% участия в киллах, точность в топ-${100 - accuracyPercentile}% ранга.`
   }
 
@@ -281,6 +283,7 @@ export function buildCombatSection(params: {
     bossDamage,
     benchBossDamage,
     teamBossDamage,
+    teamKills,
     killParticipationPct,
     accuracyPercentile,
     maxFalloffPct,
@@ -291,6 +294,7 @@ export function buildCombatSection(params: {
   })
 
   const summary = formatCombatSummary({
+    score,
     damageSharePct,
     bossDamage,
     benchBossDamage,

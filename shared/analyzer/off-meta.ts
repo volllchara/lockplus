@@ -117,8 +117,9 @@ function detectMeleeOffMeta(
     ? outgoingDamage.melee / totalOutDmg
     : 0
   const hasStrongMeleeMix = meleeItemCount >= 1 && meleeDmgShare >= 0.3 && (outgoingDamage?.melee ?? 0) >= 5000
+  const hasItemMeleeCommitment = meleeItemCount >= 2 && (totalOutDmg < 8000 || meleeDmgShare >= 0.18)
 
-  if (meleeItemCount < 2 && !hasStrongMeleeMix)
+  if (!hasItemMeleeCommitment && !hasStrongMeleeMix)
     return null
 
   const detail = hasStrongMeleeMix
@@ -265,7 +266,9 @@ export function buildOffMetaFlair(
       : 'experimental'
   }
   else {
-    const cooked = outcome.won || ((outcome.kills ?? 0) >= (outcome.deaths ?? 0) + 2)
+    const kills = outcome.kills ?? 0
+    const deaths = outcome.deaths ?? 0
+    const cooked = (outcome.won && kills >= deaths) || kills >= deaths + 2
     kind = cooked
       ? 'chef'
       : 'experimental'

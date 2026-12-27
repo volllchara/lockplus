@@ -327,4 +327,93 @@ describe('buildStateConditionedWpaMap', () => {
     expect(aheadEntry.effectiveWpaLow).toBeLessThan(0)
     expect(behindEntry.effectiveWpaLow).toBeGreaterThan(aheadEntry.effectiveWpaLow + 2.5)
   })
+
+  it('shrinks WPA point estimates without negative small-sample collapse and keeps Empirical Bayes lift monotonic', () => {
+    // Positive overall + positive small-sample state must stay positive (no LCB-blend collapse)
+    const overallWpa: ItemWpaEntry[] = [
+      {
+        itemId: 50,
+        wpa: 2.0,
+        wpaLow: 0.67,
+        wpaHigh: 3.33,
+        grade: 'better',
+        purchases: 800,
+        effectivePurchases: 600,
+      },
+    ]
+    const stateWpa: ItemWpaStateEntry[] = [
+      {
+        itemId: 50,
+        bucket: 20,
+        standardError: 2.5,
+        wpa: 2.0,
+        wpaLow: -3.25,
+        wpaHigh: 7.25,
+        grade: 'better',
+        purchases: 20,
+        effectivePurchases: 15,
+      },
+    ]
+    const res = buildStateConditionedWpaMap({
+      overallWpa,
+      stateWpa,
+      economyState: 'behind',
+    })
+    expect(res.get(50)!.effectiveWpaLow).toBeGreaterThan(0.3)
+
+    // Monotonicity: adding a second enemy with positive lift must increase vsDelta
+    const baseStat: ItemStatEntry = {
+      itemId: 10,
+      wins: 5000,
+      losses: 5000,
+      matches: 10000,
+      sold: 0,
+      avgBuyTimeS: 600,
+      avgSellTimeS: 0,
+    }
+    const enemyWeights = new Map<number, number>([
+      [1, 0.5],
+      [2, 0.5],
+    ])
+    const oneEnemy = new Map<number, ItemStatEntry>([
+      [
+        1,
+        {
+          itemId: 10,
+          wins: 580,
+          losses: 420,
+          matches: 1000,
+          sold: 0,
+          avgBuyTimeS: 600,
+          avgSellTimeS: 0,
+        },
+      ],
+    ])
+    const twoEnemies = new Map<number, ItemStatEntry>([
+      ...oneEnemy,
+      [
+        2,
+        {
+          itemId: 10,
+          wins: 530,
+          losses: 470,
+          matches: 1000,
+          sold: 0,
+          avgBuyTimeS: 600,
+          avgSellTimeS: 0,
+        },
+      ],
+    ])
+    const lift1 = computeEmpiricalBayesMatchupLift({
+      baseStat,
+      perEnemyStats: oneEnemy,
+      enemyWeights,
+    })
+    const lift2 = computeEmpiricalBayesMatchupLift({
+      baseStat,
+      perEnemyStats: twoEnemies,
+      enemyWeights,
+    })
+    expect(lift2.vsDelta).toBeGreaterThan(lift1.vsDelta)
+  })
 })

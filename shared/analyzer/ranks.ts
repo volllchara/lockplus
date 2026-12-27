@@ -92,15 +92,33 @@ export function resolveBadgeInfo(
   }
 }
 
+function badgeToOrdinal(badge: number): number {
+  const rawTier = Math.floor(badge / 10)
+  const tier = Math.max(1, Math.min(11, rawTier))
+  const rawSub = rawTier > 11
+    ? 6
+    : (badge % 10 || 1)
+  const sub = Math.max(1, Math.min(6, rawSub))
+  return (tier - 1) * 6 + (sub - 1)
+}
+
+function ordinalToBadge(ordinal: number): number {
+  const safe = Math.max(0, Math.min(65, Math.round(ordinal)))
+  const tier = Math.floor(safe / 6) + 1
+  const sub = (safe % 6) + 1
+  return tier * 10 + sub
+}
+
 export function computeMedianBadge(badges: Array<number | null | undefined>): number | null {
-  const valid = badges
+  const ordinals = badges
     .filter((b): b is number => typeof b === 'number' && Number.isFinite(b) && b >= 11)
+    .map(badgeToOrdinal)
     .sort((a, b) => a - b)
 
-  if (valid.length === 0)
+  if (ordinals.length === 0)
     return null
-  const mid = Math.floor(valid.length / 2)
-  if (valid.length % 2 === 1)
-    return valid[mid]!
-  return Math.round((valid[mid - 1]! + valid[mid]!) / 2)
+  const mid = Math.floor(ordinals.length / 2)
+  if (ordinals.length % 2 === 1)
+    return ordinalToBadge(ordinals[mid]!)
+  return ordinalToBadge((ordinals[mid - 1]! + ordinals[mid]!) / 2)
 }

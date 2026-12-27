@@ -152,7 +152,7 @@ const highlightCards = computed<HighlightCard[]>(() => {
     const rating = ratingByAccount.value.get(ruinerId)
     const label = rating?.verdicts.includes('leaver')
       ? formatVerdictLabel('leaver', rating.abandonMatchTimeS)
-      : 'Руинер'
+      : 'Низкий импакт'
     pushCard(ruinerId, 'ruiner', label, 'danger')
   }
   return cards
@@ -242,7 +242,7 @@ const comparisonBars = computed(() => {
         tone="neutral"
         size="md"
       >
-        Явного руинера нет
+        Критических просадок нет
       </UiBadge>
     </template>
 
@@ -294,7 +294,7 @@ const comparisonBars = computed(() => {
 
         <div v-if="card.reasons.length > 0" class="verdict-card__reasons">
           <p v-if="card.tag === 'ruiner'" class="verdict-card__reasons-title">
-            Почему руинер:
+            Ключевые просадки:
           </p>
           <ul class="verdict-card__list">
             <li v-for="reason in card.reasons" :key="reason">

@@ -67,10 +67,15 @@ describe('ranks helpers (ranks.ts)', () => {
     ])
   })
 
-  it('computes median badge ignoring null/invalid values', () => {
+  it('computes median badge in contiguous base-6 ordinal space ignoring null/invalid values', () => {
     expect(computeMedianBadge([null, undefined, 0, 5])).toBeNull()
     expect(computeMedianBadge([71, 91, 81])).toBe(81)
-    expect(computeMedianBadge([71, 81, 91, 101])).toBe(86)
+    // Middle pair 81 (Oracle I, ord 42) and 91 (Phantom I, ord 48) -> ord 45 = Oracle IV (84)
+    expect(computeMedianBadge([71, 81, 91, 101])).toBe(84)
+    // Adjacent across tier boundary 76 (Archon VI, ord 41) & 81 (Oracle I, ord 42) -> valid badge (never 79)
+    expect([76, 81]).toContain(computeMedianBadge([76, 81]))
+    // 76 (ord 41) & 84 (ord 45) -> ord 43 = Oracle II (82)
+    expect(computeMedianBadge([76, 84])).toBe(82)
   })
 
   it('quantizes rank badges to their tier start (11, 21, ..., 111)', () => {

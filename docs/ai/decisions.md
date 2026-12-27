@@ -104,3 +104,48 @@ Deadlock API (`api.deadlock-api.com`) shares a ClickHouse read-bytes budget and 
 
 - Positive: Keeps SSR HTML and `/api/match/[id]` fast and compact; avoids unnecessary replay serialization when deep-linking to `?player=...`; surfaces clear losing-team underperformers with numerical proof.
 - Trade-offs / Risks: Replay panel shows a brief client skeleton on initial overview load while `/api/match/[id]/replay` resolves from cached match metadata; slightly higher sensitivity on `"Руинер"` requires keeping explicit `ruinReasons` visible.
+
+---
+
+## ADR-0004: Unified Linear-Attribution "Низкий импакт" Verdict and Cross-Analyzer Mathematical Calibration
+
+- **Date**: 2026-12-27
+- **Status**: accepted
+- **Scope**: `shared/analyzer/*`, `shared/constants/analysis-thresholds.ts`, `server/utils/deadlock/analytics.ts`, `app/utils/formatters.ts`, `app/widgets/match/`
+- **Supersedes**: partially supersedes ADR-0001 and ADR-0003 (replaces `"Руинер"` UI copy and binary trigger rules with unified linear-attribution `"Низкий импакт"` detection)
+
+### Context
+
+Live match audits (e.g., match `159454621`) and a full mathematical review across `shared/analyzer/` exposed structural defects in the dual-model verdict system and supporting statistical estimators:
+1. **Inverted outlier gate (`match-ratings.ts`)**: checking `isStandardCandidate` before `isLosingOutlier` assigned `minNeeded = 2` instead of `1` to severe losing-team outliers (e.g., `score = 32, delta = -13`), missing the worst performer while flagging borderline `C-` (`38, delta = -7`) players on weak secondary triggers (`-1 952` gold death loss, `2` pre-objective deaths, or printing `"56% KP"` as a negative reason).
+2. **Harsh non-analytical UI label**: `"Руинер"` / `"Почему руинер:"` clashed with the professional coaching tone of `LOCK+`.
+3. **Upstream & cross-module statistical biases**: unclipped post-match `deathDurationS` inflated tavern time; one-sided `preObjPenalty` biased `survival` mean z-scores downward (`meanZ = -0.45`); `analytics.ts` fabricated `matches = 120` and fell back to `player_healing_per_min` (self-heal) for `teammateHealingPerMin`; `ranks.ts` linearly averaged non-contiguous base-6/base-10 badges; `candidate-pool.ts` and `coaching.ts` subtracted `wilsonLowerBound` across unequal sample sizes; `optimizer.ts` risked `0 / -0 = NaN` in NPMI and over-stated single-item shred (`36/26 > 1`); `matchup-bayes.ts` linearly blended LCBs instead of point estimates and violated monotonicity on partial enemy coverage.
+
+### Decision
+
+1. **Professional UI Terminology (Backward-Compatible API Contract)**:
+   - User-facing labels MUST display **`"Низкий импакт"`** (badge), **`"Ключевые просадки:"`** (reason list heading), **`"Просадка: ..."`** (roster inline summary), and **`"Критических просадок нет"`** (empty-state badge), while preserving **`"Ливнул MM:SS"`** for primary leavers.
+   - Internal DTO and type identifiers (`PlayerVerdictTag = 'ruiner'`, `isRuiner`, `ruinReasons`, `ruinerAccountIds`) SHOULD remain unchanged to avoid breaking API/DTO contracts.
+2. **Unified Two-Axis Robust Gate & Linear-Attribution Evidence (`match-ratings.ts`)**:
+   - Non-leaver `"Низкий импакт"` verdicts MUST be derived from the same weighted 6-pillar model as the rating (`score` and exact linear pillar contributions `deltaPts = 16 * w_k * z_k / compScale`), replacing the disconnected binary `RUINER_*` trigger rules.
+   - Qualification gates:
+     - Losing team: `score <= 40` (`Z <= -1.0`) AND unrounded `score - teamMedian <= -10` AND confirmed pillar deficit (`worstPillarPts <= -3.5`, `sumNegativePillarPts <= -10`).
+     - Winning team: `score <= 34` AND `score - teamMedian <= -14` AND confirmed pillar deficit.
+     - Cardinality control: at most `2` non-leavers per team; the 2nd candidate MUST additionally satisfy `score <= 34` AND `score - teamMedian <= -14`.
+   - `ruinReasons` MUST list the top 2-3 negative weighted pillars with exact point impact (`-X.X б.`) and include ONLY sub-metrics whose own z-score is negative (`< -0.5`), eliminating contradictory text.
+   - `buildRatingFactors` MUST rank positive/negative factors by weighted point impact (`deltaPts`) rather than unweighted `z`.
+3. **Cross-Analyzer Mathematical Invariants**:
+   - Post-match respawn timers MUST be clipped to `Math.max(0, match.durationS - gameTimeS)` across ratings, overview, and coaching.
+   - Hero benchmarks MUST NOT fabricate sample counts or fall back `teammateHealingPerMin` to self-inclusive `player_healing_per_min`; `computeBlendedZ` MUST normalize blended variance (`RATING_BLEND_VAR_SCALE`).
+   - `computeMedianBadge` MUST operate in contiguous base-6 ordinal space (`0..65`).
+   - Small-sample lift estimators (`candidate-pool.ts`, `matchup-bayes.ts`, `coaching.ts`) MUST use Empirical Bayes point shrinkage or two-proportion z-tests instead of subtracting Wilson lower bounds across unequal sample sizes.
+
+### Alternatives Considered
+
+- **Option A (Leave-One-Out Team Mean `LOO-mean` + linear deficit index `0.55*(56-S) + 0.45*(looMean-S)`)**: rejected after stress-testing showed 0% breakdown point (two smurf teammates `[40, 41, 41, 42, 90, 95]` caused false positives), whereas `teamMedian` has ~50% breakdown point and separates true outliers cleanly.
+- **Option B (Recommended - Two-axis `score` + `teamMedian` gate with linear `deltaPts` attribution)**: immune to both uniform stomps and 1-2 smurf teammates, zero contradictions between rating and reasons, and requires no arbitrary cross-axis linear weights.
+
+### Consequences
+
+- Positive: Ratings, factors, and `"Низкий импакт"` cards are mathematically self-consistent; eliminates toxic labeling, false-positive `C-` flags, `NaN`/clamp edge cases, and small-sample Wilson bias across the analyzer pipeline.
+- Trade-offs / Risks: Slightly stricter flagging on borderline `C-` matches by design; requires updating unit tests whenever statistical thresholds are recalibrated.

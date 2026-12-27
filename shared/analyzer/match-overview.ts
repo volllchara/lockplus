@@ -376,15 +376,19 @@ export function computeFlexSlotDeficitMinutes(match: NormalizedMatch): [number, 
   ]
 }
 
-function sumLanePlayersAt9m(players: MatchPlayer[]): { netWorth: number, earlyDeaths: number } {
+function sumLanePlayersAt9m(players: MatchPlayer[]): { netWorth: number, sampledCount: number, earlyDeaths: number } {
   let netWorth = 0
+  let sampledCount = 0
   let earlyDeaths = 0
   for (const p of players) {
     const snap = interpolateSnapshotAtTime(p.statSnapshots, LANE_PHASE_CUTOFF_S)
-    netWorth += Math.round(snap?.netWorth ?? 0)
+    if (snap) {
+      netWorth += Math.round(snap.netWorth)
+      sampledCount += 1
+    }
     earlyDeaths += (p.deathDetails ?? []).filter(d => d.gameTimeS <= LANE_PHASE_CUTOFF_S).length
   }
-  return { netWorth, earlyDeaths }
+  return { netWorth, sampledCount, earlyDeaths }
 }
 
 function buildSingleLaneSummary(
@@ -395,7 +399,13 @@ function buildSingleLaneSummary(
 ): MatchLaneSummary {
   const s0 = sumLanePlayersAt9m(group.team0)
   const s1 = sumLanePlayersAt9m(group.team1)
-  const netWorthDiffAt9m = s0.netWorth - s1.netWorth
+  const hasComparableSamples = s0.sampledCount > 0 && s1.sampledCount > 0
+  const netWorthDiffAt9m = hasComparableSamples
+    ? Math.round(
+        ((s0.netWorth / s0.sampledCount) - (s1.netWorth / s1.sampledCount))
+        * Math.min(s0.sampledCount, s1.sampledCount),
+      )
+    : 0
   const { outcome, eventTimeS } = resolveGuardianOutcome(match, 0, laneIndex)
   const guardianWinner: 0 | 1 | null = outcome === 'destroyed_first'
     ? 0
@@ -409,9 +419,9 @@ function buildSingleLaneSummary(
       ? -400
       : 0
   const effectiveDiff = netWorthDiffAt9m + guardianBonus
-  const winner: 0 | 1 | null = effectiveDiff >= 900
+  const winner: 0 | 1 | null = hasComparableSamples && effectiveDiff >= 900
     ? 0
-    : effectiveDiff <= -900
+    : hasComparableSamples && effectiveDiff <= -900
       ? 1
       : null
 
@@ -597,7 +607,11 @@ function accumulatePlayerIntoTeam(
   t.permanentBuffs += (p.buffs ?? []).filter(b => b.isPermanent).reduce((s, b) => s + b.count, 0)
 
   for (const d of p.deathDetails ?? []) {
-    t.totalDeadTimeS += Math.round(d.deathDurationS)
+    const effectiveDeadS = Math.min(
+      Math.max(0, d.deathDurationS),
+      Math.max(0, match.durationS - d.gameTimeS),
+    )
+    t.totalDeadTimeS += Math.round(effectiveDeadS)
     if (d.gameTimeS > MID_PHASE_CUTOFF_S)
       t.lateDeaths += 1
     if (!isBrawlMode && overlapsEnemyMidBossKill(d.gameTimeS, d.deathDurationS, match, p.team))
@@ -806,6 +820,9 @@ function addCombatAndTavernCauses(params: {
   const deadGapS = own.totalDeadTimeS - enemy.totalDeadTimeS
   const lateDeathGap = own.lateDeaths - enemy.lateDeaths
   if (deadGapS >= 120 || lateDeathGap >= 4) {
+    const metricLabel = deadGapS > 0
+      ? `+${formatDurationShort(deadGapS)} в таверне`
+      : `+${lateDeathGap} поздних смертей`
     causes.push({
       id: 'tavern-time',
       category: 'combat',
@@ -813,7 +830,7 @@ function addCombatAndTavernCauses(params: {
         ? 'high'
         : 'medium',
       title: 'Критичное время в таверне и поздние смерти',
-      metricLabel: `+${formatDurationShort(Math.max(0, deadGapS))} в таверне`,
+      metricLabel,
       detail: `Команда провела в таверне ${formatDurationShort(own.totalDeadTimeS)} против ${formatDurationShort(enemy.totalDeadTimeS)} (смертей после 20:00: ${own.lateDeaths} против ${enemy.lateDeaths}).`,
       impactScore: Math.round(Math.max(0, deadGapS) / 5 + Math.max(0, lateDeathGap) * 6),
     })
@@ -835,8 +852,9 @@ function addCombatAndTavernCauses(params: {
   }
 
   const healGap = enemy.playerHealing - own.playerHealing
-  const antiHealRatio = enemy.playerHealing > 0
-    ? own.healPrevented / enemy.playerHealing
+  const grossEnemyHeal = enemy.playerHealing + own.healPrevented
+  const antiHealRatio = grossEnemyHeal > 0
+    ? own.healPrevented / grossEnemyHeal
     : 1
   if (enemy.playerHealing >= 25000 && healGap >= 10000 && antiHealRatio < 0.25) {
     causes.push({

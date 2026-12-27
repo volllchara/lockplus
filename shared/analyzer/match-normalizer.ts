@@ -237,11 +237,12 @@ export function sliceDamageMatrixSeries(
   }
 
   const offset = Math.max(0, sampleTimesS.length - values.length)
+  const valStart = Math.max(0, values.length - sampleTimesS.length)
   let valAtLane = 0
   let valAtMid = 0
 
-  for (let j = 0; j < values.length; j++) {
-    const t = sampleTimesS[offset + j]
+  for (let j = valStart; j < values.length; j++) {
+    const t = sampleTimesS[offset + (j - valStart)]
     if (t === undefined)
       continue
     const val = values[j] ?? 0
@@ -253,9 +254,11 @@ export function sliceDamageMatrixSeries(
     }
   }
 
-  const laneValue = Math.max(0, valAtLane)
-  const midValue = Math.max(0, valAtMid - laneValue)
-  const lateValue = Math.max(0, finalValue - Math.max(laneValue, valAtMid))
+  const clampedFinal = Math.max(0, finalValue)
+  const laneValue = Math.min(clampedFinal, Math.max(0, valAtLane))
+  const cappedMid = Math.min(clampedFinal, Math.max(laneValue, valAtMid))
+  const midValue = cappedMid - laneValue
+  const lateValue = Math.max(0, clampedFinal - cappedMid)
 
   return {
     finalValue,
@@ -445,7 +448,7 @@ export function normalizeMidBossEvents(
 }
 
 function decodeAbilityLevelFromUpgradeInfo(upgradeInfo: number | undefined): number {
-  const mask = (upgradeInfo ?? 0) >>> 16
+  const mask = ((upgradeInfo ?? 0) >>> 16) & 0xF
   if (mask === 1)
     return 1
   if (mask === 3)
@@ -696,13 +699,21 @@ export function extractPlayerCustomStats(
   }
 }
 
-function countShiftMatches(dropIndices: number[], deathIdxSet: number[], shift: number): number {
-  let matches = 0
+function scoreShiftAlignment(dropIndices: number[], deathIdxSet: number[], shift: number): number {
+  let score = 0
   for (const dIdx of deathIdxSet) {
-    if (dropIndices.some(drop => Math.abs(drop + shift - dIdx) <= 1))
-      matches += 1
+    let bestDelta = 2
+    for (const drop of dropIndices) {
+      const delta = Math.abs(drop + shift - dIdx)
+      if (delta < bestDelta)
+        bestDelta = delta
+    }
+    if (bestDelta === 0)
+      score += 3
+    else if (bestDelta === 1)
+      score += 1
   }
-  return matches
+  return score
 }
 
 function findBestPathShift(
@@ -723,16 +734,16 @@ function findBestPathShift(
 
   const deathIdxSet = deathTimesS.map(t => Math.round(t / intervalS))
   let bestShift = 0
-  let bestMatches = -1
+  let bestScore = -1
 
   for (let shift = -15; shift <= 15; shift++) {
-    const matches = countShiftMatches(dropIndices, deathIdxSet, shift)
-    if (matches > bestMatches || (matches === bestMatches && Math.abs(shift) < Math.abs(bestShift))) {
-      bestMatches = matches
+    const score = scoreShiftAlignment(dropIndices, deathIdxSet, shift)
+    if (score > bestScore || (score === bestScore && Math.abs(shift) < Math.abs(bestShift))) {
+      bestScore = score
       bestShift = shift
     }
   }
-  return bestMatches > 0
+  return bestScore > 0
     ? bestShift
     : 0
 }
@@ -754,8 +765,15 @@ function decodeSinglePlayerPath(params: {
   const { entry, deathTimesS, intervalS, stepS, durationS, xMin, xSpan, yMin, ySpan, xRes, yRes, radius } = params
   const xArr = entry.x_pos
   const yArr = entry.y_pos
-  if (typeof entry.player_slot !== 'number' || !Array.isArray(xArr) || !Array.isArray(yArr) || xArr.length === 0)
+  if (
+    typeof entry.player_slot !== 'number'
+    || !Array.isArray(xArr)
+    || !Array.isArray(yArr)
+    || xArr.length === 0
+    || yArr.length === 0
+  ) {
     return null
+  }
 
   const health = Array.isArray(entry.health)
     ? entry.health

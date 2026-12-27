@@ -318,4 +318,34 @@ describe('normalizePlayerItemsAndAbilities', () => {
     expect(custom?.tempPowerUps).toBe(3)
     expect(custom?.comebackGold).toBe(1400)
   })
+
+  it('masks upper bits when decoding ability level and preserves conservation in sliceDamageMatrixSeries', () => {
+    const { abilityOrder } = normalizePlayerItemsAndAbilities([
+      {
+        item_id: 2001,
+        game_time_s: 30,
+        upgrade_id: 0,
+        // Bit 20 flag set alongside level 1 (bit 16) and level 4 (bits 16..19)
+        upgrade_info: (1 << 16) | (1 << 20),
+        flags: 0,
+        sold_time_s: 0,
+      },
+      {
+        item_id: 2001,
+        game_time_s: 400,
+        upgrade_id: 990123,
+        upgrade_info: (15 << 16) | (1 << 20),
+        flags: 0,
+        sold_time_s: 0,
+      },
+    ])
+    expect(abilityOrder).toEqual([
+      { abilityId: 2001, gameTimeS: 30, level: 1 },
+      { abilityId: 2001, gameTimeS: 400, level: 4 },
+    ])
+
+    // Non-monotonic series must still conserve laneValue + midValue + lateValue === finalValue
+    const sliced = sliceDamageMatrixSeries([100, 80, 50], [300, 900, 1500])
+    expect((sliced.laneValue ?? 0) + (sliced.midValue ?? 0) + (sliced.lateValue ?? 0)).toBe(sliced.finalValue)
+  })
 })

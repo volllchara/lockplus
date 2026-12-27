@@ -112,8 +112,10 @@ export function computeEffectiveHp(params: {
   const bMult = Math.max(0.15, 1 - bulletResistPct / 100)
   const sMult = Math.max(0.15, 1 - spiritResistPct / 100)
   const mMult = Math.max(0.15, 1 - meleeResistPct / 100)
-  const wSum = Math.max(1e-6, weights.bullet + weights.spirit + weights.melee)
-  const effDamageMult = (weights.bullet * bMult + weights.spirit * sMult + weights.melee * mMult) / wSum
+  const rawWeightSum = weights.bullet + weights.spirit + weights.melee
+  if (rawWeightSum <= 1e-6)
+    return Math.round(maxHealth + Math.max(0, barrier))
+  const effDamageMult = (weights.bullet * bMult + weights.spirit * sMult + weights.melee * mMult) / rawWeightSum
   return Math.round(maxHealth / Math.max(0.15, effDamageMult) + Math.max(0, barrier))
 }
 
@@ -123,8 +125,8 @@ export function computeEffectiveHp(params: {
 export function computeAdditiveShredDpsGainPct(targetResistPct: number, shredPct: number): number {
   if (shredPct <= 0)
     return 0
-  const baseMult = Math.max(0.15, 1 - targetResistPct / 100)
-  const shreddedMult = Math.min(1.5, 1 - (targetResistPct - shredPct) / 100)
+  const baseMult = Math.min(1.5, Math.max(0.15, 1 - targetResistPct / 100))
+  const shreddedMult = Math.min(1.5, Math.max(0.15, 1 - (targetResistPct - shredPct) / 100))
   return Number((((shreddedMult / baseMult) - 1) * 100).toFixed(2))
 }
 

@@ -301,6 +301,21 @@ function collectFinalChainIds(finalIds: Set<number>, upgradeGraph: UpgradeGraph)
   return result
 }
 
+function isEligibleTempBridgeItem(
+  item: CatalogItem,
+  draftById: Map<number, DraftStep>,
+  finalIds: Set<number>,
+  finalChainIds: Set<number>,
+  upgradeGraph: UpgradeGraph,
+): boolean {
+  if (!item.shopable || item.tier !== 1 || item.cost <= 0 || item.cost > 1000)
+    return false
+  if (draftById.has(item.id) || finalChainIds.has(item.id))
+    return false
+  const itemAncestors = upgradeGraph.ancestorsById.get(item.id)
+  return !(itemAncestors && [...finalIds].some(fid => itemAncestors.has(fid)))
+}
+
 function appendTemporaryLaneBridgeItems(params: {
   draftById: Map<number, DraftStep>
   finalIds: Set<number>
@@ -341,15 +356,13 @@ function appendTemporaryLaneBridgeItems(params: {
   const tempCandidates: Array<{ item: CatalogItem, score: number, reason: string }> = []
 
   for (const item of Object.values(catalog.items)) {
-    if (!item.shopable || item.tier !== 1 || item.cost <= 0 || item.cost > 1000 || draftById.has(item.id))
-      continue
-    if (finalChainIds.has(item.id))
-      continue
-    const itemAncestors = upgradeGraph.ancestorsById.get(item.id)
-    if (itemAncestors && [...finalIds].some(fid => itemAncestors.has(fid)))
+    if (!isEligibleTempBridgeItem(item, draftById, finalIds, finalChainIds, upgradeGraph))
       continue
 
-    const earlyMatches = col0MatchesById.get(item.id) ?? baselineStats.get(item.id)?.matches ?? 0
+    // Only divide column-0 flow counts by col0Reached; never mix all-match baselineStats into col-0 denominator
+    const earlyMatches = col0Reached > 0
+      ? (col0MatchesById.get(item.id) ?? 0)
+      : (baselineStats.get(item.id)?.matches ?? 0)
     if (col0Reached > 0 && earlyMatches === 0 && !laneStats.has(item.id))
       continue
 
@@ -434,11 +447,20 @@ function sortDraftsTopologically(
 interface SlotTracker {
   activeSlotCount: number
   tempQueue: CatalogItem[]
+  availablePrereqIds: Set<number>
 }
 
-function advanceSlotTracker(draft: DraftStep, tracker: SlotTracker, targetSlots: number): string | null {
-  if (draft.action === 'upgrade') {
-    tracker.activeSlotCount = Math.max(1, tracker.activeSlotCount - Math.max(0, draft.prereqItems.length - 1))
+function advanceSlotTracker(
+  draft: DraftStep,
+  consumedPrereqs: CatalogItem[],
+  tracker: SlotTracker,
+  targetSlots: number,
+): string | null {
+  if (draft.action === 'upgrade' && consumedPrereqs.length > 0) {
+    for (const p of consumedPrereqs)
+      tracker.availablePrereqIds.delete(p.id)
+    tracker.activeSlotCount = Math.max(1, tracker.activeSlotCount - Math.max(0, consumedPrereqs.length - 1))
+    tracker.availablePrereqIds.add(draft.item.id)
     return null
   }
   let replacesTempItem: string | null = null
@@ -449,13 +471,14 @@ function advanceSlotTracker(draft: DraftStep, tracker: SlotTracker, targetSlots:
 
   if (draft.action === 'temporary')
     tracker.tempQueue.push(draft.item)
+  tracker.availablePrereqIds.add(draft.item.id)
   return replacesTempItem
 }
 
-function computeIncrementalStepCost(draft: DraftStep): number {
-  if (draft.action !== 'upgrade' || draft.prereqItems.length === 0)
+function computeIncrementalStepCost(draft: DraftStep, consumedPrereqs: CatalogItem[]): number {
+  if (draft.action !== 'upgrade' || consumedPrereqs.length === 0)
     return draft.item.cost
-  const prereqCostSum = draft.prereqItems.reduce((sum, p) => sum + p.cost, 0)
+  const prereqCostSum = consumedPrereqs.reduce((sum, p) => sum + p.cost, 0)
   return Math.max(0, draft.item.cost - prereqCostSum)
 }
 
@@ -466,14 +489,21 @@ function materializePurchaseSteps(
 ): PurchaseStep[] {
   const steps: PurchaseStep[] = []
   const stageOrder: PurchaseStepStage[] = ['lane', 'early_mid', 'mid', 'late']
-  const tracker: SlotTracker = { activeSlotCount: 0, tempQueue: [] }
+  const tracker: SlotTracker = {
+    activeSlotCount: 0,
+    tempQueue: [],
+    availablePrereqIds: new Set(),
+  }
   let cumulativeSouls = 0
   let maxStageIdx = 0
 
   for (let i = 0; i < ordered.length; i++) {
     const d = ordered[i]!
-    const incrementalCost = computeIncrementalStepCost(d)
-    const replacesTempItem = advanceSlotTracker(d, tracker, targetSlots)
+    const consumedPrereqs = d.action === 'upgrade'
+      ? d.prereqItems.filter(p => tracker.availablePrereqIds.has(p.id))
+      : []
+    const incrementalCost = computeIncrementalStepCost(d, consumedPrereqs)
+    const replacesTempItem = advanceSlotTracker(d, consumedPrereqs, tracker, targetSlots)
 
     cumulativeSouls += incrementalCost
     const stageIdx = Math.max(maxStageIdx, stageOrder.indexOf(classifyStepStage(d.item, d.action, cumulativeSouls)))

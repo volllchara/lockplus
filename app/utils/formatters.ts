@@ -188,7 +188,7 @@ export function formatVerdictLabel(verdict: PlayerVerdictTag, abandonMatchTimeS?
   if (verdict === 'svp')
     return 'SVP'
   if (verdict === 'ruiner')
-    return 'Руинер'
+    return 'Низкий импакт'
   if (verdict === 'leaver') {
     return abandonMatchTimeS && abandonMatchTimeS > 0
       ? `Ливнул ${formatDuration(abandonMatchTimeS)}`

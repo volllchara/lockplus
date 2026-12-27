@@ -267,7 +267,7 @@ const SHOP_FILTER_RULES: Array<{ match: RegExp, tag: CounterThreatKey, weight: n
   { match: /silence|stun|grounded|disarm|knockdown|root|curse|immobilize/i, tag: 'anti_mobility', weight: 0.72 },
 ]
 
-const SUSTAIN_FILTER_RE = /lifesteal|heal|regen|sustain/i
+const SUSTAIN_FILTER_RE = /lifesteal|heal(?!th)|regen|sustain/i
 
 const ACTIVE_ANTI_CC_WEIGHTS: Record<string, number> = {
   upgrade_unstoppable: 1.0,

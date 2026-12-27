@@ -153,8 +153,11 @@ export function aggregateFlowData(
       continue
 
     const colReached = flowData.reachedPerColumn[node.column] || 1
-    const colWins = flowData.reachedWinsPerColumn[node.column] || 0
-    const delta = node.adjustedWinRate - colWins / colReached
+    const rawColWins = flowData.reachedWinsPerColumn[node.column]
+    const colBaseWr = typeof rawColWins === 'number' && colReached > 0
+      ? rawColWins / colReached
+      : 0.5
+    const delta = node.adjustedWinRate - colBaseWr
 
     const cur = result.get(node.itemId) ?? {
       matches: 0,
@@ -361,14 +364,12 @@ function resolveMatchupSignal(params: {
     }
   }
 
+  const pBase = bs && bs.matches > 0
+    ? (bs.wins + 10) / (bs.matches + 20)
+    : 0.5
   const vsDelta
     = vs && bs && vs.matches >= MIN_MATCHES_FOR_TRUST
-      ? (vs.matches / (vs.matches + 300))
-      * clamp(
-        wilsonLowerBound(vs.wins, vs.matches) - wilsonLowerBound(bs.wins, bs.matches),
-        -0.04,
-        0.04,
-      )
+      ? clamp((vs.wins + 300 * pBase) / (vs.matches + 300) - pBase, -0.04, 0.04)
       : 0
   const matchupWinRate
     = vs && vs.matches >= MIN_MATCHES_FOR_TRUST
@@ -422,8 +423,9 @@ function computeLaneDelta(
 ): number {
   if (!ls || !bs || item.tier > 2 || ls.matches < MIN_LANE_MATCHES_FOR_TRUST)
     return 0
-  const lift = wilsonLowerBound(ls.wins, ls.matches) - wilsonLowerBound(bs.wins, bs.matches)
-  return (ls.matches / (ls.matches + 120)) * clamp(lift, -0.035, 0.035)
+  const pBase = (bs.wins + 10) / (bs.matches + 20)
+  const shrunkLaneWr = (ls.wins + 120 * pBase) / (ls.matches + 120)
+  return clamp(shrunkLaneWr - pBase, -0.035, 0.035)
 }
 
 function shouldIncludeInSearchPool(params: {
@@ -448,7 +450,7 @@ function shouldIncludeInSearchPool(params: {
     budget,
     maxT4Count,
   } = params
-  if (item.tier === 4 && maxT4Count === 0)
+  if (item.tier >= 4 && maxT4Count === 0)
     return false
   if (!hasStats)
     return true
@@ -584,7 +586,7 @@ function buildSingleCandidate(
     ? wpa
     : null
   const wpaSignal = validWpa
-    ? (validWpa.effectivePurchases / (validWpa.effectivePurchases + 120)) * clamp(validWpa.effectiveWpaLow / 100, -0.04, 0.04)
+    ? clamp(validWpa.effectiveWpaLow / 100, -0.04, 0.04)
     : 0
 
   const matchup = resolveMatchupSignal({
@@ -694,11 +696,12 @@ function selectStratifiedSearchPool(
       pushUnique(cand)
   }
 
+  // Fill high tiers first so late-game T3/T4 power spikes are never starved by T1/T2 items
   const tierQuotas: Array<[number, number]> = [
-    [1, 8],
-    [2, 12],
-    [3, 12],
-    [4, 12],
+    [4, 10],
+    [3, 10],
+    [2, 10],
+    [1, 6],
   ]
   for (const [tier, quota] of tierQuotas)
     addTierQuotaCandidates(sorted, tier, quota, picked, pushUnique)

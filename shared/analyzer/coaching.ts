@@ -66,6 +66,63 @@ function lerpOpt(a: number | undefined, b: number | undefined, t: number): numbe
   return a + (b - a) * t
 }
 
+function scaleOpt(val: number | undefined, factor: number): number | undefined {
+  return val !== undefined
+    ? val * factor
+    : undefined
+}
+
+/**
+ * Scales cumulative benchmark fields proportionally when `match.durationS` extends
+ * beyond the reliable performance curve endpoints, preventing 35m benchmarks from
+ * being compared raw against 50m match totals.
+ */
+function scaleEndBenchToDuration(
+  endBench: PerformanceCurvePoint | null,
+  matchDurationS: number,
+): PerformanceCurvePoint | null {
+  if (!endBench || endBench.gameTimeS <= 0 || Math.abs(matchDurationS - endBench.gameTimeS) <= 30)
+    return endBench
+  const factor = clamp(matchDurationS / endBench.gameTimeS, 0.5, 1.6)
+  return {
+    ...endBench,
+    gameTimeS: matchDurationS,
+    netWorthAvg: endBench.netWorthAvg * factor,
+    netWorthStd: endBench.netWorthStd * factor,
+    killsAvg: scaleOpt(endBench.killsAvg, factor),
+    assistsAvg: scaleOpt(endBench.assistsAvg, factor),
+    creepKillsAvg: endBench.creepKillsAvg * factor,
+    creepKillsStd: scaleOpt(endBench.creepKillsStd, factor),
+    neutralKillsAvg: endBench.neutralKillsAvg * factor,
+    neutralKillsStd: scaleOpt(endBench.neutralKillsStd, factor),
+    deniesAvg: endBench.deniesAvg * factor,
+    deniesStd: scaleOpt(endBench.deniesStd, factor),
+    playerDamageAvg: endBench.playerDamageAvg * factor,
+    playerDamageStd: scaleOpt(endBench.playerDamageStd, factor),
+    bossDamageAvg: endBench.bossDamageAvg * factor,
+    bossDamageStd: scaleOpt(endBench.bossDamageStd, factor),
+    bossKillsAvg: scaleOpt(endBench.bossKillsAvg, factor),
+    deathsAvg: endBench.deathsAvg * factor,
+    deathsStd: scaleOpt(endBench.deathsStd, factor),
+    playerHealingAvg: scaleOpt(endBench.playerHealingAvg, factor),
+    goldLaneCreepAvg: endBench.goldLaneCreepAvg * factor,
+    goldLaneCreepOrbsAvg: scaleOpt(endBench.goldLaneCreepOrbsAvg, factor),
+    goldNeutralCreepAvg: endBench.goldNeutralCreepAvg * factor,
+    goldNeutralCreepOrbsAvg: scaleOpt(endBench.goldNeutralCreepOrbsAvg, factor),
+    goldPlayerAvg: scaleOpt(endBench.goldPlayerAvg, factor),
+    goldPlayerOrbsAvg: scaleOpt(endBench.goldPlayerOrbsAvg, factor),
+    goldBreakableAvg: endBench.goldBreakableAvg * factor,
+    goldTreasureAvg: scaleOpt(endBench.goldTreasureAvg, factor),
+    goldBossAvg: endBench.goldBossAvg * factor,
+    goldBossOrbAvg: scaleOpt(endBench.goldBossOrbAvg, factor),
+    goldDeathLossAvg: scaleOpt(endBench.goldDeathLossAvg, factor),
+    goldDeniedAvg: scaleOpt(endBench.goldDeniedAvg, factor),
+    permanentBuffsAvg: endBench.permanentBuffsAvg !== null
+      ? endBench.permanentBuffsAvg * factor
+      : null,
+  }
+}
+
 function interpolateCurvePoint(
   sortedCurve: PerformanceCurvePoint[],
   targetTimeS: number,
@@ -480,8 +537,11 @@ function buildEconomySection(params: {
   } = params
   const durationMin = Math.max(1, match.durationS / 60)
   const soulsPerMin = Math.round(player.netWorth / durationMin)
+  const benchDurMin = endBench && endBench.gameTimeS > 0
+    ? Math.max(1, endBench.gameTimeS / 60)
+    : durationMin
   const benchSoulsPerMin = endBench
-    ? Math.round(endBench.netWorthAvg / durationMin)
+    ? Math.round(endBench.netWorthAvg / benchDurMin)
     : null
   const netWorthZScore = endBench && endBench.netWorthStd > 100
     ? Number(((player.netWorth - endBench.netWorthAvg) / endBench.netWorthStd).toFixed(2))
@@ -622,17 +682,22 @@ function evaluateSingleItemImbue(
     return null
 
   const playerRow = candidates.find(r => r.abilityId === playerAbilityId)
-  const playerWr = playerRow
-    ? Number(((playerRow.wins / playerRow.matches) * 100).toFixed(1))
-    : null
-  const playerWilson = playerRow
-    ? wilsonLowerBound(playerRow.wins, playerRow.matches)
-    : 0
-  const wrGapPct = playerWr !== null
-    ? Number((best.winRatePct - playerWr).toFixed(1))
+  if (!playerRow || playerRow.matches < MIN_IMBUE_MATCHES)
+    return null
+
+  const pBest = best.wins / best.matches
+  const pPlayer = playerRow.wins / playerRow.matches
+  const playerWr = Number((pPlayer * 100).toFixed(1))
+  const wrGapPct = Number((best.winRatePct - playerWr).toFixed(1))
+  const seDiff = Math.sqrt(
+    (pBest * (1 - pBest)) / best.matches
+    + (pPlayer * (1 - pPlayer)) / playerRow.matches,
+  )
+  const zDiff = seDiff > 1e-6
+    ? (pBest - pPlayer) / seDiff
     : 0
 
-  if (playerWr !== null && (wrGapPct < 2.5 || best.wilson - playerWilson < 0.015))
+  if (wrGapPct < 2.5 || zDiff < 1.645)
     return null
 
   return {
@@ -712,6 +777,8 @@ function formatAbilitiesSummary(params: {
     return `Первой до T3 прокачана "${maxedFirstName}".`
   if (maxedFirstAbilityId === metaBestMaxFirst.abilityId)
     return `Оптимальный первый макс: ${maxedFirstName} (${metaBestMaxFirst.winRatePct}% WR на ранге).`
+  if (playerChoiceRow && playerChoiceRow.winRatePct >= metaBestMaxFirst.winRatePct - 0.5)
+    return `Рабочий первый макс: "${maxedFirstName}" (${playerChoiceRow.winRatePct}% WR на уровне меты).`
   const choiceWr = playerChoiceRow
     ? ` (${playerChoiceRow.winRatePct}% WR)`
     : ''
@@ -738,9 +805,10 @@ function computeAbilitiesScore(params: {
   let score = 74
   if (!isBrawlMode && playerChoiceRow && metaBestMaxFirst) {
     const wrGap = metaBestMaxFirst.winRatePct - playerChoiceRow.winRatePct
-    score += playerChoiceRow.abilityId === metaBestMaxFirst.abilityId
-      ? 14
-      : -clamp(wrGap * 3.2, 0, 20)
+    if (playerChoiceRow.abilityId === metaBestMaxFirst.abilityId || wrGap <= 0.5)
+      score += 14
+    else
+      score += clamp(12 - wrGap * 4.0, -20, 10)
   }
   if (imbueAuditsCount > 0)
     score -= Math.min(8, imbueAuditsCount * 4)
@@ -1044,7 +1112,10 @@ function buildPositioningSection(params: {
   deaths.forEach((d, idx) => {
     const phase = classifyDeathPhase(d.gameTimeS)
     deathsByPhase[phase] += 1
-    totalDeadTimeS += d.deathDurationS
+    totalDeadTimeS += Math.min(
+      Math.max(0, d.deathDurationS),
+      Math.max(0, match.durationS - d.gameTimeS),
+    )
     if (d.timeToKillS > 0) {
       ttkSum += d.timeToKillS
       ttkCount += 1
@@ -1199,7 +1270,10 @@ export function buildMatchCoachingReport(params: {
   )
   const preparedCurve = preparePerformanceCurve(performanceCurve)
   const bench9m = interpolateCurvePoint(preparedCurve, LANE_PHASE_CUTOFF_S)
-  const endBench = interpolateCurvePoint(preparedCurve, match.durationS)
+  const endBench = scaleEndBenchToDuration(
+    interpolateCurvePoint(preparedCurve, match.durationS),
+    match.durationS,
+  )
 
   const laningRes = buildLaningSection({
     match,

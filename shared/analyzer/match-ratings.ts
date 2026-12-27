@@ -20,31 +20,26 @@ import {
   HERO_BENCHMARK_FALLBACK_CV,
   HERO_BENCHMARK_MIN_MATCHES,
   LANE_PHASE_CUTOFF_S,
+  LOW_IMPACT_LOSS_MAX_SCORE,
+  LOW_IMPACT_LOSS_MIN_TEAM_DELTA,
+  LOW_IMPACT_MAX_NON_LEAVERS_PER_TEAM,
+  LOW_IMPACT_MIN_PILLAR_LOSS_PTS,
+  LOW_IMPACT_MIN_TOTAL_LOSS_PTS,
+  LOW_IMPACT_REASON_FALLBACK_PTS,
+  LOW_IMPACT_REASON_PILLAR_PTS,
+  LOW_IMPACT_SECOND_MAX_SCORE,
+  LOW_IMPACT_SECOND_MIN_TEAM_DELTA,
+  LOW_IMPACT_WIN_MAX_SCORE,
+  LOW_IMPACT_WIN_MIN_TEAM_DELTA,
   MID_PHASE_CUTOFF_S,
   MVP_MIN_SCORE,
   PRE_OBJECTIVE_DEATH_WINDOW_S,
+  RATING_BLEND_VAR_SCALE,
   RATING_GRADE_THRESHOLDS,
   RATING_INTER_PILLAR_CORR,
   RATING_ROLE_WEIGHTS,
   RATING_SCORE_BASE,
   RATING_SCORE_SPREAD,
-  RUINER_DEAD_TIME_SHARE_PCT,
-  RUINER_DEAD_TIME_TEAM_MULT,
-  RUINER_DEATH_LOSS_MIN,
-  RUINER_DEATH_LOSS_TEAM_MULT,
-  RUINER_ECONOMY_TEAM_RATIO,
-  RUINER_FEED_MIN_DEATHS,
-  RUINER_LANE_DIFF_THRESHOLD,
-  RUINER_LANE_EARLY_DEATHS,
-  RUINER_LOW_BOSS_SHARE_PCT,
-  RUINER_LOW_DAMAGE_SHARE_PCT,
-  RUINER_LOW_KP_PCT,
-  RUINER_MAX_SCORE,
-  RUINER_MAX_TEAM_DELTA,
-  RUINER_MIN_TRIGGERS,
-  RUINER_OUTLIER_MAX_SCORE,
-  RUINER_OUTLIER_TEAM_DELTA,
-  RUINER_UNSPENT_EXCESS,
   SAFE_TO_LEAVE_GRACE_S,
   SVP_MIN_SCORE,
   SVP_MIN_TEAM_DELTA,
@@ -101,15 +96,44 @@ interface RawPlayerExtracted {
   permanentBuffsPerMin: number
   lobbyAvgUnspentSouls: number | null
   unspentExcess: number
-  supportHealPerMin: number
+  teammateHealPerMin: number
+  barrierPerMin: number
   mitigatedPerMin: number
   healPreventedPerMin: number
   bossDamagePerMin: number
   deathsPerMin: number
   goldDeathLossPerMin: number
-  utilityCompositePerMin: number
   teamBossDamage: number
   abandonMatchTimeS: number | null
+}
+
+interface PillarSubMetrics {
+  laneDiffZ: number
+  earlyDeathsZ: number
+  nwZ: number
+  unspentPenalty: number
+  churnPenalty: number
+  dmgZ: number
+  dpsZ: number
+  kpZ: number
+  ccZ: number
+  healZ: number
+  barrierZ: number
+  mitZ: number
+  antiHealZ: number
+  bossPerMinZ: number
+  bossShareZ: number
+  deadTimeZ: number
+  deathsRateZ: number
+  lateDeathsZ: number
+  goldLossZ: number
+  preObjZ: number
+  burstPenalty: number
+}
+
+interface PlayerRatingAttribution {
+  pillarDeltaPts: Record<PlayerRatingPillarKey, number>
+  subs: PillarSubMetrics
 }
 
 function formatTimeMMSS(seconds: number): string {
@@ -265,7 +289,11 @@ function extractDeathMetrics(
   let burstDeathsEnemyHalf = 0
 
   for (const d of deaths) {
-    deadTimeS += d.deathDurationS
+    const effectiveDeadS = Math.min(
+      Math.max(0, d.deathDurationS),
+      Math.max(0, match.durationS - d.gameTimeS),
+    )
+    deadTimeS += effectiveDeadS
     if (d.gameTimeS <= LANE_PHASE_CUTOFF_S)
       earlyDeaths += 1
     if (d.gameTimeS > MID_PHASE_CUTOFF_S)
@@ -410,7 +438,8 @@ function extractAllPlayerMetrics(
     const playerBarriering = Math.round(player.totals.playerBarriering ?? 0)
     const damageMitigated = Math.round(player.totals.damageMitigated + (player.totals.damageAbsorbed ?? 0))
     const healPrevented = Math.round(player.totals.healPrevented)
-    const supportHealPerMin = (teammateHealing + playerBarriering) / durationMin
+    const teammateHealPerMin = teammateHealing / durationMin
+    const barrierPerMin = playerBarriering / durationMin
     const mitigatedPerMin = damageMitigated / durationMin
     const healPreventedPerMin = healPrevented / durationMin
 
@@ -468,13 +497,13 @@ function extractAllPlayerMetrics(
       permanentBuffsPerMin: permanentBuffsCount / durationMin,
       lobbyAvgUnspentSouls,
       unspentExcess,
-      supportHealPerMin,
+      teammateHealPerMin,
+      barrierPerMin,
       mitigatedPerMin,
       healPreventedPerMin,
       bossDamagePerMin,
       deathsPerMin: player.deaths / durationMin,
       goldDeathLossPerMin: goldDeathLoss / durationMin,
-      utilityCompositePerMin: hardCcPerMin * 30 + supportHealPerMin + mitigatedPerMin * 0.35 + healPreventedPerMin,
       teamBossDamage: teamSum.bossDamage,
       abandonMatchTimeS,
     }
@@ -517,7 +546,7 @@ function computeBlendedZ(params: {
       : Math.abs(benchmark.avg) * fallbackCv
     const safeStd = Math.max(rawStd, minScale)
     const zHero = clamp((sign * (value - benchmark.avg)) / safeStd, -3, 3)
-    return 0.60 * zHero + 0.40 * zLocal
+    return clamp((0.60 * zHero + 0.40 * zLocal) / RATING_BLEND_VAR_SCALE, -3, 3)
   }
   return zLocal
 }
@@ -561,9 +590,9 @@ function computeLaningPillarZ(
   row: RawPlayerExtracted,
   allRows: RawPlayerExtracted[],
   canScoreLaning: boolean,
-): number | null {
+): { z: number | null, laneDiffZ: number, earlyDeathsZ: number } {
   if (!canScoreLaning || row.metrics.laneDiffAt9m === null)
-    return null
+    return { z: null, laneDiffZ: 0, earlyDeathsZ: 0 }
 
   const laneDiffZ = clamp(row.metrics.laneDiffAt9m / 900, -2.6, 2.6)
   const earlyDeathsZ = computeRobustZ(
@@ -584,7 +613,11 @@ function computeLaningPillarZ(
       ? -0.45
       : 0
 
-  return clamp(laneDiffZ * 0.52 + earlyDeathsZ * 0.28 + deniesZ * 0.12 + guardianBonus, -2.8, 2.8)
+  return {
+    z: clamp(laneDiffZ * 0.52 + earlyDeathsZ * 0.28 + deniesZ * 0.12 + guardianBonus, -2.8, 2.8),
+    laneDiffZ,
+    earlyDeathsZ,
+  }
 }
 
 function computeEconomyPillarZ(
@@ -593,7 +626,7 @@ function computeEconomyPillarZ(
   teamRows: RawPlayerExtracted[],
   bench: HeroRoleBenchmark | undefined,
   isBrawlMode: boolean,
-): number {
+): { z: number, nwZ: number, unspentPenalty: number, churnPenalty: number } {
   const nwZ = computeBlendedZ({
     value: row.metrics.soulsPerMin,
     lobbyValues: allRows.map(r => r.metrics.soulsPerMin),
@@ -618,7 +651,12 @@ function computeEconomyPillarZ(
     ? -clamp((row.metrics.itemChurnLostSouls - 1500) / 2200, 0, 0.9)
     : 0
 
-  return clamp(nwZ * 0.78 + buffsZ * 0.14 + unspentPenalty * 0.35 + churnPenalty * 0.3, -2.8, 2.8)
+  return {
+    z: clamp(nwZ * 0.82 + buffsZ * 0.14 + unspentPenalty * 0.25 + churnPenalty * 0.25, -2.8, 2.8),
+    nwZ,
+    unspentPenalty,
+    churnPenalty,
+  }
 }
 
 function computeCombatPillarZ(
@@ -626,7 +664,7 @@ function computeCombatPillarZ(
   allRows: RawPlayerExtracted[],
   teamRows: RawPlayerExtracted[],
   bench: HeroRoleBenchmark | undefined,
-): number {
+): { z: number, dmgZ: number, dpsZ: number, kpZ: number } {
   const dmgZ = computeBlendedZ({
     value: row.metrics.playerDamagePerMin,
     lobbyValues: allRows.map(r => r.metrics.playerDamagePerMin),
@@ -650,7 +688,12 @@ function computeCombatPillarZ(
     allRows.map(r => r.metrics.killParticipationPct),
     MIN_SCALES.killParticipationPct,
   )
-  return clamp(dmgZ * 0.50 + dpsZ * 0.25 + kpZ * 0.25, -2.8, 2.8)
+  return {
+    z: clamp(dmgZ * 0.50 + dpsZ * 0.25 + kpZ * 0.25, -2.8, 2.8),
+    dmgZ,
+    dpsZ,
+    kpZ,
+  }
 }
 
 function computeUtilityPillarZ(
@@ -658,21 +701,26 @@ function computeUtilityPillarZ(
   allRows: RawPlayerExtracted[],
   teamRows: RawPlayerExtracted[],
   bench: HeroRoleBenchmark | undefined,
-): number {
+): { z: number, ccZ: number, healZ: number, barrierZ: number, mitZ: number, antiHealZ: number } {
   const ccZ = computeRobustZ(
     row.metrics.hardCcPerMin,
     allRows.map(r => r.metrics.hardCcPerMin),
     MIN_SCALES.hardCcPerMin,
   )
   const healZ = computeBlendedZ({
-    value: row.supportHealPerMin,
-    lobbyValues: allRows.map(r => r.supportHealPerMin),
-    teamValues: teamRows.map(r => r.supportHealPerMin),
+    value: row.teammateHealPerMin,
+    lobbyValues: allRows.map(r => r.teammateHealPerMin),
+    teamValues: teamRows.map(r => r.teammateHealPerMin),
     minScale: MIN_SCALES.supportHealPerMin,
     benchmark: bench?.teammateHealingPerMin,
     benchmarkMatches: bench?.matches,
     fallbackCv: HERO_BENCHMARK_FALLBACK_CV.teammateHealingPerMin,
   })
+  const barrierZ = computeRobustZ(
+    row.barrierPerMin,
+    allRows.map(r => r.barrierPerMin),
+    MIN_SCALES.supportHealPerMin,
+  )
   const mitZ = computeBlendedZ({
     value: row.mitigatedPerMin,
     lobbyValues: allRows.map(r => r.mitigatedPerMin),
@@ -692,7 +740,14 @@ function computeUtilityPillarZ(
     fallbackCv: HERO_BENCHMARK_FALLBACK_CV.healPreventedPerMin,
   })
 
-  return clamp(ccZ * 0.34 + healZ * 0.28 + mitZ * 0.24 + antiHealZ * 0.14, -2.8, 2.8)
+  return {
+    z: clamp(ccZ * 0.32 + healZ * 0.22 + barrierZ * 0.08 + mitZ * 0.24 + antiHealZ * 0.14, -2.8, 2.8),
+    ccZ,
+    healZ,
+    barrierZ,
+    mitZ,
+    antiHealZ,
+  }
 }
 
 function computeObjectivesPillarZ(
@@ -701,9 +756,9 @@ function computeObjectivesPillarZ(
   teamRows: RawPlayerExtracted[],
   bench: HeroRoleBenchmark | undefined,
   isBrawlMode: boolean,
-): number | null {
+): { z: number | null, bossPerMinZ: number, bossShareZ: number } {
   if (isBrawlMode)
-    return null
+    return { z: null, bossPerMinZ: 0, bossShareZ: 0 }
 
   const bossPerMinZ = computeBlendedZ({
     value: row.bossDamagePerMin,
@@ -724,7 +779,11 @@ function computeObjectivesPillarZ(
   // Guard stomp losses where team had no push windows
   if (raw < 0 && row.teamBossDamage < 12000)
     raw *= 0.35
-  return clamp(raw, -2.8, 2.8)
+  return {
+    z: clamp(raw, -2.8, 2.8),
+    bossPerMinZ,
+    bossShareZ,
+  }
 }
 
 function computeSurvivalPillarZ(
@@ -732,7 +791,15 @@ function computeSurvivalPillarZ(
   allRows: RawPlayerExtracted[],
   teamRows: RawPlayerExtracted[],
   bench: HeroRoleBenchmark | undefined,
-): number {
+): {
+  z: number
+  deadTimeZ: number
+  deathsRateZ: number
+  lateDeathsZ: number
+  goldLossZ: number
+  preObjZ: number
+  burstPenalty: number
+} {
   const deadTimeZ = computeBlendedZ({
     value: row.metrics.deadTimeSharePct,
     lobbyValues: allRows.map(r => r.metrics.deadTimeSharePct),
@@ -762,24 +829,39 @@ function computeSurvivalPillarZ(
     allRows.map(r => r.goldDeathLossPerMin),
     MIN_SCALES.goldDeathLossPerMin,
   )
-  const preObjPenalty = -Math.min(1.4, row.metrics.deathsBeforeEnemyObjective * 0.65)
+  // Center pre-objective deaths against lobby median so normal losses do not incur a systematic negative mean bias
+  const preObjZ = -computeRobustZ(
+    row.metrics.deathsBeforeEnemyObjective,
+    allRows.map(r => r.metrics.deathsBeforeEnemyObjective),
+    MIN_SCALES.preObjDeaths,
+  )
   const burstPenalty = row.metrics.burstDeathsEnemyHalf >= 2
     ? -Math.min(0.8, (row.metrics.burstDeathsEnemyHalf - 1) * 0.35)
     : 0
 
-  return clamp(
-    deadTimeZ * 0.42 + deathsRateZ * 0.24 + lateDeathsZ * 0.14 + goldLossZ * 0.12 + preObjPenalty * 0.45 + burstPenalty * 0.35,
-    -2.8,
-    2.8,
-  )
+  return {
+    z: clamp(
+      deadTimeZ * 0.40 + deathsRateZ * 0.24 + lateDeathsZ * 0.14 + goldLossZ * 0.10 + preObjZ * 0.12 + burstPenalty * 0.25,
+      -2.8,
+      2.8,
+    ),
+    deadTimeZ,
+    deathsRateZ,
+    lateDeathsZ,
+    goldLossZ,
+    preObjZ,
+    burstPenalty,
+  }
 }
 
 function buildRatingFactors(
   row: RawPlayerExtracted,
   pillarZ: Record<PlayerRatingPillarKey, number | null>,
+  attribution: PlayerRatingAttribution,
 ): PlayerRatingFactor[] {
-  const candidates: PlayerRatingFactor[] = []
+  const candidates: Array<{ factor: PlayerRatingFactor, weightPts: number }> = []
   const m = row.metrics
+  const { pillarDeltaPts, subs } = attribution
 
   const pushIfSignificant = (
     pillar: PlayerRatingPillarKey,
@@ -788,26 +870,33 @@ function buildRatingFactors(
     negLabel: string,
     detail: string,
   ) => {
-    if (z === null || Math.abs(z) < 0.45)
+    const deltaPts = pillarDeltaPts[pillar]
+    if (z === null || Math.abs(z) < 0.45 || Math.abs(deltaPts) < 1.5)
       return
     candidates.push({
-      pillar,
-      label: z >= 0
-        ? posLabel
-        : negLabel,
-      detail,
-      direction: z >= 0
-        ? 'positive'
-        : 'negative',
-      impact: Number(z.toFixed(2)),
+      weightPts: deltaPts,
+      factor: {
+        pillar,
+        label: z >= 0
+          ? posLabel
+          : negLabel,
+        detail,
+        direction: z >= 0
+          ? 'positive'
+          : 'negative',
+        impact: Number(z.toFixed(2)),
+      },
     })
   }
 
+  const laningNegLabel = m.laneDiffAt9m !== null && m.laneDiffAt9m > -350 && m.earlyDeaths >= 2
+    ? 'Ранние смерти на линии'
+    : 'Провал линии к 9:00'
   pushIfSignificant(
     'laning',
     pillarZ.laning,
     'Сильная линия к 9:00',
-    'Провал линии к 9:00',
+    laningNegLabel,
     m.laneDiffAt9m !== null
       ? `${m.laneDiffAt9m >= 0
         ? '+'
@@ -821,12 +910,15 @@ function buildRatingFactors(
     'Отставание по экономике',
     `${m.soulsPerMin.toLocaleString('ru-RU')} душ/мин`,
   )
+  const combatDetail = (pillarZ.combat ?? 0) < 0 && subs.kpZ >= -0.3
+    ? `${m.playerDamagePerMin.toLocaleString('ru-RU')} урона/мин (${m.damageSharePct}% команды)`
+    : `${m.damageSharePct}% урона команды, ${m.killParticipationPct}% KP`
   pushIfSignificant(
     'combat',
     pillarZ.combat,
     'Высокий боевой импакт',
     'Низкий вклад в бои',
-    `${m.damageSharePct}% урона команды, ${m.killParticipationPct}% KP`,
+    combatDetail,
   )
   pushIfSignificant(
     'utility',
@@ -853,13 +945,15 @@ function buildRatingFactors(
   )
 
   const positives = candidates
-    .filter(c => c.direction === 'positive')
-    .sort((a, b) => b.impact - a.impact)
+    .filter(c => c.factor.direction === 'positive')
+    .sort((a, b) => b.weightPts - a.weightPts)
     .slice(0, 3)
+    .map(c => c.factor)
   const negatives = candidates
-    .filter(c => c.direction === 'negative')
-    .sort((a, b) => a.impact - b.impact)
+    .filter(c => c.factor.direction === 'negative')
+    .sort((a, b) => a.weightPts - b.weightPts)
     .slice(0, 3)
+    .map(c => c.factor)
 
   return [
     ...positives,
@@ -897,94 +991,151 @@ function classifyAbandons(
   return { earliestAbandonS, kindByAccount }
 }
 
-function detectEconomyRuinerReason(
+function formatDeltaPts(deltaPts: number): string {
+  return `${deltaPts.toFixed(1)} б.`
+}
+
+function formatEconomyDeficitReason(
   row: RawPlayerExtracted,
   teamRows: RawPlayerExtracted[],
-  lobbyAvgUnspent: number | null,
-): string | null {
+  subs: PillarSubMetrics,
+  deltaPts: number,
+): string {
   const m = row.metrics
+  const parts: string[] = []
   const teamMedianNw = computeMedian(teamRows.map(r => r.player.netWorth))
-  if (teamMedianNw > 0 && row.player.netWorth < teamMedianNw * RUINER_ECONOMY_TEAM_RATIO) {
-    const pctBehind = Math.round((1 - row.player.netWorth / teamMedianNw) * 100)
-    return `якорь экономики (-${pctBehind}% душ от медианы команды)`
+  if (subs.nwZ < -0.5 || parts.length === 0) {
+    const pctBehind = teamMedianNw > 0
+      ? Math.round((1 - row.player.netWorth / teamMedianNw) * 100)
+      : 0
+    const rel = pctBehind >= 8
+      ? ` (-${pctBehind}% от медианы команды)`
+      : ''
+    parts.push(`${m.soulsPerMin.toLocaleString('ru-RU')} душ/мин${rel}`)
   }
-  const teamMedianDeathLoss = computeMedian(teamRows.map(r => r.metrics.goldDeathLoss))
-  if (m.goldDeathLoss >= RUINER_DEATH_LOSS_MIN && m.goldDeathLoss >= teamMedianDeathLoss * RUINER_DEATH_LOSS_TEAM_MULT)
-    return `крупные потери душ на смертях (-${m.goldDeathLoss.toLocaleString('ru-RU')} душ)`
-  if (m.avgUnspentSouls !== null && lobbyAvgUnspent !== null && m.avgUnspentSouls >= lobbyAvgUnspent + RUINER_UNSPENT_EXCESS)
-    return `хронический недотрат душ (в среднем ${m.avgUnspentSouls.toLocaleString('ru-RU')} в кармане)`
-  return null
+  if (subs.unspentPenalty < -0.4 && m.avgUnspentSouls !== null)
+    parts.push(`недотрат ${m.avgUnspentSouls.toLocaleString('ru-RU')} душ`)
+  if (subs.churnPenalty < -0.4 && m.itemChurnLostSouls >= 2000)
+    parts.push(`потери на перепродажах -${m.itemChurnLostSouls.toLocaleString('ru-RU')}`)
+  return `Экономика (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
 }
 
-function detectFeedOrTavernReason(
+function formatSurvivalDeficitReason(
   row: RawPlayerExtracted,
-  teamRows: RawPlayerExtracted[],
-  isBrawlMode: boolean,
-): string | null {
+  subs: PillarSubMetrics,
+  deltaPts: number,
+): string {
   const m = row.metrics
-  const teamMedianDeadShare = computeMedian(teamRows.map(r => r.metrics.deadTimeSharePct))
-  const tavernOverload = m.deadTimeSharePct >= RUINER_DEAD_TIME_SHARE_PCT
-    && m.deadTimeSharePct >= teamMedianDeadShare * RUINER_DEAD_TIME_TEAM_MULT
-  if (tavernOverload) {
-    const mult = teamMedianDeadShare > 0
-      ? (m.deadTimeSharePct / teamMedianDeadShare).toFixed(1)
-      : '1.4'
-    return `${m.deadTimeSharePct}% времени в таверне (${formatDurationShort(m.deadTimeS)}, x${mult} от команды)`
-  }
-  const p = row.player
-  if (p.deaths >= RUINER_FEED_MIN_DEATHS && p.deaths >= p.kills + p.assists + 3)
-    return `тяжелый фид (${p.kills}/${p.deaths}/${p.assists}, больше смертей чем участия в киллах)`
-  if (!isBrawlMode && m.deathsBeforeEnemyObjective >= 2)
-    return `${formatCountRu(m.deathsBeforeEnemyObjective, 'смерть', 'смерти', 'смертей')} перед потерей Mid-Boss или Walker/Shrine`
-  return null
+  const parts: string[] = []
+  if (subs.deathsRateZ < -0.5 || subs.deadTimeZ < -0.5)
+    parts.push(`${formatCountRu(row.player.deaths, 'смерть', 'смерти', 'смертей')}, ${m.deadTimeSharePct}% матча в таверне (${formatDurationShort(m.deadTimeS)})`)
+  if (subs.lateDeathsZ < -0.6 && m.lateDeaths >= 3)
+    parts.push(`${m.lateDeaths} в лейте`)
+  if (subs.goldLossZ < -0.7 && m.goldDeathLoss >= 1500 && row.player.netWorth > 0 && m.goldDeathLoss / row.player.netWorth >= 0.06)
+    parts.push(`потеряно ${m.goldDeathLoss.toLocaleString('ru-RU')} душ`)
+  if (subs.preObjZ < -0.7 && m.deathsBeforeEnemyObjective >= 3)
+    parts.push(`${m.deathsBeforeEnemyObjective} перед потерей объектов`)
+  if (parts.length === 0)
+    parts.push(`${m.deadTimeSharePct}% матча в таверне (${formatDurationShort(m.deadTimeS)})`)
+  return `Выживаемость (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
 }
 
-function evaluateRuinerTriggers(params: {
+function formatCombatDeficitReason(
+  row: RawPlayerExtracted,
+  subs: PillarSubMetrics,
+  deltaPts: number,
+): string {
+  const m = row.metrics
+  const parts: string[] = []
+  if (subs.dmgZ < -0.5)
+    parts.push(`${m.playerDamagePerMin.toLocaleString('ru-RU')} урона/мин (${m.damageSharePct}% команды)`)
+  if (subs.dpsZ < -0.6)
+    parts.push(`${m.damagePerSoul} урона/душу`)
+  if (subs.kpZ < -0.5)
+    parts.push(`${m.killParticipationPct}% KP`)
+  if (parts.length === 0)
+    parts.push(`${m.playerDamagePerMin.toLocaleString('ru-RU')} урона/мин (${m.damageSharePct}% команды)`)
+  return `Боевой вклад (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+}
+
+function formatLaningDeficitReason(
+  row: RawPlayerExtracted,
+  subs: PillarSubMetrics,
+  deltaPts: number,
+): string {
+  const m = row.metrics
+  const parts: string[] = []
+  if (subs.laneDiffZ < -0.5 && m.laneDiffAt9m !== null)
+    parts.push(`${m.laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`)
+  if (subs.earlyDeathsZ < -0.5 && m.earlyDeaths >= 2)
+    parts.push(`${formatCountRu(m.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`)
+  if (parts.length === 0 && m.laneDiffAt9m !== null) {
+    const sign = m.laneDiffAt9m >= 0
+      ? '+'
+      : ''
+    parts.push(`${sign}${m.laneDiffAt9m.toLocaleString('ru-RU')} душ, ${formatCountRu(m.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`)
+  }
+  return `Линия (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+}
+
+function formatPillarDeficitReason(params: {
+  pillar: PlayerRatingPillarKey
+  deltaPts: number
   row: RawPlayerExtracted
   teamRows: RawPlayerExtracted[]
-  lobbyAvgUnspent: number | null
-  isBrawlMode: boolean
-  canScoreLaning: boolean
-}): string[] {
-  const { row, teamRows, lobbyAvgUnspent, isBrawlMode, canScoreLaning } = params
+  subs: PillarSubMetrics
+}): string {
+  const { pillar, deltaPts, row, teamRows, subs } = params
   const m = row.metrics
-  const reasons: string[] = []
+  if (pillar === 'economy')
+    return formatEconomyDeficitReason(row, teamRows, subs, deltaPts)
+  if (pillar === 'survival')
+    return formatSurvivalDeficitReason(row, subs, deltaPts)
+  if (pillar === 'combat')
+    return formatCombatDeficitReason(row, subs, deltaPts)
+  if (pillar === 'laning')
+    return formatLaningDeficitReason(row, subs, deltaPts)
+  if (pillar === 'objectives')
+    return `Объекты (${formatDeltaPts(deltaPts)}): ${m.bossDamage.toLocaleString('ru-RU')} урона (${m.bossDamageSharePct}% команды)`
+  return `Утилити (${formatDeltaPts(deltaPts)}): ${m.hardCcSeconds} с Hard CC, ${m.damageMitigated.toLocaleString('ru-RU')} снижено`
+}
 
-  const feedReason = detectFeedOrTavernReason(row, teamRows, isBrawlMode)
-  if (feedReason)
-    reasons.push(feedReason)
+function buildLowImpactReasons(params: {
+  row: RawPlayerExtracted
+  teamRows: RawPlayerExtracted[]
+  attribution: PlayerRatingAttribution
+}): string[] {
+  const { row, teamRows, attribution } = params
+  const sortedNeg = (Object.entries(attribution.pillarDeltaPts) as Array<[PlayerRatingPillarKey, number]>)
+    .filter(([, pts]) => pts < 0)
+    .sort((a, b) => a[1] - b[1])
 
-  if (
-    canScoreLaning
-    && (
-      (m.laneDiffAt9m !== null && m.laneDiffAt9m <= RUINER_LANE_DIFF_THRESHOLD && m.earlyDeaths >= 1)
-      || (m.earlyDeaths >= RUINER_LANE_EARLY_DEATHS && (m.laneDiffAt9m ?? 0) <= -500)
-    )
-  ) {
-    const diffPart = m.laneDiffAt9m !== null
-      ? `${m.laneDiffAt9m.toLocaleString('ru-RU')} душ, `
-      : ''
-    reasons.push(`провал линии к 9:00 (${diffPart}${formatCountRu(m.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')})`)
+  const strong = sortedNeg.filter(([, pts]) => pts <= LOW_IMPACT_REASON_PILLAR_PTS)
+  const chosen = strong.length >= 2
+    ? strong.slice(0, 3)
+    : sortedNeg.filter(([, pts]) => pts <= LOW_IMPACT_REASON_FALLBACK_PTS).slice(0, 3)
+
+  return chosen.map(([pillar, deltaPts]) =>
+    formatPillarDeficitReason({
+      pillar,
+      deltaPts,
+      row,
+      teamRows,
+      subs: attribution.subs,
+    }),
+  )
+}
+
+function hasConfirmedPillarDeficit(attribution: PlayerRatingAttribution): boolean {
+  let worstPts = 0
+  let sumNegPts = 0
+  for (const pts of Object.values(attribution.pillarDeltaPts)) {
+    if (pts < worstPts)
+      worstPts = pts
+    if (pts <= LOW_IMPACT_REASON_FALLBACK_PTS)
+      sumNegPts += pts
   }
-
-  const teamMedianUtility = computeMedian(teamRows.map(r => r.utilityCompositePerMin))
-  if (
-    m.damageSharePct < RUINER_LOW_DAMAGE_SHARE_PCT
-    && (m.killParticipationPct < RUINER_LOW_KP_PCT || isBrawlMode || m.bossDamageSharePct < RUINER_LOW_BOSS_SHARE_PCT)
-    && row.utilityCompositePerMin <= teamMedianUtility
-  ) {
-    reasons.push(
-      isBrawlMode
-        ? `слабый вклад в бои (${m.damageSharePct}% урона команды, ${m.killParticipationPct}% KP)`
-        : `слабый вклад в бои и карту (${m.damageSharePct}% урона по героям, ${m.killParticipationPct}% KP)`,
-    )
-  }
-
-  const economyReason = detectEconomyRuinerReason(row, teamRows, lobbyAvgUnspent)
-  if (economyReason)
-    reasons.push(economyReason)
-
-  return reasons
+  return worstPts <= LOW_IMPACT_MIN_PILLAR_LOSS_PTS && sumNegPts <= LOW_IMPACT_MIN_TOTAL_LOSS_PTS
 }
 
 function assignMvpAndSvp(
@@ -1016,69 +1167,112 @@ function assignMvpAndSvp(
   return { mvpAccountId, svpAccountId }
 }
 
-function evaluatePlayerRuinerVerdict(params: {
+interface LowImpactCandidate {
   rating: PlayerPerformanceRating
   row: RawPlayerExtracted
+  attribution: PlayerRatingAttribution
+  rawDelta: number
+}
+
+function collectTeamLowImpactCandidates(params: {
+  tRatings: PlayerPerformanceRating[]
   sameTeamRows: RawPlayerExtracted[]
-  match: NormalizedMatch
-  abandonKind: 'leaver' | 'left_safe' | undefined
-  isBrawlMode: boolean
-  canScoreLaning: boolean
-}): boolean {
-  const { rating, row, sameTeamRows, match, abandonKind, isBrawlMode, canScoreLaning } = params
-  if (abandonKind === 'leaver' && row.abandonMatchTimeS !== null) {
-    rating.verdicts.push('leaver', 'ruiner')
-    rating.isRuiner = true
-    rating.ruinReasons = [`Ливнул на ${formatTimeMMSS(row.abandonMatchTimeS)} (команда играла в меньшинстве)`]
-    return true
+  teamMedian: number
+  isWin: boolean
+  rowsByAccount: Map<number, RawPlayerExtracted>
+  attributionByAccount: Map<number, PlayerRatingAttribution>
+  abandons: AbandonClassification
+  ruinerAccountIds: number[]
+}): LowImpactCandidate[] {
+  const {
+    tRatings,
+    sameTeamRows,
+    teamMedian,
+    isWin,
+    rowsByAccount,
+    attributionByAccount,
+    abandons,
+    ruinerAccountIds,
+  } = params
+  const maxScore = isWin
+    ? LOW_IMPACT_WIN_MAX_SCORE
+    : LOW_IMPACT_LOSS_MAX_SCORE
+  const minDelta = isWin
+    ? LOW_IMPACT_WIN_MIN_TEAM_DELTA
+    : LOW_IMPACT_LOSS_MIN_TEAM_DELTA
+
+  const candidates: LowImpactCandidate[] = []
+  for (const r of tRatings) {
+    const row = rowsByAccount.get(r.accountId)
+    const attribution = attributionByAccount.get(r.accountId)
+    if (!row || !attribution)
+      continue
+    const abandonKind = abandons.kindByAccount.get(r.accountId)
+    if (abandonKind === 'leaver' && row.abandonMatchTimeS !== null) {
+      r.verdicts.push('leaver', 'ruiner')
+      r.isRuiner = true
+      r.ruinReasons = [`Ливнул на ${formatTimeMMSS(row.abandonMatchTimeS)} (команда играла в меньшинстве)`]
+      ruinerAccountIds.push(r.accountId)
+      continue
+    }
+    if (abandonKind === 'left_safe') {
+      r.verdicts.push('left_safe')
+      continue
+    }
+    const rawDelta = r.score - teamMedian
+    if (sameTeamRows.length >= 3 && r.score <= maxScore && rawDelta <= minDelta && hasConfirmedPillarDeficit(attribution)) {
+      candidates.push({
+        rating: r,
+        row,
+        attribution,
+        rawDelta,
+      })
+    }
   }
-  if (abandonKind === 'left_safe') {
-    rating.verdicts.push('left_safe')
-    return false
+  return candidates
+}
+
+function flagTopLowImpactCandidates(
+  candidates: LowImpactCandidate[],
+  sameTeamRows: RawPlayerExtracted[],
+  ruinerAccountIds: number[],
+): void {
+  candidates.sort((a, b) => a.rating.score - b.rating.score || a.rawDelta - b.rawDelta)
+  let flaggedNonLeavers = 0
+  for (const cand of candidates) {
+    if (flaggedNonLeavers >= LOW_IMPACT_MAX_NON_LEAVERS_PER_TEAM)
+      break
+    const failsSecondSlot = flaggedNonLeavers >= 1
+      && (cand.rating.score > LOW_IMPACT_SECOND_MAX_SCORE || cand.rawDelta > LOW_IMPACT_SECOND_MIN_TEAM_DELTA)
+    if (failsSecondSlot)
+      continue
+    const reasons = buildLowImpactReasons({
+      row: cand.row,
+      teamRows: sameTeamRows,
+      attribution: cand.attribution,
+    })
+    if (reasons.length === 0)
+      continue
+    cand.rating.verdicts.push('ruiner')
+    cand.rating.isRuiner = true
+    cand.rating.ruinReasons = reasons
+    ruinerAccountIds.push(cand.rating.accountId)
+    flaggedNonLeavers += 1
   }
-  if (sameTeamRows.length < 3)
-    return false
-
-  const isStandardCandidate = rating.score <= RUINER_MAX_SCORE && rating.teamMedianDelta <= RUINER_MAX_TEAM_DELTA
-  const isLosingOutlier = rating.team !== match.winningTeam
-    && rating.score <= RUINER_OUTLIER_MAX_SCORE
-    && rating.teamMedianDelta <= RUINER_OUTLIER_TEAM_DELTA
-  if (!isStandardCandidate && !isLosingOutlier)
-    return false
-
-  const triggers = evaluateRuinerTriggers({
-    row,
-    teamRows: sameTeamRows,
-    lobbyAvgUnspent: row.lobbyAvgUnspentSouls,
-    isBrawlMode,
-    canScoreLaning,
-  })
-
-  const minNeeded = isStandardCandidate
-    ? RUINER_MIN_TRIGGERS
-    : 1
-  if (triggers.length < minNeeded)
-    return false
-
-  rating.verdicts.push('ruiner')
-  rating.isRuiner = true
-  rating.ruinReasons = triggers.slice(0, 4)
-  return true
 }
 
 function assignMatchVerdicts(params: {
   ratings: PlayerPerformanceRating[]
   rowsByAccount: Map<number, RawPlayerExtracted>
+  attributionByAccount: Map<number, PlayerRatingAttribution>
   match: NormalizedMatch
   abandons: AbandonClassification
-  isBrawlMode: boolean
-  canScoreLaning: boolean
 }): {
   mvpAccountId: number | null
   svpAccountId: number | null
   ruinerAccountIds: number[]
 } {
-  const { ratings, rowsByAccount, match, abandons, isBrawlMode, canScoreLaning } = params
+  const { ratings, rowsByAccount, attributionByAccount, match, abandons } = params
 
   const teamRatings: Record<0 | 1, PlayerPerformanceRating[]> = {
     0: ratings.filter(r => r.team === 0),
@@ -1095,24 +1289,22 @@ function assignMatchVerdicts(params: {
   const { mvpAccountId, svpAccountId } = assignMvpAndSvp(teamRatings, match.winningTeam, abandons)
 
   const ruinerAccountIds: number[] = []
-  for (const r of ratings) {
-    const row = rowsByAccount.get(r.accountId)
-    if (!row)
-      continue
-    const sameTeamRows = teamRatings[r.team]
+  for (const team of [0, 1] as const) {
+    const tRatings = teamRatings[team]
+    const sameTeamRows = tRatings
       .map(tr => rowsByAccount.get(tr.accountId))
       .filter((x): x is RawPlayerExtracted => Boolean(x))
-    const isRuiner = evaluatePlayerRuinerVerdict({
-      rating: r,
-      row,
+    const candidates = collectTeamLowImpactCandidates({
+      tRatings,
       sameTeamRows,
-      match,
-      abandonKind: abandons.kindByAccount.get(r.accountId),
-      isBrawlMode,
-      canScoreLaning,
+      teamMedian: teamMedians[team],
+      isWin: team === match.winningTeam,
+      rowsByAccount,
+      attributionByAccount,
+      abandons,
+      ruinerAccountIds,
     })
-    if (isRuiner)
-      ruinerAccountIds.push(r.accountId)
+    flagTopLowImpactCandidates(candidates, sameTeamRows, ruinerAccountIds)
   }
 
   return { mvpAccountId, svpAccountId, ruinerAccountIds }
@@ -1120,7 +1312,7 @@ function assignMatchVerdicts(params: {
 
 /**
  * Computes calibrated 6-pillar performance ratings (`S+ .. F`, `10..99`), `MVP`/`SVP`,
- * primary `"Ливер"` vs `"Вышел после лива"`, and mathematically verified `"Руинер"` verdicts.
+ * primary `"Ливер"` vs `"Вышел после лива"`, and mathematically verified `"Низкий импакт"` verdicts.
  */
 export function computeMatchPlayerRatings(params: {
   match: NormalizedMatch
@@ -1142,6 +1334,7 @@ export function computeMatchPlayerRatings(params: {
     1: allRows.filter(r => r.player.team === 1),
   }
   const rowsByAccount = new Map(allRows.map(r => [r.player.accountId, r]))
+  const attributionByAccount = new Map<number, PlayerRatingAttribution>()
   const abandons = classifyAbandons(allRows, match.durationS)
   let usedHeroBenchmarks = false
 
@@ -1151,17 +1344,25 @@ export function computeMatchPlayerRatings(params: {
       usedHeroBenchmarks = true
 
     const teamRows = rowsByTeam[row.player.team]
+    const laningRes = computeLaningPillarZ(row, allRows, canScoreLaning)
+    const economyRes = computeEconomyPillarZ(row, allRows, teamRows, bench, isBrawlMode)
+    const combatRes = computeCombatPillarZ(row, allRows, teamRows, bench)
+    const utilityRes = computeUtilityPillarZ(row, allRows, teamRows, bench)
+    const objectivesRes = computeObjectivesPillarZ(row, allRows, teamRows, bench, isBrawlMode)
+    const survivalRes = computeSurvivalPillarZ(row, allRows, teamRows, bench)
+
     const pillarZ: Record<PlayerRatingPillarKey, number | null> = {
-      laning: computeLaningPillarZ(row, allRows, canScoreLaning),
-      economy: computeEconomyPillarZ(row, allRows, teamRows, bench, isBrawlMode),
-      combat: computeCombatPillarZ(row, allRows, teamRows, bench),
-      utility: computeUtilityPillarZ(row, allRows, teamRows, bench),
-      objectives: computeObjectivesPillarZ(row, allRows, teamRows, bench, isBrawlMode),
-      survival: computeSurvivalPillarZ(row, allRows, teamRows, bench),
+      laning: laningRes.z,
+      economy: economyRes.z,
+      combat: combatRes.z,
+      utility: utilityRes.z,
+      objectives: objectivesRes.z,
+      survival: survivalRes.z,
     }
 
     const activeCanLane = pillarZ.laning !== null
     const weights = resolveActiveWeights(row.roleProfile, activeCanLane, isBrawlMode)
+    const compScale = computeCompositeScale(weights)
 
     let zComposite = 0
     const pillars: Record<PlayerRatingPillarKey, number | null> = {
@@ -1171,6 +1372,14 @@ export function computeMatchPlayerRatings(params: {
       utility: null,
       objectives: null,
       survival: null,
+    }
+    const pillarDeltaPts: Record<PlayerRatingPillarKey, number> = {
+      laning: 0,
+      economy: 0,
+      combat: 0,
+      utility: 0,
+      objectives: 0,
+      survival: 0,
     }
 
     const keys: PlayerRatingPillarKey[] = [
@@ -1186,10 +1395,38 @@ export function computeMatchPlayerRatings(params: {
       if (z === null)
         continue
       zComposite += weights[key] * z
+      pillarDeltaPts[key] = (RATING_SCORE_SPREAD * weights[key] * z) / compScale
       pillars[key] = Math.round(clamp(RATING_SCORE_BASE + 18 * z, 10, 99))
     }
 
-    const compScale = computeCompositeScale(weights)
+    const attribution: PlayerRatingAttribution = {
+      pillarDeltaPts,
+      subs: {
+        laneDiffZ: laningRes.laneDiffZ,
+        earlyDeathsZ: laningRes.earlyDeathsZ,
+        nwZ: economyRes.nwZ,
+        unspentPenalty: economyRes.unspentPenalty,
+        churnPenalty: economyRes.churnPenalty,
+        dmgZ: combatRes.dmgZ,
+        dpsZ: combatRes.dpsZ,
+        kpZ: combatRes.kpZ,
+        ccZ: utilityRes.ccZ,
+        healZ: utilityRes.healZ,
+        barrierZ: utilityRes.barrierZ,
+        mitZ: utilityRes.mitZ,
+        antiHealZ: utilityRes.antiHealZ,
+        bossPerMinZ: objectivesRes.bossPerMinZ,
+        bossShareZ: objectivesRes.bossShareZ,
+        deadTimeZ: survivalRes.deadTimeZ,
+        deathsRateZ: survivalRes.deathsRateZ,
+        lateDeathsZ: survivalRes.lateDeathsZ,
+        goldLossZ: survivalRes.goldLossZ,
+        preObjZ: survivalRes.preObjZ,
+        burstPenalty: survivalRes.burstPenalty,
+      },
+    }
+    attributionByAccount.set(row.player.accountId, attribution)
+
     const zNorm = clamp(zComposite / compScale, -2.8, 2.8)
     let score = Math.round(clamp(RATING_SCORE_BASE + RATING_SCORE_SPREAD * zNorm, 10, 99))
     if (abandons.kindByAccount.get(row.player.accountId) === 'leaver')
@@ -1208,7 +1445,7 @@ export function computeMatchPlayerRatings(params: {
       abandonMatchTimeS: row.abandonMatchTimeS,
       isRuiner: false,
       ruinReasons: [],
-      factors: buildRatingFactors(row, pillarZ),
+      factors: buildRatingFactors(row, pillarZ, attribution),
       metrics: row.metrics,
     }
   })
@@ -1216,10 +1453,9 @@ export function computeMatchPlayerRatings(params: {
   const { mvpAccountId, svpAccountId, ruinerAccountIds } = assignMatchVerdicts({
     ratings,
     rowsByAccount,
+    attributionByAccount,
     match,
     abandons,
-    isBrawlMode,
-    canScoreLaning,
   })
 
   const outgoingBySlot = computePlayerOutgoingDamageMap(match)

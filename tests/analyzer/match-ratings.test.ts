@@ -753,4 +753,94 @@ describe('computeMatchPlayerRatings', () => {
     expect(rMeleeRem.offMetaFlair?.archetype).toBe('melee')
     expect(rMeleeRem.offMetaFlair?.label).toBe('Эксперимент')
   })
+
+  it('clips post-match respawn duration so throne-fight deaths do not inflate deadTimeS', () => {
+    const match = makeBalancedMatch()
+    match.durationS = 1800
+    const p = match.players.find(pl => pl.playerSlot === 12)!
+    p.deaths = 1
+    p.deathDetails = [
+      {
+        gameTimeS: 1790,
+        timeToKillS: 4,
+        killerSlot: 1,
+        deathDurationS: 65,
+        deathPos: { x: 0, y: 0, z: 0 },
+      },
+    ]
+
+    const res = computeMatchPlayerRatings({
+      match,
+      catalog: makeBaseCatalog(),
+    })
+    const rating = res.ratings.find(r => r.accountId === p.accountId)!
+    expect(rating.metrics.deadTimeS).toBe(10)
+    expect(rating.metrics.deadTimeSharePct).toBe(0.6)
+  })
+
+  it('flags severe losing outlier with weighted point attribution and avoids false positives with 2 smurf teammates', () => {
+    const match = makeBalancedMatch()
+    // Single clear carry outlier (Drifter-like): decent assists/KP, severe deaths & economy lag
+    const outlier = match.players.find(p => p.playerSlot === 12)!
+    outlier.kills = 2
+    outlier.deaths = 14
+    outlier.assists = 15
+    outlier.netWorth = 21000
+    outlier.statSnapshots = [
+      makeSnapshot(0, 0),
+      makeSnapshot(540, 8100, { denies: 0 }),
+      makeSnapshot(1800, 21000, { goldDeathLoss: 800 }),
+    ]
+    outlier.deathDetails = Array.from({ length: 14 }, (_, idx) => ({
+      gameTimeS: idx < 3
+        ? 180 + idx * 120
+        : 700 + idx * 75,
+      timeToKillS: 4,
+      killerSlot: 1,
+      deathDurationS: 35,
+      deathPos: { x: 0, y: 0, z: 0 },
+    }))
+    outlier.totals = {
+      ...outlier.totals,
+      playerDamage: 14000,
+      bossDamage: 2200,
+    }
+
+    const res = computeMatchPlayerRatings({
+      match,
+      catalog: makeBaseCatalog(),
+    })
+    const outlierRating = res.ratings.find(r => r.accountId === outlier.accountId)!
+    expect(outlierRating.isRuiner).toBe(true)
+    expect(outlierRating.ruinReasons.length).toBeGreaterThanOrEqual(2)
+    expect(outlierRating.ruinReasons.some(r => r.includes('б.'))).toBe(true)
+    // Should NOT blame good KP when damage was the negative sub-metric
+    expect(outlierRating.ruinReasons.every(r => !r.includes('% KP'))).toBe(true)
+
+    // Two smurfs + four equally mediocre teammates on losing team -> team median stays near the 4 mediocre players -> 0 false positives
+    const smurfMatch = makeBalancedMatch()
+    for (const p of smurfMatch.players) {
+      if (p.team !== 1)
+        continue
+      if (p.playerSlot === 7 || p.playerSlot === 8) {
+        p.kills = 18
+        p.deaths = 1
+        p.assists = 12
+        p.netWorth = 46000
+        p.totals = { ...p.totals, playerDamage: 52000, bossDamage: 12000 }
+      }
+      else {
+        p.kills = 3
+        p.deaths = 8
+        p.assists = 6
+        p.netWorth = 24000
+        p.totals = { ...p.totals, playerDamage: 18000, bossDamage: 2500 }
+      }
+    }
+    const smurfRes = computeMatchPlayerRatings({
+      match: smurfMatch,
+      catalog: makeBaseCatalog(),
+    })
+    expect(smurfRes.ruinerAccountIds).toEqual([])
+  })
 })

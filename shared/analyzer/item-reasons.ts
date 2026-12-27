@@ -60,6 +60,21 @@ export function classifySlotRole(
   return 'core'
 }
 
+function collectShredCounterReasons(cand: CandidateItem, threat: ThreatProfile, out: string[]): void {
+  const dominant = threat.outgoingDamage.dominantType
+  const needsBulletShred
+    = dominant !== 'spirit'
+      && (threat.enemyDefenses.bulletResistItems >= 2 || (threat.enemyDefenses.weightedBulletResistPct ?? 0) >= 20)
+  const needsSpiritShred
+    = dominant !== 'bullet'
+      && (threat.enemyDefenses.spiritResistItems >= 2 || (threat.enemyDefenses.weightedSpiritResistPct ?? 0) >= 20)
+
+  if (cand.rawTags.includes('bullet_shred') && needsBulletShred)
+    out.push(`Пробивает Bullet-броню (${threat.enemyDefenses.bulletResistItems} сл.)`)
+  if (cand.rawTags.includes('spirit_shred') && needsSpiritShred)
+    out.push(`Снижает Spirit-броню (${threat.enemyDefenses.spiritResistItems} сл.)`)
+}
+
 function buildCounterReasons(cand: CandidateItem, threat: ThreatProfile): string[] {
   const out: string[] = []
   if (cand.rawTags.includes('anti_heal') && threat.severities.healThreat !== 'low')
@@ -68,12 +83,11 @@ function buildCounterReasons(cand: CandidateItem, threat: ThreatProfile): string
     out.push(`Против ${threat.incomingDamage.spiritPct}% Spirit-урона`)
   if (cand.rawTags.includes('bullet_defense') && threat.severities.bulletThreat !== 'low')
     out.push(`Против ${threat.incomingDamage.bulletPct}% Bullet-урона`)
+  if (cand.rawTags.includes('melee_defense') && threat.incomingDamage.meleePct >= 14)
+    out.push(`Против ${threat.incomingDamage.meleePct}% Melee-урона`)
   if (cand.rawTags.includes('anti_cc') && threat.severities.ccThreat !== 'low')
     out.push(`Против контроля (${threat.enemyCcSeconds.hardCc} с)`)
-  if (cand.rawTags.includes('bullet_shred') && threat.enemyDefenses.bulletResistItems >= 2)
-    out.push(`Пробивает Bullet-броню (${threat.enemyDefenses.bulletResistItems} сл.)`)
-  if (cand.rawTags.includes('spirit_shred') && threat.enemyDefenses.spiritResistItems >= 2)
-    out.push(`Снижает Spirit-броню (${threat.enemyDefenses.spiritResistItems} сл.)`)
+  collectShredCounterReasons(cand, threat, out)
   if (cand.rawTags.includes('anti_mobility') && threat.severities.mobilityThreat !== 'low')
     out.push(`Контрит мобильность (${formatCountRu(threat.enemyMobilityThreats, 'цель', 'цели', 'целей')})`)
   return out

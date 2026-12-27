@@ -291,7 +291,7 @@ function handleSelect(accountId: number) {
                     v-if="entry.rating?.isRuiner && entry.rating.ruinReasons[0]"
                     class="match-roster-player__ruin-note"
                   >
-                    Руинер: {{ entry.rating.ruinReasons[0] }}
+                    Просадка: {{ entry.rating.ruinReasons[0] }}
                   </span>
                 </span>
 
@@ -359,7 +359,7 @@ function handleSelect(accountId: number) {
                       class="rating-popover__ruin"
                     >
                       <p class="rating-popover__ruin-title">
-                        Почему руинер:
+                        Ключевые просадки:
                       </p>
                       <ul class="rating-popover__ruin-list">
                         <li v-for="reason in entry.rating.ruinReasons" :key="reason">

@@ -9,6 +9,7 @@ import type {
 } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
 import { buildMatchCoachingReport } from '../../shared/analyzer/coaching'
+import { estimateMetricPercentile } from '../../shared/analyzer/coaching-combat'
 import { resolveObjectiveLaneForAssignedLane } from '../../shared/analyzer/coaching-laning'
 import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
 import { buildThreatProfile } from '../../shared/analyzer/threat-profile'
@@ -853,5 +854,33 @@ describe('buildMatchCoachingReport', () => {
     expect(brawlReport.topActions.some(a => a.dimension === 'laning')).toBe(false)
     expect(brawlReport.topActions.some(a => a.id === 'action-midboss-death')).toBe(false)
     expect(brawlReport.topActions.some(a => a.id === 'action-permanent-buffs')).toBe(false)
+  })
+
+  it('keeps percentile monotonicity when p10 <= 1 on percent scale and bounds partial anchors', () => {
+    // Percent-scale anchors with small p10 = 0.8% (must NOT be scaled to 80%)
+    const pctBench = {
+      avg: 12,
+      std: null,
+      p10: 0.8,
+      p25: 4,
+      p50: 10,
+      p75: 18,
+      p90: 26,
+    }
+    expect(estimateMetricPercentile(50, pctBench, true)).toBe(95)
+    expect(estimateMetricPercentile(10, pctBench, true)).toBe(50)
+
+    // Partial anchors stopping at p50 must NOT jump to 95 at the median
+    const partialBench = {
+      avg: 25,
+      std: null,
+      p10: 15,
+      p25: 22,
+      p50: 30,
+      p75: null,
+      p90: null,
+    }
+    expect(estimateMetricPercentile(30, partialBench, true)).toBe(55)
+    expect(estimateMetricPercentile(Number.NaN, pctBench, true)).toBeNull()
   })
 })

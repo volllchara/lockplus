@@ -21,24 +21,38 @@ const DEFAULT_BAYES_PRIOR_K = 120
 const DEFAULT_WPA_STATE_PRIOR = 80
 const WPA_CONFOUNDER_MARGIN_PP = 0.35
 
+function sumDealerDamageToTarget(
+  dealer: NormalizedMatch['damageMatrix'][number],
+  targetSlot: number,
+): number {
+  let total = 0
+  for (const src of dealer.sources) {
+    if ((src.statType !== 0 && src.statType !== 3) || !SUMMARY_DAMAGE_SOURCE_NAMES.has(src.sourceName))
+      continue
+    for (const tp of src.targets) {
+      if (tp.targetSlot === targetSlot)
+        total += tp.finalValue
+    }
+  }
+  return total
+}
+
 function collectIncomingDamageBySlot(
   match: NormalizedMatch,
   targetSlot: number,
+  enemySlots: ReadonlySet<number>,
 ): { damageBySlot: Map<number, number>, totalIncoming: number } {
   const damageBySlot = new Map<number, number>()
   let totalIncoming = 0
 
   for (const dealer of match.damageMatrix) {
-    for (const src of dealer.sources) {
-      if ((src.statType !== 0 && src.statType !== 3) || !SUMMARY_DAMAGE_SOURCE_NAMES.has(src.sourceName))
-        continue
-      for (const tp of src.targets) {
-        if (tp.targetSlot !== targetSlot)
-          continue
-        damageBySlot.set(dealer.dealerSlot, (damageBySlot.get(dealer.dealerSlot) ?? 0) + tp.finalValue)
-        totalIncoming += tp.finalValue
-      }
-    }
+    if (!enemySlots.has(dealer.dealerSlot))
+      continue
+    const dealt = sumDealerDamageToTarget(dealer, targetSlot)
+    if (dealt <= 0)
+      continue
+    damageBySlot.set(dealer.dealerSlot, (damageBySlot.get(dealer.dealerSlot) ?? 0) + dealt)
+    totalIncoming += dealt
   }
 
   return { damageBySlot, totalIncoming }
@@ -58,7 +72,8 @@ export function computeEnemyThreatWeights(
   if (enemies.length === 0)
     return weights
 
-  const { damageBySlot, totalIncoming } = collectIncomingDamageBySlot(match, targetPlayer.playerSlot)
+  const enemySlots = new Set(enemies.map(e => e.playerSlot))
+  const { damageBySlot, totalIncoming } = collectIncomingDamageBySlot(match, targetPlayer.playerSlot, enemySlots)
   const totalEnemyNw = enemies.reduce((sum, e) => sum + Math.max(1000, e.netWorth), 0)
   const equalWeight = 1 / enemies.length
   let sumWeights = 0
@@ -171,12 +186,11 @@ export function computeEmpiricalBayesMatchupLift(params: {
     }
   }
 
-  // Scale gently by covered enemy weight so missing enemy data shrinks toward 0
-  const normalizedDelta = deltaSum / Math.max(0.5, coveredWeight)
+  // Missing enemy matchups carry a zero-lift prior so adding positive evidence is strictly monotonic
   const weightedWinRatePct = Number(((weightedWrSum / coveredWeight) * 100).toFixed(1))
 
   return {
-    vsDelta: clamp(normalizedDelta, -0.045, 0.045),
+    vsDelta: clamp(deltaSum, -0.045, 0.045),
     weightedWinRatePct,
     totalMatches,
     topCounteredEnemy: topEnemy,
@@ -195,6 +209,7 @@ export interface EffectiveWpaResult {
 
 function poolStateBuckets(rows: ItemWpaStateEntry[]): {
   wpa: number
+  se: number
   wpaLow: number
   effectivePurchases: number
 } | null {
@@ -219,7 +234,12 @@ function poolStateBuckets(rows: ItemWpaStateEntry[]): {
   const pooledSe = Math.sqrt(1 / precisionSum)
   const wpaLow = pooledWpa - 1.96 * pooledSe - WPA_CONFOUNDER_MARGIN_PP
 
-  return { wpa: pooledWpa, wpaLow, effectivePurchases: totalEff }
+  return {
+    wpa: pooledWpa,
+    se: pooledSe,
+    wpaLow,
+    effectivePurchases: totalEff,
+  }
 }
 
 /**
@@ -265,7 +285,11 @@ export function buildStateConditionedWpaMap(params: {
 
     if (pooled) {
       const alpha = pooled.effectivePurchases / (pooled.effectivePurchases + priorEffPurchases)
-      const effectiveWpaLow = alpha * pooled.wpaLow + (1 - alpha) * overall.wpaLow
+      // Recover overall SE consistent with overall.wpaLow so effectiveWpaLow is continuous as alpha -> 0
+      const overallSe = Math.max(0.25, (overall.wpa - overall.wpaLow - WPA_CONFOUNDER_MARGIN_PP) / 1.96)
+      const shrunkWpa = alpha * pooled.wpa + (1 - alpha) * overall.wpa
+      const shrunkSe = Math.hypot(alpha * pooled.se, (1 - alpha) * overallSe)
+      const effectiveWpaLow = shrunkWpa - 1.96 * shrunkSe - WPA_CONFOUNDER_MARGIN_PP
       result.set(itemId, {
         effectiveWpaLow: Number(effectiveWpaLow.toFixed(2)),
         overallWpaLow: Number(overall.wpaLow.toFixed(2)),

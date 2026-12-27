@@ -17,7 +17,7 @@ import {
   HARD_CC_NAMES,
   SOFT_CC_NAMES,
 } from '../constants/analysis-thresholds'
-import { computeMedian } from '../utils/math'
+import { clamp, computeMedian } from '../utils/math'
 import {
   combineAntiHealStack,
   combineMultiplicativeResists,
@@ -114,7 +114,7 @@ function toBreakdown(t: DamageTriple): DamageSplitBreakdown {
     }
   }
   const bulletPct = Math.round((t.bullet / total) * 100)
-  const spiritPct = Math.round((t.spirit / total) * 100)
+  const spiritPct = Math.min(100 - bulletPct, Math.round((t.spirit / total) * 100))
   const meleePct = Math.max(0, 100 - bulletPct - spiritPct)
   return {
     bullet: Math.round(t.bullet),
@@ -607,25 +607,37 @@ function inspectEnemyRoster(
   }
 }
 
+function resolveItemAntiHealPct(item: CatalogItem | undefined): number {
+  if (!item)
+    return 0
+  if (item.stats) {
+    return item.stats.antiHealPct >= 15
+      ? item.stats.antiHealPct
+      : 0
+  }
+  return getItemTags(item).includes('anti_heal')
+    ? 40
+    : 0
+}
+
 function inspectAllyAntiHeal(
   allies: MatchPlayer[],
   catalog: DeadlockCatalog,
 ): { count: number, coveragePct: number } {
   const antiHealPcts: number[] = []
+  // Identical anti-heal item debuffs do not stack across teammates in Deadlock
+  const seenItemIds = new Set<number>()
   let count = 0
 
   for (const ally of allies) {
     for (const itemId of new Set(getFinalOwnedItemIds(ally))) {
-      const item = catalog.items[itemId]
-      if (!item)
+      const pct = resolveItemAntiHealPct(catalog.items[itemId])
+      if (pct <= 0)
         continue
-      if (item.stats && item.stats.antiHealPct >= 15) {
-        antiHealPcts.push(item.stats.antiHealPct)
-        count += 1
-      }
-      else if (!item.stats && getItemTags(item).includes('anti_heal')) {
-        antiHealPcts.push(40)
-        count += 1
+      count += 1
+      if (!seenItemIds.has(itemId)) {
+        seenItemIds.add(itemId)
+        antiHealPcts.push(pct)
       }
     }
   }
@@ -710,6 +722,27 @@ function computePlayerCombatEhp(
   }
 }
 
+function resolveArchetypeFromSouls(
+  actualSouls: Record<'weapon' | 'vitality' | 'spirit', number>,
+  total: number,
+  dominantType: 'bullet' | 'spirit' | 'hybrid',
+): MatchContextSignals['playerArchetype'] {
+  const wShare = actualSouls.weapon / total
+  const vShare = actualSouls.vitality / total
+  const sShare = actualSouls.spirit / total
+  if (vShare >= 0.44)
+    return 'vitality'
+  if (sShare >= 0.45 && (sShare > wShare || (sShare === wShare && dominantType === 'spirit')))
+    return 'spirit'
+  if (wShare >= 0.45 && (wShare > sShare || (wShare === sShare && dominantType === 'bullet')))
+    return 'weapon'
+  if (dominantType === 'spirit' && sShare >= wShare * 0.85)
+    return 'spirit'
+  if (dominantType === 'bullet' && wShare >= sShare * 0.85)
+    return 'weapon'
+  return 'hybrid'
+}
+
 function detectPlayerArchetype(
   targetPlayer: MatchPlayer,
   catalog: DeadlockCatalog,
@@ -723,18 +756,8 @@ function detectPlayerArchetype(
     actualSouls[item.slotType] += item.cost
   }
   const actualSoulsTotal = actualSouls.weapon + actualSouls.vitality + actualSouls.spirit
-  if (actualSoulsTotal > 0) {
-    const wShare = actualSouls.weapon / actualSoulsTotal
-    const vShare = actualSouls.vitality / actualSoulsTotal
-    const sShare = actualSouls.spirit / actualSoulsTotal
-    if (vShare >= 0.44)
-      return 'vitality'
-    if (sShare >= 0.45 || (dominantType === 'spirit' && sShare >= wShare * 0.85))
-      return 'spirit'
-    if (wShare >= 0.45 || (dominantType === 'bullet' && wShare >= sShare * 0.85))
-      return 'weapon'
-    return 'hybrid'
-  }
+  if (actualSoulsTotal > 0)
+    return resolveArchetypeFromSouls(actualSouls, actualSoulsTotal, dominantType)
   if (dominantType === 'bullet')
     return 'weapon'
   if (dominantType === 'spirit')
@@ -788,7 +811,7 @@ function buildBlendedIncomingShares(
     }
   }
   const bulletPct = Math.round(preMit.bulletPct * 0.55 + lethal.bulletPct * 0.45)
-  const spiritPct = Math.round(preMit.spiritPct * 0.55 + lethal.spiritPct * 0.45)
+  const spiritPct = Math.min(100 - bulletPct, Math.round(preMit.spiritPct * 0.55 + lethal.spiritPct * 0.45))
   const meleePct = Math.max(0, 100 - bulletPct - spiritPct)
   return { bulletPct, spiritPct, meleePct }
 }
@@ -903,8 +926,8 @@ function computeSeverities(params: {
     durationMin,
   } = params
 
-  const sustainRatioBoost = sustainToDamageRatioPct >= 30
-    ? (sustainToDamageRatioPct - 25) * 45
+  const sustainRatioBoost = sustainToDamageRatioPct >= 30 && healingPerMin >= 900
+    ? clamp((sustainToDamageRatioPct - 25) * 45, 0, 1800)
     : 0
   const healScore
     = healingPerMin

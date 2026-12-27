@@ -67,23 +67,18 @@ export const MVP_MIN_SCORE = 65
 export const SVP_MIN_SCORE = 62
 export const SVP_MIN_TEAM_DELTA = 8
 
-export const RUINER_MAX_SCORE = 48
-export const RUINER_MAX_TEAM_DELTA = -7
-export const RUINER_OUTLIER_MAX_SCORE = 50
-export const RUINER_OUTLIER_TEAM_DELTA = -9
-export const RUINER_MIN_TRIGGERS = 2
-export const RUINER_DEAD_TIME_SHARE_PCT = 15
-export const RUINER_DEAD_TIME_TEAM_MULT = 1.35
-export const RUINER_LANE_DIFF_THRESHOLD = -900
-export const RUINER_LANE_EARLY_DEATHS = 2
-export const RUINER_LOW_DAMAGE_SHARE_PCT = 12
-export const RUINER_LOW_KP_PCT = 35
-export const RUINER_LOW_BOSS_SHARE_PCT = 8
-export const RUINER_ECONOMY_TEAM_RATIO = 0.84
-export const RUINER_DEATH_LOSS_MIN = 1000
-export const RUINER_DEATH_LOSS_TEAM_MULT = 1.4
-export const RUINER_UNSPENT_EXCESS = 800
-export const RUINER_FEED_MIN_DEATHS = 6
+export const LOW_IMPACT_LOSS_MAX_SCORE = 40
+export const LOW_IMPACT_LOSS_MIN_TEAM_DELTA = -10
+export const LOW_IMPACT_WIN_MAX_SCORE = 34
+export const LOW_IMPACT_WIN_MIN_TEAM_DELTA = -14
+export const LOW_IMPACT_SECOND_MAX_SCORE = 34
+export const LOW_IMPACT_SECOND_MIN_TEAM_DELTA = -14
+export const LOW_IMPACT_MAX_NON_LEAVERS_PER_TEAM = 2
+export const LOW_IMPACT_MIN_PILLAR_LOSS_PTS = -3.5
+export const LOW_IMPACT_MIN_TOTAL_LOSS_PTS = -10
+export const LOW_IMPACT_REASON_PILLAR_PTS = -3.0
+export const LOW_IMPACT_REASON_FALLBACK_PTS = -2.0
+export const RATING_BLEND_VAR_SCALE = 0.885
 
 export const RATING_GRADE_THRESHOLDS: ReadonlyArray<{ minScore: number, grade: PlayerRatingGrade }> = [
   { minScore: 90, grade: 'S+' },
