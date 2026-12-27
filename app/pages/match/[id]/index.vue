@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { MatchRosterResponse } from '~~/shared/types/deadlock'
-import { ArrowLeft, Clock, RefreshCw, Sparkles, Trophy } from '@lucide/vue'
+import type { MatchOverviewInteractions, MatchRosterResponse } from '~~/shared/types/deadlock'
+import { Clock, LayoutDashboard, RefreshCw, Sparkles, Trophy } from '@lucide/vue'
 import {
   DEFAULT_FALLBACK_MIN_BADGE,
   DEFAULT_FALLBACK_RANK_LABEL,
@@ -122,6 +122,14 @@ const matchStartIso = computed<string | null>(() => {
   return date.toISOString()
 })
 
+const selectedPlayerRating = computed(() => {
+  const id = selectedAccountId.value
+  const ratings = roster.value?.overview?.ratings
+  if (id === null || !ratings)
+    return null
+  return ratings.find(r => r.accountId === id) ?? null
+})
+
 function selectPlayer(accountId: number) {
   if (accountId === selectedAccountId.value)
     return
@@ -131,6 +139,59 @@ function selectPlayer(accountId: number) {
       player: String(accountId),
     },
   })
+}
+
+function backToOverview() {
+  const nextQuery = { ...route.query }
+  delete nextQuery.player
+  delete nextQuery.tab
+  router.replace({ query: nextQuery })
+}
+
+const focusedWindow = ref<{ startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' } | null>(null)
+const timelineAnchor = ref<HTMLElement | null>(null)
+
+const {
+  data: replayData,
+  status: replayStatus,
+  execute: fetchReplay,
+} = useFetch<MatchOverviewInteractions>(
+  () => `/api/match/${encodeURIComponent(matchIdParam.value)}/replay`,
+  {
+    server: false,
+    immediate: false,
+    watch: false,
+  },
+)
+
+const loadedReplayMatchId = ref<string | null>(null)
+
+watch(
+  [
+    matchIdParam,
+    () => roster.value?.matchId,
+    selectedAccountId,
+  ],
+  ([id, rosterMatchId, playerId]) => {
+    if (loadedReplayMatchId.value !== id) {
+      replayData.value = undefined
+      loadedReplayMatchId.value = null
+    }
+    if (import.meta.client && rosterMatchId && playerId === null && loadedReplayMatchId.value !== id) {
+      loadedReplayMatchId.value = id
+      fetchReplay()
+    }
+  },
+  { immediate: true },
+)
+
+watch(matchIdParam, () => {
+  focusedWindow.value = null
+})
+
+function handleFocusWindow(payload: { startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' }) {
+  focusedWindow.value = { ...payload }
+  timelineAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 }
 
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
@@ -194,10 +255,6 @@ useHead(() => ({
     <header class="match-bar">
       <div class="match-bar__info">
         <div class="match-bar__top">
-          <UiButton to="/" variant="ghost" size="sm" class="match-bar__back">
-            <ArrowLeft :size="14" :stroke-width="2" aria-hidden="true" />
-            Назад
-          </UiButton>
           <h1 class="match-bar__title">
             Матч #{{ roster?.matchId ?? matchIdParam }}
           </h1>
@@ -255,14 +312,6 @@ useHead(() => ({
           </div>
         </dl>
       </div>
-
-      <div class="match-bar__search">
-        <MatchSearchForm
-          :initial-match-id="matchIdParam"
-          :loading="rosterStatus === 'pending'"
-          compact
-        />
-      </div>
     </header>
 
     <!-- Loading Roster State -->
@@ -288,16 +337,50 @@ useHead(() => ({
       </template>
     </UiState>
 
-    <!-- Step 1: No player selected -> Full 2-faction Roster -->
+    <!-- Step 1: No player selected -> Full Match Overview Dashboard -->
     <template v-else-if="roster && !selectedAccountId">
       <MatchRoster
         :players="roster.players"
         :winning-team="roster.winningTeam"
         :selected-account-id="selectedAccountId"
+        :ratings="roster.overview?.ratings"
         @select="selectPlayer"
       />
 
+      <template v-if="roster.overview">
+        <MatchVerdictPanel
+          :overview="roster.overview"
+          :players="roster.players"
+          :winning-team="roster.winningTeam"
+          @select-player="selectPlayer"
+          @focus-window="handleFocusWindow"
+        />
+
+        <div ref="timelineAnchor">
+          <MatchTimelineChart
+            :overview="roster.overview"
+            :focused-window="focusedWindow"
+          />
+        </div>
+
+        <MatchReplayPanel
+          :interactions="replayData ?? null"
+          :loading="replayStatus === 'pending'"
+          :players="roster.players"
+          :duration-s="roster.durationS"
+          :focused-window="focusedWindow"
+          @select-player="selectPlayer"
+        />
+
+        <MatchScoreboard
+          :overview="roster.overview"
+          :players="roster.players"
+          @select-player="selectPlayer"
+        />
+      </template>
+
       <UiState
+        v-else
         kind="info"
         title="Выберите героя выше"
         description="Откроется подробный разбор матча: оптимальный билд, 6-осевой коучинг, инвесты 4.8k и профиль угроз."
@@ -315,9 +398,20 @@ useHead(() => ({
       :aria-busy="analysisLoading"
     >
       <aside class="workspace__rail" aria-label="Досье героя и выбор игрока">
+        <UiButton
+          variant="secondary"
+          size="sm"
+          block
+          @click="backToOverview"
+        >
+          <LayoutDashboard :size="14" :stroke-width="2" aria-hidden="true" />
+          Обзор матча
+        </UiButton>
+
         <MatchHeroDossier
           v-if="analysis"
           :analysis="analysis"
+          :rating="selectedPlayerRating"
           :loading="analysisLoading"
         >
           <template #controls>
@@ -336,6 +430,7 @@ useHead(() => ({
           :players="roster.players"
           :winning-team="roster.winningTeam"
           :selected-account-id="selectedAccountId"
+          :ratings="roster.overview?.ratings"
           :loading-account-id="analysisLoading ? selectedAccountId : null"
           compact
           @select="selectPlayer"
@@ -439,12 +534,6 @@ useHead(() => ({
   padding-bottom: var(--space-md);
   border-bottom: 1px solid var(--color-border-default);
 
-  @include bp-md {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
   &__info {
     display: flex;
     flex-direction: column;
@@ -457,10 +546,6 @@ useHead(() => ({
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-xs);
-  }
-
-  &__back {
-    margin-left: calc(var(--space-sm) * -1);
   }
 
   &__title {
@@ -511,14 +596,6 @@ useHead(() => ({
 
     &--sapphire {
       color: var(--color-team-sapphire);
-    }
-  }
-
-  &__search {
-    width: 100%;
-
-    @include bp-md {
-      max-width: 320px;
     }
   }
 }

@@ -4,10 +4,14 @@ const props = withDefaults(
     label: string
     align?: 'left' | 'right'
     size?: 'sm' | 'md'
+    triggerVariant?: 'icon' | 'auto'
+    wide?: boolean
   }>(),
   {
     align: 'right',
     size: 'md',
+    triggerVariant: 'icon',
+    wide: false,
   },
 )
 
@@ -82,7 +86,11 @@ watch(isOpen, (open) => {
       ref="triggerEl"
       type="button"
       class="ui-popover__trigger"
-      :class="`ui-popover__trigger--${props.size}`"
+      :class="[
+        props.triggerVariant === 'auto'
+          ? 'ui-popover__trigger--auto'
+          : `ui-popover__trigger--${props.size}`,
+      ]"
       :aria-label="props.label"
       :aria-expanded="isOpen"
       :aria-controls="panelId"
@@ -97,7 +105,10 @@ watch(isOpen, (open) => {
       class="ui-popover__content"
       :class="[
         `ui-popover__content--${align}`,
-        { 'ui-popover__content--below': openBelow },
+        {
+          'ui-popover__content--below': openBelow,
+          'ui-popover__content--wide': props.wide,
+        },
       ]"
       role="dialog"
       :aria-label="props.label"
@@ -143,6 +154,12 @@ watch(isOpen, (open) => {
       height: 18px;
     }
 
+    &--auto {
+      width: auto;
+      height: auto;
+      border-radius: var(--radius-xs);
+    }
+
     &:hover,
     &[aria-expanded='true'] {
       color: var(--color-text-primary);
@@ -169,6 +186,10 @@ watch(isOpen, (open) => {
     &--below {
       bottom: auto;
       top: calc(100% + var(--space-xs));
+    }
+
+    &--wide {
+      width: min(320px, calc(100vw - var(--space-xl)));
     }
 
     &--right {

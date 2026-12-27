@@ -1,0 +1,1049 @@
+<script setup lang="ts">
+import type { MatchOverviewSummary } from '~~/shared/types/deadlock'
+import { LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN } from '~~/shared/constants/analysis-thresholds'
+import { formatDuration, formatSouls, formatSoulsExact, formatTeamName } from '~/utils/formatters'
+
+const props = withDefaults(
+  defineProps<{
+    overview: MatchOverviewSummary
+    focusedWindow?: { startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' } | null
+  }>(),
+  {
+    focusedWindow: null,
+  },
+)
+
+const viewMode = ref<string>('timeline')
+const activeIdx = ref<number | null>(null)
+const isHovering = ref(false)
+const svgEl = ref<SVGSVGElement | null>(null)
+const clipId = useId()
+
+const viewOptions = computed(() => [
+  { value: 'timeline', label: 'Ход матча (души)' },
+  {
+    value: 'economy',
+    label: props.overview.lanes.length > 0
+      ? 'Линии (0-9м) и экономика'
+      : 'Экономика по источникам',
+  },
+])
+
+watch(
+  () => props.overview.timeline,
+  () => {
+    activeIdx.value = null
+  },
+)
+
+watch(
+  () => props.focusedWindow,
+  (win) => {
+    if (!win)
+      return
+    if (win.view)
+      viewMode.value = win.view
+    const pts = props.overview.timeline
+    const matchIdx = pts.findIndex(p => p.timeS >= win.startTimeS)
+    if (matchIdx >= 0)
+      activeIdx.value = matchIdx
+  },
+)
+
+const chart = computed(() => {
+  const pts = props.overview.timeline
+  if (pts.length < 2)
+    return null
+
+  const width = 820
+  const height = 250
+  const padLeft = 56
+  const padRight = 20
+  const padTop = 26
+  const padBottom = 30
+  const innerW = width - padLeft - padRight
+  const innerH = height - padTop - padBottom
+
+  const maxTimeS = Math.max(60, pts.at(-1)!.timeS)
+  const rawMaxAbs = Math.max(4000, ...pts.map(p => Math.abs(p.netWorthDiff)))
+  const step = rawMaxAbs > 24000
+    ? 10000
+    : rawMaxAbs > 10000
+      ? 4000
+      : 2000
+  const maxAbs = Math.ceil(rawMaxAbs / step) * step
+
+  const mapX = (timeS: number) => padLeft + (timeS / maxTimeS) * innerW
+  const zeroY = padTop + innerH / 2
+  const mapY = (diff: number) => zeroY - (diff / maxAbs) * (innerH / 2)
+
+  const mapped = pts.map((p, idx) => ({
+    idx,
+    minute: p.minute,
+    timeS: p.timeS,
+    team0NetWorth: p.team0NetWorth,
+    team1NetWorth: p.team1NetWorth,
+    diff: p.netWorthDiff,
+    x: mapX(p.timeS),
+    y: mapY(p.netWorthDiff),
+    xPct: (mapX(p.timeS) / width) * 100,
+    yPct: (mapY(p.netWorthDiff) / height) * 100,
+  }))
+
+  const linePoints = mapped.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+  const areaPoints = `${mapped[0]!.x.toFixed(1)},${zeroY.toFixed(1)} ${linePoints} ${mapped.at(-1)!.x.toFixed(1)},${zeroY.toFixed(1)}`
+
+  // 5 Y-axis reference anchors (+max, +max/2, 0, -max/2, -max)
+  const halfMax = Math.round(maxAbs / 2)
+  const yTicks = [
+    { y: padTop, label: `+${formatSouls(maxAbs)}`, isZero: false },
+    { y: padTop + innerH * 0.25, label: `+${formatSouls(halfMax)}`, isZero: false },
+    { y: zeroY, label: '0', isZero: true },
+    { y: padTop + innerH * 0.75, label: `-${formatSouls(halfMax)}`, isZero: false },
+    { y: padTop + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
+  ]
+
+  // Regular 5-minute X-axis grid anchors + end minute
+  const maxMin = Math.round(maxTimeS / 60)
+  const xTicks: Array<{ minute: number, x: number, label: string }> = []
+  for (let m = 0; m <= maxMin; m += 5) {
+    xTicks.push({
+      minute: m,
+      x: mapX(m * 60),
+      label: `${m}м`,
+    })
+  }
+  if (maxMin - (xTicks.at(-1)?.minute ?? 0) >= 2) {
+    xTicks.push({
+      minute: maxMin,
+      x: mapX(maxTimeS),
+      label: `${maxMin}м`,
+    })
+  }
+
+  const phaseBands: Array<{ label: string, x: number }> = []
+  if (!props.overview.isBrawlMode && maxMin >= 10) {
+    phaseBands.push({
+      label: 'Линия',
+      x: mapX(Math.min(maxTimeS, LANE_PHASE_CUTOFF_MIN * 60) / 2),
+    })
+    const midEnd = Math.min(maxTimeS, MID_PHASE_CUTOFF_MIN * 60)
+    if (midEnd > LANE_PHASE_CUTOFF_MIN * 60 + 120) {
+      phaseBands.push({
+        label: 'Мид',
+        x: mapX((LANE_PHASE_CUTOFF_MIN * 60 + midEnd) / 2),
+      })
+    }
+    if (maxTimeS > MID_PHASE_CUTOFF_MIN * 60 + 180) {
+      phaseBands.push({
+        label: 'Лейт',
+        x: mapX((MID_PHASE_CUTOFF_MIN * 60 + maxTimeS) / 2),
+      })
+    }
+  }
+
+  const phaseLines = !props.overview.isBrawlMode
+    ? [LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN]
+        .filter(m => m < maxMin - 1)
+        .map(m => ({
+          minute: m,
+          x: mapX(m * 60),
+        }))
+    : []
+
+  const highlightBand = props.focusedWindow ?? props.overview.turningPoint
+  const turningRect = highlightBand
+    ? {
+        x: mapX(Math.max(0, highlightBand.startTimeS)),
+        width: Math.max(8, mapX(Math.min(maxTimeS, highlightBand.endTimeS)) - mapX(Math.max(0, highlightBand.startTimeS))),
+      }
+    : null
+
+  const eventMarkers = props.overview.events.map((ev, idx) => ({
+    ...ev,
+    key: `${ev.kind}-${ev.timeS}-${idx}`,
+    x: mapX(Math.min(maxTimeS, ev.timeS)),
+    y: ev.team === 0
+      ? padTop + 10
+      : padTop + innerH - 10,
+  }))
+
+  return {
+    width,
+    height,
+    padLeft,
+    padRight,
+    padTop,
+    innerW,
+    innerH,
+    zeroY,
+    mapped,
+    linePoints,
+    areaPoints,
+    yTicks,
+    xTicks,
+    phaseBands,
+    phaseLines,
+    turningRect,
+    eventMarkers,
+  }
+})
+
+const activePoint = computed(() => {
+  if (!chart.value)
+    return null
+  if (activeIdx.value !== null && chart.value.mapped[activeIdx.value])
+    return chart.value.mapped[activeIdx.value]
+  return chart.value.mapped.at(-1) ?? null
+})
+
+const nearbyEvents = computed(() => {
+  if (!activePoint.value)
+    return []
+  const t = activePoint.value.timeS
+  return props.overview.events.filter(e => Math.abs(e.timeS - t) <= 60).slice(0, 3)
+})
+
+function onSvgPointerMove(event: MouseEvent) {
+  if (!chart.value || !svgEl.value)
+    return
+  const rect = svgEl.value.getBoundingClientRect()
+  if (rect.width <= 0)
+    return
+  const svgX = ((event.clientX - rect.left) / rect.width) * chart.value.width
+  let bestIdx = 0
+  let bestDist = Infinity
+  for (const pt of chart.value.mapped) {
+    const dist = Math.abs(pt.x - svgX)
+    if (dist < bestDist) {
+      bestDist = dist
+      bestIdx = pt.idx
+    }
+  }
+  activeIdx.value = bestIdx
+  isHovering.value = true
+}
+
+function onSvgPointerLeave() {
+  isHovering.value = false
+}
+
+function onChartKeydown(event: KeyboardEvent) {
+  const count = chart.value?.mapped.length ?? 0
+  if (count < 2)
+    return
+  const cur = activeIdx.value ?? count - 1
+  let nextIdx: number | null = null
+  if (event.key === 'ArrowRight')
+    nextIdx = Math.min(count - 1, cur + 1)
+  else if (event.key === 'ArrowLeft')
+    nextIdx = Math.max(0, cur - 1)
+  else if (event.key === 'Home')
+    nextIdx = 0
+  else if (event.key === 'End')
+    nextIdx = count - 1
+
+  if (nextIdx === null)
+    return
+  event.preventDefault()
+  activeIdx.value = nextIdx
+  isHovering.value = true
+}
+
+function formatDiffLeader(diff: number): string {
+  if (diff === 0)
+    return 'Равенство'
+  const leader = diff > 0
+    ? formatTeamName(0)
+    : formatTeamName(1)
+  return `${leader} +${formatSoulsExact(Math.abs(diff))}`
+}
+</script>
+
+<template>
+  <UiPanel
+    title="Динамика преимущества по душам"
+    eyebrow="Таймлайн"
+    heading-id="match-timeline-heading"
+  >
+    <template #actions>
+      <UiSegmented
+        v-model="viewMode"
+        :options="viewOptions"
+        legend="Режим графика обзора матча"
+        size="sm"
+      />
+    </template>
+
+    <!-- View 1: Interactive ΔNW(t) SVG Timeline with full-plot hover & floating tooltip -->
+    <div v-if="viewMode === 'timeline' && chart" class="timeline-chart">
+      <div class="timeline-chart__head">
+        <div class="timeline-chart__legend">
+          <span class="timeline-chart__side timeline-chart__side--amber">
+            <TeamLogo :team="0" size="xs" /> (вверх)
+          </span>
+          <span class="timeline-chart__side timeline-chart__side--sapphire">
+            <TeamLogo :team="1" size="xs" /> (вниз)
+          </span>
+        </div>
+
+        <p v-if="activePoint" class="timeline-chart__readout" aria-live="polite">
+          <span class="timeline-chart__min">{{ activePoint.minute }} мин</span>
+          <strong
+            class="timeline-chart__delta"
+            :class="activePoint.diff >= 0 ? 'timeline-chart__delta--amber' : 'timeline-chart__delta--sapphire'"
+          >
+            {{ formatDiffLeader(activePoint.diff) }}
+          </strong>
+          <span class="timeline-chart__totals">
+            ({{ formatSouls(activePoint.team0NetWorth) }} vs {{ formatSouls(activePoint.team1NetWorth) }})
+          </span>
+        </p>
+      </div>
+
+      <div class="timeline-chart__canvas">
+        <svg
+          ref="svgEl"
+          class="timeline-chart__svg"
+          :viewBox="`0 0 ${chart.width} ${chart.height}`"
+        >
+          <defs>
+            <clipPath :id="`${clipId}-amber`">
+              <rect
+                :x="chart.padLeft"
+                :y="chart.padTop"
+                :width="chart.innerW"
+                :height="chart.zeroY - chart.padTop"
+              />
+            </clipPath>
+            <clipPath :id="`${clipId}-sapphire`">
+              <rect
+                :x="chart.padLeft"
+                :y="chart.zeroY"
+                :width="chart.innerW"
+                :height="chart.padTop + chart.innerH - chart.zeroY"
+              />
+            </clipPath>
+          </defs>
+
+          <!-- Phase band headers -->
+          <text
+            v-for="band in chart.phaseBands"
+            :key="band.label"
+            class="timeline-chart__phase-label"
+            :x="band.x"
+            :y="14"
+            text-anchor="middle"
+          >
+            {{ band.label }}
+          </text>
+
+          <!-- Turning point / focused window highlight -->
+          <rect
+            v-if="chart.turningRect"
+            class="timeline-chart__turning"
+            :x="chart.turningRect.x"
+            :y="chart.padTop"
+            :width="chart.turningRect.width"
+            :height="chart.innerH"
+          />
+
+          <!-- Vertical 5m gridlines -->
+          <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`">
+            <line
+              class="timeline-chart__vgrid"
+              :x1="tick.x"
+              :x2="tick.x"
+              :y1="chart.padTop"
+              :y2="chart.padTop + chart.innerH"
+            />
+            <text
+              class="timeline-chart__axis"
+              :x="tick.x"
+              :y="chart.height - 8"
+              text-anchor="middle"
+            >
+              {{ tick.label }}
+            </text>
+          </g>
+
+          <!-- 5 Horizontal Y-axis reference lines -->
+          <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`">
+            <line
+              class="timeline-chart__grid"
+              :class="{ 'timeline-chart__grid--zero': tick.isZero }"
+              :x1="chart.padLeft"
+              :x2="chart.width - chart.padRight"
+              :y1="tick.y"
+              :y2="tick.y"
+            />
+            <text
+              class="timeline-chart__axis"
+              :x="chart.padLeft - 8"
+              :y="tick.y + 3"
+              text-anchor="end"
+            >
+              {{ tick.label }}
+            </text>
+          </g>
+
+          <!-- Phase boundary lines (9m / 20m) -->
+          <line
+            v-for="pl in chart.phaseLines"
+            :key="`pl-${pl.minute}`"
+            class="timeline-chart__phase-line"
+            :x1="pl.x"
+            :x2="pl.x"
+            :y1="chart.padTop"
+            :y2="chart.padTop + chart.innerH"
+          />
+
+          <!-- Shaded lead areas -->
+          <polygon
+            class="timeline-chart__area timeline-chart__area--amber"
+            :points="chart.areaPoints"
+            :clip-path="`url(#${clipId}-amber)`"
+          />
+          <polygon
+            class="timeline-chart__area timeline-chart__area--sapphire"
+            :points="chart.areaPoints"
+            :clip-path="`url(#${clipId}-sapphire)`"
+          />
+
+          <!-- Lead strokes -->
+          <polyline
+            class="timeline-chart__line timeline-chart__line--amber"
+            fill="none"
+            :points="chart.linePoints"
+            :clip-path="`url(#${clipId}-amber)`"
+          />
+          <polyline
+            class="timeline-chart__line timeline-chart__line--sapphire"
+            fill="none"
+            :points="chart.linePoints"
+            :clip-path="`url(#${clipId}-sapphire)`"
+          />
+
+          <!-- Objective & Mid-Boss markers -->
+          <g v-for="ev in chart.eventMarkers" :key="ev.key">
+            <title>{{ ev.label }} · {{ formatDuration(ev.timeS) }}</title>
+            <circle
+              class="timeline-chart__event"
+              :class="[
+                ev.team === 0 ? 'timeline-chart__event--amber' : 'timeline-chart__event--sapphire',
+                { 'timeline-chart__event--major': ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' },
+              ]"
+              :cx="ev.x"
+              :cy="ev.y"
+              :r="ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' ? 5 : 3.5"
+            />
+          </g>
+
+          <!-- Crosshair & active anchor dot -->
+          <line
+            v-if="activePoint"
+            class="timeline-chart__cursor"
+            :x1="activePoint.x"
+            :x2="activePoint.x"
+            :y1="chart.padTop"
+            :y2="chart.padTop + chart.innerH"
+          />
+          <line
+            v-if="activePoint && isHovering"
+            class="timeline-chart__hcursor"
+            :x1="chart.padLeft"
+            :x2="chart.width - chart.padRight"
+            :y1="activePoint.y"
+            :y2="activePoint.y"
+          />
+          <circle
+            v-if="activePoint"
+            class="timeline-chart__dot"
+            :class="activePoint.diff >= 0 ? 'timeline-chart__dot--amber' : 'timeline-chart__dot--sapphire'"
+            :cx="activePoint.x"
+            :cy="activePoint.y"
+            r="5"
+          />
+
+          <!-- Full-plot accessible hover & keyboard scrubber surface -->
+          <rect
+            class="timeline-chart__scrubber"
+            role="slider"
+            tabindex="0"
+            aria-label="Выбор минуты на графике преимущества по душам"
+            :aria-valuemin="0"
+            :aria-valuemax="chart.mapped.length - 1"
+            :aria-valuenow="activePoint?.idx ?? 0"
+            :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${formatDiffLeader(activePoint.diff)}` : undefined"
+            :x="chart.padLeft"
+            :y="chart.padTop"
+            :width="chart.innerW"
+            :height="chart.innerH"
+            @mousemove="onSvgPointerMove"
+            @mouseleave="onSvgPointerLeave"
+            @focus="isHovering = true"
+            @blur="onSvgPointerLeave"
+            @keydown="onChartKeydown"
+          />
+        </svg>
+
+        <!-- Floating Cursor Tooltip -->
+        <div
+          v-if="activePoint && isHovering"
+          class="timeline-tooltip"
+          :class="{ 'timeline-tooltip--left': activePoint.xPct > 62 }"
+          :style="{ left: `${activePoint.xPct}%` }"
+          aria-hidden="true"
+        >
+          <p class="timeline-tooltip__head">
+            <strong>{{ activePoint.minute }} мин</strong>
+            <span :class="activePoint.diff >= 0 ? 'timeline-tooltip__amber' : 'timeline-tooltip__sapphire'">
+              {{ formatDiffLeader(activePoint.diff) }}
+            </span>
+          </p>
+          <p class="timeline-tooltip__row">
+            <span class="timeline-tooltip__amber">{{ formatTeamName(0) }}: {{ formatSouls(activePoint.team0NetWorth) }}</span>
+            <span class="timeline-tooltip__sapphire">{{ formatTeamName(1) }}: {{ formatSouls(activePoint.team1NetWorth) }}</span>
+          </p>
+          <ul v-if="nearbyEvents.length > 0" class="timeline-tooltip__events">
+            <li v-for="(ev, idx) in nearbyEvents" :key="idx">
+              {{ formatDuration(ev.timeS) }} · {{ ev.label }}
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <ul v-if="overview.events.length > 0" class="timeline-events" aria-label="Ключевые события матча">
+        <li
+          v-for="(ev, idx) in overview.events"
+          :key="`${ev.kind}-${ev.timeS}-${idx}`"
+          class="timeline-events__item"
+        >
+          <UiBadge
+            :tone="ev.kind === 'rejuvenator_steal' ? 'danger' : ev.kind === 'mid_boss' ? 'soul' : 'neutral'"
+            size="sm"
+          >
+            {{ formatDuration(ev.timeS) }} · {{ ev.label }}
+          </UiBadge>
+        </li>
+      </ul>
+    </div>
+
+    <!-- View 2: 3-Lane Breakdown + Gold Source Comparison -->
+    <div v-else class="economy-view">
+      <div v-if="overview.lanes.length > 0" class="lanes-grid">
+        <article
+          v-for="lane in overview.lanes"
+          :key="lane.laneIndex"
+          class="lane-card"
+        >
+          <header class="lane-card__head">
+            <h3 class="lane-card__title">
+              {{ lane.laneName }}
+            </h3>
+            <UiBadge
+              :tone="lane.winner === null ? 'neutral' : lane.winner === 0 ? 'accent' : 'soul'"
+              size="sm"
+            >
+              {{ lane.winner === null ? 'Ровная линия' : `${formatTeamName(lane.winner)} +${formatSoulsExact(Math.abs(lane.netWorthDiffAt9m))}` }}
+            </UiBadge>
+          </header>
+
+          <div class="lane-card__sides">
+            <div class="lane-card__side">
+              <span class="lane-card__heroes">
+                {{ lane.team0Heroes.map(h => h.heroName).join(' + ') || '-' }}
+              </span>
+              <span class="lane-card__nw lane-card__nw--amber">
+                {{ formatSouls(lane.team0NetWorthAt9m) }} · {{ lane.team0EarlyDeaths }} см.
+              </span>
+            </div>
+            <div class="lane-card__side">
+              <span class="lane-card__heroes">
+                {{ lane.team1Heroes.map(h => h.heroName).join(' + ') || '-' }}
+              </span>
+              <span class="lane-card__nw lane-card__nw--sapphire">
+                {{ formatSouls(lane.team1NetWorthAt9m) }} · {{ lane.team1EarlyDeaths }} см.
+              </span>
+            </div>
+          </div>
+
+          <p v-if="lane.guardianWinner !== null && lane.guardianTimeS" class="lane-card__guardian">
+            Первый Guardian: {{ formatTeamName(lane.guardianWinner) }} ({{ formatDuration(lane.guardianTimeS) }})
+          </p>
+        </article>
+      </div>
+
+      <div class="gold-sources">
+        <div class="gold-sources__head">
+          <span class="gold-sources__col gold-sources__col--amber">{{ formatTeamName(0) }}</span>
+          <span class="gold-sources__col">Источник экономики</span>
+          <span class="gold-sources__col gold-sources__col--sapphire">{{ formatTeamName(1) }}</span>
+          <span class="gold-sources__col gold-sources__col--diff">Разница</span>
+        </div>
+
+        <ul class="gold-sources__list">
+          <li
+            v-for="row in overview.goldSources"
+            :key="row.key"
+            class="gold-sources__row"
+          >
+            <span class="gold-sources__val gold-sources__val--amber">
+              {{ row.unit === 'souls' ? formatSouls(row.team0Value) : row.team0Value }}
+            </span>
+            <span class="gold-sources__label">{{ row.label }}</span>
+            <span class="gold-sources__val gold-sources__val--sapphire">
+              {{ row.unit === 'souls' ? formatSouls(row.team1Value) : row.team1Value }}
+            </span>
+            <span
+              class="gold-sources__diff"
+              :class="row.diff > 0 ? 'gold-sources__diff--amber' : row.diff < 0 ? 'gold-sources__diff--sapphire' : ''"
+            >
+              {{ row.diff > 0 ? '+' : '' }}{{ row.unit === 'souls' ? formatSoulsExact(row.diff) : row.diff }}
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </UiPanel>
+</template>
+
+<style lang="scss" scoped>
+.timeline-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-md);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+  }
+
+  &__legend {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: var(--text-2xs);
+  }
+
+  &__side {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    font-weight: 500;
+
+    &--amber {
+      color: var(--color-team-amber-bright);
+    }
+
+    &--sapphire {
+      color: var(--color-team-sapphire-bright);
+    }
+  }
+
+  &__readout {
+    @include tabular-nums;
+
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2xs);
+    font-size: var(--text-xs);
+  }
+
+  &__min {
+    color: var(--color-text-secondary);
+    font-weight: 600;
+  }
+
+  &__delta {
+    font-weight: 700;
+
+    &--amber {
+      color: var(--color-team-amber-bright);
+    }
+
+    &--sapphire {
+      color: var(--color-team-sapphire-bright);
+    }
+  }
+
+  &__totals {
+    color: var(--color-text-muted);
+    font-size: var(--text-2xs);
+  }
+
+  &__canvas {
+    position: relative;
+    border-radius: var(--radius-xs);
+  }
+
+  &__svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+    cursor: crosshair;
+  }
+
+  &__phase-label {
+    fill: var(--color-text-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  &__turning {
+    fill: var(--color-weapon-soft);
+  }
+
+  &__vgrid {
+    stroke: var(--color-border-subtle);
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
+  }
+
+  &__grid {
+    stroke: var(--color-border-subtle);
+    stroke-width: 1;
+
+    &--zero {
+      stroke: var(--color-border-strong);
+      stroke-dasharray: 4 3;
+    }
+  }
+
+  &__phase-line {
+    stroke: var(--color-border-default);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+  }
+
+  &__axis {
+    fill: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+  }
+
+  &__area {
+    &--amber {
+      fill: var(--color-team-amber-soft);
+    }
+
+    &--sapphire {
+      fill: var(--color-team-sapphire-soft);
+    }
+  }
+
+  &__line {
+    stroke-width: 2.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    &--amber {
+      stroke: var(--color-team-amber);
+    }
+
+    &--sapphire {
+      stroke: var(--color-team-sapphire-bright);
+    }
+  }
+
+  &__event {
+    stroke: var(--color-bg-canvas);
+    stroke-width: 1.5;
+
+    &--amber {
+      fill: var(--color-team-amber-bright);
+    }
+
+    &--sapphire {
+      fill: var(--color-team-sapphire-bright);
+    }
+
+    &--major {
+      stroke: var(--color-soul);
+      stroke-width: 2;
+    }
+  }
+
+  &__cursor {
+    stroke: var(--color-text-secondary);
+    stroke-width: 1.2;
+    pointer-events: none;
+  }
+
+  &__hcursor {
+    stroke: var(--color-border-default);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+    pointer-events: none;
+  }
+
+  &__dot {
+    stroke: var(--color-bg-canvas);
+    stroke-width: 2;
+    pointer-events: none;
+
+    &--amber {
+      fill: var(--color-team-amber-bright);
+    }
+
+    &--sapphire {
+      fill: var(--color-team-sapphire-bright);
+    }
+  }
+
+  &__scrubber {
+    fill: transparent;
+    cursor: crosshair;
+    outline: none;
+
+    &:focus-visible {
+      stroke: var(--color-weapon);
+      stroke-width: 1.5;
+      stroke-dasharray: 4 3;
+    }
+  }
+}
+
+.timeline-tooltip {
+  @include tabular-nums;
+
+  position: absolute;
+  top: var(--space-sm);
+  z-index: var(--z-sticky);
+  transform: translateX(var(--space-sm));
+  min-width: 188px;
+  max-width: 240px;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg-canvas);
+  border: 1px solid var(--color-border-strong);
+  border-top: 2px solid var(--color-weapon);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  font-size: var(--text-2xs);
+
+  &--left {
+    transform: translateX(calc(-100% - var(--space-sm)));
+  }
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    color: var(--color-text-primary);
+  }
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+
+  &__amber {
+    color: var(--color-team-amber-bright);
+    font-weight: 600;
+  }
+
+  &__sapphire {
+    color: var(--color-team-sapphire-bright);
+    font-weight: 600;
+  }
+
+  &__events {
+    padding-top: var(--space-3xs);
+    border-top: 1px solid var(--color-border-subtle);
+    color: var(--color-text-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+  }
+}
+
+.timeline-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
+.economy-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.lanes-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-sm);
+
+  @include bp-md {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.lane-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2xs);
+  }
+
+  &__title {
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-primary);
+  }
+
+  &__sides {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
+
+  &__side {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    font-size: var(--text-xs);
+  }
+
+  &__heroes {
+    color: var(--color-text-secondary);
+
+    @include truncate;
+  }
+
+  &__nw {
+    @include tabular-nums;
+
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    white-space: nowrap;
+
+    &--amber {
+      color: var(--color-team-amber-bright);
+    }
+
+    &--sapphire {
+      color: var(--color-team-sapphire-bright);
+    }
+  }
+
+  &__guardian {
+    @include tabular-nums;
+
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
+    padding-top: var(--space-2xs);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+}
+
+.gold-sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-sm);
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+  overflow-x: auto;
+
+  &__head,
+  &__row {
+    @include tabular-nums;
+
+    display: grid;
+    grid-template-columns: 76px minmax(140px, 1fr) 76px 86px;
+    align-items: center;
+    gap: var(--space-xs);
+    min-width: 400px;
+  }
+
+  &__head {
+    @include eyebrow-label;
+
+    padding-bottom: var(--space-2xs);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  &__col--sapphire,
+  &__col--diff {
+    text-align: right;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
+
+  &__row {
+    font-size: var(--text-xs);
+    padding: var(--space-3xs) 0;
+  }
+
+  &__label {
+    color: var(--color-text-secondary);
+  }
+
+  &__val {
+    font-weight: 600;
+
+    &--amber {
+      color: var(--color-team-amber-bright);
+    }
+
+    &--sapphire {
+      color: var(--color-team-sapphire-bright);
+      text-align: right;
+    }
+  }
+
+  &__diff {
+    text-align: right;
+    font-weight: 600;
+    color: var(--color-text-muted);
+
+    &--amber {
+      color: var(--color-team-amber-bright);
+    }
+
+    &--sapphire {
+      color: var(--color-team-sapphire-bright);
+    }
+  }
+}
+</style>

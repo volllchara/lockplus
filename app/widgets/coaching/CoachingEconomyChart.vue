@@ -13,7 +13,8 @@ const props = defineProps<{
 }>()
 
 const activeIdx = ref<number | null>(null)
-const hitEls = ref<SVGCircleElement[]>([])
+const isHovering = ref(false)
+const svgEl = ref<SVGSVGElement | null>(null)
 const clipId = useId()
 
 watch(
@@ -29,12 +30,12 @@ const chart = computed(() => {
   if (deltaPts.length < 2)
     return null
 
-  const width = 680
-  const height = 168
-  const padLeft = 46
-  const padRight = 14
-  const padTop = 14
-  const padBottom = 24
+  const width = 760
+  const height = 220
+  const padLeft = 56
+  const padRight = 20
+  const padTop = 26
+  const padBottom = 30
   const innerW = width - padLeft - padRight
   const innerH = height - padTop - padBottom
 
@@ -44,7 +45,7 @@ const chart = computed(() => {
     ...deltaPts.map(p => Math.abs(p.playerNw - p.benchNw)),
   )
   const step = rawMaxAbs > 10000
-    ? 5000
+    ? 4000
     : rawMaxAbs > 4000
       ? 2000
       : 1000
@@ -56,45 +57,77 @@ const chart = computed(() => {
 
   const mapped = deltaPts.map((p, idx) => {
     const delta = p.playerNw - p.benchNw
+    const x = mapX(p.minute)
+    const y = mapY(delta)
     return {
       idx,
       minute: p.minute,
       playerNw: p.playerNw,
       benchNw: p.benchNw,
       delta,
-      x: mapX(p.minute),
-      y: mapY(delta),
+      x,
+      y,
+      xPct: (x / width) * 100,
     }
   })
 
   const linePoints = mapped.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
   const areaPoints = `${mapped[0]!.x.toFixed(1)},${zeroY.toFixed(1)} ${linePoints} ${mapped.at(-1)!.x.toFixed(1)},${zeroY.toFixed(1)}`
 
+  // 5 Y-axis reference anchors (+max, +max/2, 0, -max/2, -max)
+  const halfMax = Math.round(maxAbs / 2)
   const yTicks = [
-    { y: padTop, label: `+${formatSouls(maxAbs)}` },
-    { y: zeroY, label: '0' },
-    { y: padTop + innerH, label: `-${formatSouls(maxAbs)}` },
+    { y: padTop, label: `+${formatSouls(maxAbs)}`, isZero: false },
+    { y: padTop + innerH * 0.25, label: `+${formatSouls(halfMax)}`, isZero: false },
+    { y: zeroY, label: '0', isZero: true },
+    { y: padTop + innerH * 0.75, label: `-${formatSouls(halfMax)}`, isZero: false },
+    { y: padTop + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
   ]
 
-  const milestones = [LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN]
-    .filter(m => m < maxMin - 2)
-    .map(m => ({
+  // Regular 5-minute X-axis reference ticks + end minute
+  const xTicks: Array<{ minute: number, x: number, label: string }> = []
+  for (let m = 0; m <= maxMin; m += 5) {
+    xTicks.push({
       minute: m,
       x: mapX(m),
       label: `${m}м`,
-    }))
-
-  const xTicks = [
-    {
-      x: mapX(0),
-      label: '0м',
-    },
-    ...milestones.map(m => ({ x: m.x, label: m.label })),
-    {
+    })
+  }
+  if (maxMin - (xTicks.at(-1)?.minute ?? 0) >= 2) {
+    xTicks.push({
+      minute: maxMin,
       x: mapX(maxMin),
       label: `${maxMin}м`,
-    },
-  ]
+    })
+  }
+
+  const phaseLines = [LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN]
+    .filter(m => m < maxMin - 1)
+    .map(m => ({
+      minute: m,
+      x: mapX(m),
+    }))
+
+  const phaseBands: Array<{ label: string, x: number }> = []
+  if (maxMin >= 10) {
+    phaseBands.push({
+      label: 'Линия',
+      x: mapX(Math.min(maxMin, LANE_PHASE_CUTOFF_MIN) / 2),
+    })
+    const midEnd = Math.min(maxMin, MID_PHASE_CUTOFF_MIN)
+    if (midEnd > LANE_PHASE_CUTOFF_MIN + 2) {
+      phaseBands.push({
+        label: 'Мид',
+        x: mapX((LANE_PHASE_CUTOFF_MIN + midEnd) / 2),
+      })
+    }
+    if (maxMin > MID_PHASE_CUTOFF_MIN + 3) {
+      phaseBands.push({
+        label: 'Лейт',
+        x: mapX((MID_PHASE_CUTOFF_MIN + maxMin) / 2),
+      })
+    }
+  }
 
   return {
     width,
@@ -102,6 +135,7 @@ const chart = computed(() => {
     padLeft,
     padRight,
     padTop,
+    innerW,
     innerH,
     zeroY,
     mapped,
@@ -109,7 +143,8 @@ const chart = computed(() => {
     areaPoints,
     yTicks,
     xTicks,
-    milestones,
+    phaseLines,
+    phaseBands,
   }
 })
 
@@ -121,29 +156,50 @@ const activePoint = computed(() => {
   return chart.value.mapped.at(-1) ?? null
 })
 
-function onPointKeydown(event: KeyboardEvent, idx: number) {
+function onSvgPointerMove(event: MouseEvent) {
+  if (!chart.value || !svgEl.value)
+    return
+  const rect = svgEl.value.getBoundingClientRect()
+  if (rect.width <= 0)
+    return
+  const svgX = ((event.clientX - rect.left) / rect.width) * chart.value.width
+  let bestIdx = 0
+  let bestDist = Infinity
+  for (const pt of chart.value.mapped) {
+    const dist = Math.abs(pt.x - svgX)
+    if (dist < bestDist) {
+      bestDist = dist
+      bestIdx = pt.idx
+    }
+  }
+  activeIdx.value = bestIdx
+  isHovering.value = true
+}
+
+function onSvgPointerLeave() {
+  isHovering.value = false
+}
+
+function onChartKeydown(event: KeyboardEvent) {
   const count = chart.value?.mapped.length ?? 0
   if (count < 2)
     return
+  const cur = activeIdx.value ?? count - 1
   let nextIdx: number | null = null
   if (event.key === 'ArrowRight')
-    nextIdx = Math.min(count - 1, idx + 1)
+    nextIdx = Math.min(count - 1, cur + 1)
   else if (event.key === 'ArrowLeft')
-    nextIdx = Math.max(0, idx - 1)
+    nextIdx = Math.max(0, cur - 1)
   else if (event.key === 'Home')
     nextIdx = 0
   else if (event.key === 'End')
     nextIdx = count - 1
-  else if (event.key === 'Enter' || event.key === ' ')
-    nextIdx = idx
 
   if (nextIdx === null)
     return
   event.preventDefault()
   activeIdx.value = nextIdx
-  nextTick(() => {
-    hitEls.value[nextIdx]?.focus()
-  })
+  isHovering.value = true
 }
 
 const goldSources = computed(() => {
@@ -211,136 +267,192 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
             {{ activePoint.delta >= 0 ? '+' : '' }}{{ formatSoulsExact(activePoint.delta) }}
           </strong>
           <span class="coaching-delta-chart__abs">
-            ({{ formatSoulsExact(activePoint.playerNw) }} vs {{ formatSoulsExact(activePoint.benchNw) }})
+            ({{ formatSouls(activePoint.playerNw) }} vs {{ formatSouls(activePoint.benchNw) }})
           </span>
         </p>
       </div>
 
-      <svg
-        class="coaching-delta-chart__svg"
-        :viewBox="`0 0 ${chart.width} ${chart.height}`"
-        role="group"
-        aria-label="График отрыва душ от нормы ранга по минутам"
-      >
-        <defs>
-          <clipPath :id="`${clipId}-pos`">
-            <rect
-              :x="chart.padLeft"
-              :y="chart.padTop"
-              :width="chart.width - chart.padLeft - chart.padRight"
-              :height="chart.zeroY - chart.padTop"
-            />
-          </clipPath>
-          <clipPath :id="`${clipId}-neg`">
-            <rect
-              :x="chart.padLeft"
-              :y="chart.zeroY"
-              :width="chart.width - chart.padLeft - chart.padRight"
-              :height="chart.padTop + chart.innerH - chart.zeroY"
-            />
-          </clipPath>
-        </defs>
+      <div class="coaching-delta-chart__canvas">
+        <svg
+          ref="svgEl"
+          class="coaching-delta-chart__svg"
+          :viewBox="`0 0 ${chart.width} ${chart.height}`"
+        >
+          <defs>
+            <clipPath :id="`${clipId}-pos`">
+              <rect
+                :x="chart.padLeft"
+                :y="chart.padTop"
+                :width="chart.innerW"
+                :height="chart.zeroY - chart.padTop"
+              />
+            </clipPath>
+            <clipPath :id="`${clipId}-neg`">
+              <rect
+                :x="chart.padLeft"
+                :y="chart.zeroY"
+                :width="chart.innerW"
+                :height="chart.padTop + chart.innerH - chart.zeroY"
+              />
+            </clipPath>
+          </defs>
 
-        <!-- Horizontal grid & zero baseline -->
-        <g v-for="tick in chart.yTicks" :key="tick.label">
+          <!-- Phase headers -->
+          <text
+            v-for="band in chart.phaseBands"
+            :key="band.label"
+            class="coaching-delta-chart__phase-label"
+            :x="band.x"
+            :y="14"
+            text-anchor="middle"
+          >
+            {{ band.label }}
+          </text>
+
+          <!-- Vertical 5m gridlines & X-axis labels -->
+          <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`">
+            <line
+              class="coaching-delta-chart__vgrid"
+              :x1="tick.x"
+              :x2="tick.x"
+              :y1="chart.padTop"
+              :y2="chart.padTop + chart.innerH"
+            />
+            <text
+              class="coaching-delta-chart__axis"
+              :x="tick.x"
+              :y="chart.height - 8"
+              text-anchor="middle"
+            >
+              {{ tick.label }}
+            </text>
+          </g>
+
+          <!-- 5 Horizontal Y-axis reference lines -->
+          <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`">
+            <line
+              class="coaching-delta-chart__grid"
+              :class="{ 'coaching-delta-chart__grid--zero': tick.isZero }"
+              :x1="chart.padLeft"
+              :x2="chart.width - chart.padRight"
+              :y1="tick.y"
+              :y2="tick.y"
+            />
+            <text
+              class="coaching-delta-chart__axis"
+              :x="chart.padLeft - 8"
+              :y="tick.y + 3"
+              text-anchor="end"
+            >
+              {{ tick.label }}
+            </text>
+          </g>
+
+          <!-- Vertical phase boundaries (9m, 20m) -->
           <line
-            class="coaching-delta-chart__grid"
-            :class="{ 'coaching-delta-chart__grid--zero': tick.label === '0' }"
+            v-for="pl in chart.phaseLines"
+            :key="`pl-${pl.minute}`"
+            class="coaching-delta-chart__phase-line"
+            :x1="pl.x"
+            :x2="pl.x"
+            :y1="chart.padTop"
+            :y2="chart.padTop + chart.innerH"
+          />
+
+          <!-- Positive & negative shaded delta zones -->
+          <polygon
+            class="coaching-delta-chart__area coaching-delta-chart__area--pos"
+            :points="chart.areaPoints"
+            :clip-path="`url(#${clipId}-pos)`"
+          />
+          <polygon
+            class="coaching-delta-chart__area coaching-delta-chart__area--neg"
+            :points="chart.areaPoints"
+            :clip-path="`url(#${clipId}-neg)`"
+          />
+
+          <!-- Positive & negative line strokes -->
+          <polyline
+            class="coaching-delta-chart__line coaching-delta-chart__line--pos"
+            fill="none"
+            :points="chart.linePoints"
+            :clip-path="`url(#${clipId}-pos)`"
+          />
+          <polyline
+            class="coaching-delta-chart__line coaching-delta-chart__line--neg"
+            fill="none"
+            :points="chart.linePoints"
+            :clip-path="`url(#${clipId}-neg)`"
+          />
+
+          <!-- Crosshair & active dot -->
+          <line
+            v-if="activePoint"
+            class="coaching-delta-chart__cursor"
+            :x1="activePoint.x"
+            :x2="activePoint.x"
+            :y1="chart.padTop"
+            :y2="chart.padTop + chart.innerH"
+          />
+          <line
+            v-if="activePoint && isHovering"
+            class="coaching-delta-chart__hcursor"
             :x1="chart.padLeft"
             :x2="chart.width - chart.padRight"
-            :y1="tick.y"
-            :y2="tick.y"
-          />
-          <text class="coaching-delta-chart__axis" :x="chart.padLeft - 6" :y="tick.y + 3" text-anchor="end">
-            {{ tick.label }}
-          </text>
-        </g>
-
-        <!-- Vertical phase markers (9m lane, 20m late) -->
-        <line
-          v-for="ms in chart.milestones"
-          :key="ms.minute"
-          class="coaching-delta-chart__milestone"
-          :x1="ms.x"
-          :x2="ms.x"
-          :y1="chart.padTop"
-          :y2="chart.padTop + chart.innerH"
-        />
-
-        <!-- X-axis labels -->
-        <text
-          v-for="tick in chart.xTicks"
-          :key="tick.label"
-          class="coaching-delta-chart__axis"
-          :x="tick.x"
-          :y="chart.height - 4"
-          text-anchor="middle"
-        >
-          {{ tick.label }}
-        </text>
-
-        <!-- Positive & negative shaded delta zones -->
-        <polygon
-          class="coaching-delta-chart__area coaching-delta-chart__area--pos"
-          :points="chart.areaPoints"
-          :clip-path="`url(#${clipId}-pos)`"
-        />
-        <polygon
-          class="coaching-delta-chart__area coaching-delta-chart__area--neg"
-          :points="chart.areaPoints"
-          :clip-path="`url(#${clipId}-neg)`"
-        />
-
-        <!-- Positive & negative line strokes -->
-        <polyline
-          class="coaching-delta-chart__line coaching-delta-chart__line--pos"
-          fill="none"
-          :points="chart.linePoints"
-          :clip-path="`url(#${clipId}-pos)`"
-        />
-        <polyline
-          class="coaching-delta-chart__line coaching-delta-chart__line--neg"
-          fill="none"
-          :points="chart.linePoints"
-          :clip-path="`url(#${clipId}-neg)`"
-        />
-
-        <!-- Active crosshair -->
-        <line
-          v-if="activePoint"
-          class="coaching-delta-chart__cursor"
-          :x1="activePoint.x"
-          :x2="activePoint.x"
-          :y1="chart.padTop"
-          :y2="chart.padTop + chart.innerH"
-        />
-
-        <!-- Interactive hit points -->
-        <g v-for="pt in chart.mapped" :key="pt.idx">
-          <circle
-            ref="hitEls"
-            class="coaching-delta-chart__hit"
-            role="button"
-            :tabindex="activePoint?.idx === pt.idx ? 0 : -1"
-            :aria-label="`${pt.minute} мин: ${pt.delta >= 0 ? '+' : ''}${formatSoulsExact(pt.delta)} от нормы`"
-            :cx="pt.x"
-            :cy="pt.y"
-            r="12"
-            @mouseenter="activeIdx = pt.idx"
-            @focus="activeIdx = pt.idx"
-            @click="activeIdx = pt.idx"
-            @keydown="onPointKeydown($event, pt.idx)"
+            :y1="activePoint.y"
+            :y2="activePoint.y"
           />
           <circle
-            v-if="activePoint?.idx === pt.idx"
+            v-if="activePoint"
             class="coaching-delta-chart__dot"
-            :class="pt.delta >= 0 ? 'coaching-delta-chart__dot--pos' : 'coaching-delta-chart__dot--neg'"
-            :cx="pt.x"
-            :cy="pt.y"
-            r="4"
+            :class="activePoint.delta >= 0 ? 'coaching-delta-chart__dot--pos' : 'coaching-delta-chart__dot--neg'"
+            :cx="activePoint.x"
+            :cy="activePoint.y"
+            r="5"
           />
-        </g>
-      </svg>
+
+          <!-- Full-plot accessible hover & keyboard scrubber surface -->
+          <rect
+            class="coaching-delta-chart__scrubber"
+            role="slider"
+            tabindex="0"
+            aria-label="Выбор минуты на графике экономики"
+            :aria-valuemin="0"
+            :aria-valuemax="chart.mapped.length - 1"
+            :aria-valuenow="activePoint?.idx ?? 0"
+            :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)} от нормы` : undefined"
+            :x="chart.padLeft"
+            :y="chart.padTop"
+            :width="chart.innerW"
+            :height="chart.innerH"
+            @mousemove="onSvgPointerMove"
+            @mouseleave="onSvgPointerLeave"
+            @focus="isHovering = true"
+            @blur="onSvgPointerLeave"
+            @keydown="onChartKeydown"
+          />
+        </svg>
+
+        <!-- Floating Cursor Tooltip -->
+        <div
+          v-if="activePoint && isHovering"
+          class="coaching-tooltip"
+          :class="{ 'coaching-tooltip--left': activePoint.xPct > 62 }"
+          :style="{ left: `${activePoint.xPct}%` }"
+          aria-hidden="true"
+        >
+          <p class="coaching-tooltip__head">
+            <strong>{{ activePoint.minute }} мин</strong>
+            <span :class="activePoint.delta >= 0 ? 'coaching-tooltip__pos' : 'coaching-tooltip__neg'">
+              {{ activePoint.delta >= 0 ? '+' : '' }}{{ formatSoulsExact(activePoint.delta) }}
+            </span>
+          </p>
+          <p class="coaching-tooltip__row">
+            <span>Игрок: <strong>{{ formatSoulsExact(activePoint.playerNw) }}</strong></span>
+            <span>Норма: {{ formatSoulsExact(activePoint.benchNw) }}</span>
+          </p>
+        </div>
+      </div>
     </div>
 
     <div v-if="goldSources.length > 0" class="coaching-gold-breakdown">
@@ -369,16 +481,16 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-xs);
 
   &__head {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-3xs);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
     font-size: var(--text-2xs);
 
     @container (min-width: 560px) {
@@ -401,6 +513,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     align-items: baseline;
     gap: var(--space-2xs);
     min-height: 1.4em;
+    font-size: var(--text-xs);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -425,12 +538,35 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
   &__abs {
     color: var(--color-text-muted);
+    font-size: var(--text-2xs);
+  }
+
+  &__canvas {
+    position: relative;
   }
 
   &__svg {
     width: 100%;
     height: auto;
     display: block;
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+  }
+
+  &__phase-label {
+    fill: var(--color-text-muted);
+    font-family: var(--font-sans);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  &__vgrid {
+    stroke: var(--color-border-subtle);
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
   }
 
   &__grid {
@@ -439,26 +575,20 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
     &--zero {
       stroke: var(--color-border-strong);
-      stroke-dasharray: 3 3;
+      stroke-dasharray: 4 3;
     }
   }
 
-  &__milestone {
-    stroke: var(--color-border-subtle);
-    stroke-width: 1;
-    stroke-dasharray: 2 3;
-  }
-
-  &__cursor {
+  &__phase-line {
     stroke: var(--color-border-default);
     stroke-width: 1;
-    pointer-events: none;
+    stroke-dasharray: 3 3;
   }
 
   &__axis {
     fill: var(--color-text-muted);
-    font-family: var(--font-sans);
-    font-size: 10px;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
   }
 
   &__area {
@@ -474,7 +604,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   &__line {
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 2;
+    stroke-width: 2.3;
 
     &--pos {
       stroke: var(--color-soul);
@@ -485,26 +615,22 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     }
   }
 
-  &__hit {
-    fill: transparent;
-    cursor: pointer;
-    outline: none;
+  &__cursor {
+    stroke: var(--color-text-secondary);
+    stroke-width: 1.2;
+    pointer-events: none;
+  }
 
-    &:focus-visible {
-      stroke: var(--color-text-primary);
-      stroke-width: 1.5;
-      stroke-dasharray: 2 2;
-    }
-
-    &:focus-visible + .coaching-delta-chart__dot {
-      stroke: var(--color-text-primary);
-      stroke-width: 2.2;
-    }
+  &__hcursor {
+    stroke: var(--color-border-default);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+    pointer-events: none;
   }
 
   &__dot {
     stroke: var(--color-bg-canvas);
-    stroke-width: 1.5;
+    stroke-width: 2;
     pointer-events: none;
 
     &--pos {
@@ -513,6 +639,72 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
     &--neg {
       fill: var(--color-status-danger);
+    }
+  }
+
+  &__scrubber {
+    fill: transparent;
+    cursor: crosshair;
+    outline: none;
+
+    &:focus-visible {
+      stroke: var(--color-weapon);
+      stroke-width: 1.5;
+      stroke-dasharray: 4 3;
+    }
+  }
+}
+
+.coaching-tooltip {
+  @include tabular-nums;
+
+  position: absolute;
+  top: var(--space-sm);
+  z-index: var(--z-sticky);
+  transform: translateX(var(--space-sm));
+  min-width: 184px;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg-canvas);
+  border: 1px solid var(--color-border-strong);
+  border-top: 2px solid var(--color-soul);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  font-size: var(--text-2xs);
+
+  &--left {
+    transform: translateX(calc(-100% - var(--space-sm)));
+  }
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    color: var(--color-text-primary);
+  }
+
+  &__pos {
+    color: var(--color-soul);
+    font-weight: 700;
+  }
+
+  &__neg {
+    color: var(--color-status-danger-light);
+    font-weight: 700;
+  }
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    color: var(--color-text-muted);
+
+    strong {
+      color: var(--color-text-primary);
     }
   }
 }

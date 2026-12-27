@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import type { MatchRosterPlayer } from '~~/shared/types/deadlock'
-import { ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
-import { formatSouls, formatTeamName } from '~/utils/formatters'
+import type { MatchRosterPlayer, PlayerPerformanceRating, PlayerRatingPillarKey } from '~~/shared/types/deadlock'
+import { ChefHat, ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
+import {
+  formatPillarLabel,
+  formatRoleLabel,
+  formatSouls,
+  formatTeamName,
+  formatVerdictLabel,
+  gradeToBadgeTone,
+  resolvePrimaryVerdict,
+  verdictToBadgeTone,
+} from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
     players: MatchRosterPlayer[]
     winningTeam: 0 | 1
     selectedAccountId: number | null
+    ratings?: PlayerPerformanceRating[]
     loadingAccountId?: number | null
     compact?: boolean
   }>(),
   {
+    ratings: () => [],
     loadingAccountId: null,
     compact: false,
   },
@@ -37,22 +48,64 @@ watch(
   },
 )
 
+const ratingByAccount = computed(() => {
+  const map = new Map<number, PlayerPerformanceRating>()
+  for (const r of props.ratings)
+    map.set(r.accountId, r)
+  return map
+})
+
+const pillarKeys: PlayerRatingPillarKey[] = [
+  'laning',
+  'economy',
+  'combat',
+  'utility',
+  'objectives',
+  'survival',
+]
+
+function getActivePillars(rating: PlayerPerformanceRating) {
+  return pillarKeys
+    .filter(k => rating.pillars[k] !== null)
+    .map(k => ({
+      key: k,
+      label: formatPillarLabel(k),
+      score: rating.pillars[k]!,
+    }))
+}
+
+function buildTeamEntries(teamId: 0 | 1) {
+  return props.players
+    .filter(p => p.team === teamId)
+    .map((player) => {
+      const rating = ratingByAccount.value.get(player.accountId)
+      return {
+        player,
+        rating,
+        verdict: resolvePrimaryVerdict(rating),
+        gradeTone: rating
+          ? gradeToBadgeTone(rating.grade)
+          : null,
+        pillars: rating
+          ? getActivePillars(rating)
+          : [],
+      }
+    })
+    .sort((a, b) => (b.rating?.score ?? b.player.netWorth) - (a.rating?.score ?? a.player.netWorth))
+}
+
 const teams = computed(() => [
   {
     id: 0 as const,
     name: formatTeamName(0),
     mod: 'amber' as const,
-    players: props.players
-      .filter(p => p.team === 0)
-      .sort((a, b) => b.netWorth - a.netWorth),
+    entries: buildTeamEntries(0),
   },
   {
     id: 1 as const,
     name: formatTeamName(1),
     mod: 'sapphire' as const,
-    players: props.players
-      .filter(p => p.team === 1)
-      .sort((a, b) => b.netWorth - a.netWorth),
+    entries: buildTeamEntries(1),
   },
 ])
 
@@ -95,28 +148,35 @@ function handleSelect(accountId: number) {
             <TeamLogo :team="team.id" size="xs" />
           </p>
           <ul class="match-roster-bar__list" :aria-label="team.name">
-            <li v-for="player in team.players" :key="player.accountId">
+            <li v-for="entry in team.entries" :key="entry.player.accountId">
               <button
                 type="button"
                 class="match-roster-pill"
-                :class="{ 'match-roster-pill--selected': selectedAccountId === player.accountId }"
-                :aria-pressed="selectedAccountId === player.accountId"
-                :title="`${player.hero.name} (${player.personaName}) · ${player.kills}/${player.deaths}/${player.assists}`"
-                @click="handleSelect(player.accountId)"
+                :class="{ 'match-roster-pill--selected': selectedAccountId === entry.player.accountId }"
+                :aria-pressed="selectedAccountId === entry.player.accountId"
+                :title="`${entry.player.hero.name} (${entry.player.personaName}) · ${entry.player.kills}/${entry.player.deaths}/${entry.player.assists}${entry.rating ? ` · ${entry.rating.grade} (${entry.rating.score})` : ''}`"
+                @click="handleSelect(entry.player.accountId)"
               >
                 <img
-                  v-if="player.hero.smallImage || player.hero.cardImage"
+                  v-if="entry.player.hero.smallImage || entry.player.hero.cardImage"
                   class="match-roster-pill__img"
-                  :style="player.hero.accentColor ? { '--hero-accent': player.hero.accentColor } : undefined"
-                  :src="player.hero.smallImage || player.hero.cardImage"
+                  :style="entry.player.hero.accentColor ? { '--hero-accent': entry.player.hero.accentColor } : undefined"
+                  :src="entry.player.hero.smallImage || entry.player.hero.cardImage"
                   alt=""
                   aria-hidden="true"
                   width="24"
                   height="24"
                 >
-                <span class="match-roster-pill__name">{{ player.hero.name }}</span>
+                <span class="match-roster-pill__name">{{ entry.player.hero.name }}</span>
+                <span
+                  v-if="entry.rating && entry.gradeTone"
+                  class="match-roster-pill__grade"
+                  :class="`match-roster-pill__grade--${entry.gradeTone}`"
+                >
+                  {{ entry.rating.grade }}
+                </span>
                 <Loader2
-                  v-if="loadingAccountId === player.accountId"
+                  v-if="loadingAccountId === entry.player.accountId"
                   class="match-roster-pill__spinner"
                   :size="12"
                   :stroke-width="2.2"
@@ -133,7 +193,7 @@ function handleSelect(accountId: number) {
     <template v-else>
       <header class="match-roster__header">
         <h2 id="match-roster-heading" class="match-roster__title">
-          {{ selectedAccountId === null ? 'Выберите героя для разбора' : 'Состав матча' }}
+          {{ selectedAccountId === null ? 'Состав и оценки матча' : 'Состав матча' }}
         </h2>
         <UiButton
           v-if="selectedAccountId !== null"
@@ -166,21 +226,28 @@ function handleSelect(accountId: number) {
           </header>
 
           <ul class="match-roster-team__list">
-            <li v-for="player in team.players" :key="player.accountId">
+            <li
+              v-for="entry in team.entries"
+              :key="entry.player.accountId"
+              class="match-roster-row"
+              :class="{
+                'match-roster-row--selected': selectedAccountId === entry.player.accountId,
+                'match-roster-row--ruiner': entry.rating?.isRuiner,
+              }"
+            >
               <button
                 type="button"
                 class="match-roster-player"
-                :class="{ 'match-roster-player--selected': selectedAccountId === player.accountId }"
-                :aria-pressed="selectedAccountId === player.accountId"
-                @click="handleSelect(player.accountId)"
+                :aria-pressed="selectedAccountId === entry.player.accountId"
+                @click="handleSelect(entry.player.accountId)"
               >
                 <span
                   class="match-roster-player__portrait"
-                  :style="player.hero.accentColor ? { '--hero-accent': player.hero.accentColor } : undefined"
+                  :style="entry.player.hero.accentColor ? { '--hero-accent': entry.player.hero.accentColor } : undefined"
                 >
                   <img
-                    v-if="player.hero.smallImage || player.hero.cardImage"
-                    :src="player.hero.smallImage || player.hero.cardImage"
+                    v-if="entry.player.hero.smallImage || entry.player.hero.cardImage"
+                    :src="entry.player.hero.smallImage || entry.player.hero.cardImage"
                     alt=""
                     aria-hidden="true"
                     width="40"
@@ -188,21 +255,44 @@ function handleSelect(accountId: number) {
                     loading="lazy"
                   >
                   <span v-else class="match-roster-player__fallback" aria-hidden="true">
-                    {{ player.hero.name.slice(0, 2) }}
+                    {{ entry.player.hero.name.slice(0, 2) }}
                   </span>
                 </span>
 
                 <span class="match-roster-player__identity">
                   <span class="match-roster-player__hero-row">
-                    <span class="match-roster-player__hero">{{ player.hero.name }}</span>
+                    <span class="match-roster-player__hero">{{ entry.player.hero.name }}</span>
                     <UiBadge
-                      v-if="selectedAccountId === player.accountId"
+                      v-if="entry.verdict"
+                      :tone="verdictToBadgeTone(entry.verdict)"
+                      size="sm"
+                      :title="entry.verdict === 'svp' ? 'SVP - лучший игрок проигравшей команды' : undefined"
+                    >
+                      {{ formatVerdictLabel(entry.verdict, entry.rating?.abandonMatchTimeS) }}
+                    </UiBadge>
+                    <UiBadge
+                      v-if="entry.rating?.offMetaFlair?.kind === 'chef'"
+                      :tone="entry.player.team === 0 ? 'warn' : 'spirit'"
+                      size="sm"
+                      :title="entry.rating.offMetaFlair.detail"
+                    >
+                      <ChefHat :size="12" :stroke-width="2" aria-hidden="true" />
+                      {{ entry.rating.offMetaFlair.label }}
+                    </UiBadge>
+                    <UiBadge
+                      v-if="selectedAccountId === entry.player.accountId"
                       tone="soul"
                     >
-                      {{ loadingAccountId === player.accountId ? 'Анализ...' : 'Выбран' }}
+                      {{ loadingAccountId === entry.player.accountId ? 'Анализ...' : 'Выбран' }}
                     </UiBadge>
                   </span>
-                  <span class="match-roster-player__persona">{{ player.personaName }}</span>
+                  <span class="match-roster-player__persona">{{ entry.player.personaName }}</span>
+                  <span
+                    v-if="entry.rating?.isRuiner && entry.rating.ruinReasons[0]"
+                    class="match-roster-player__ruin-note"
+                  >
+                    Руинер: {{ entry.rating.ruinReasons[0] }}
+                  </span>
                 </span>
 
                 <span class="match-roster-player__stats">
@@ -211,7 +301,7 @@ function handleSelect(accountId: number) {
                       K/D/A
                     </span>
                     <span class="match-roster-player__kda">
-                      {{ player.kills }} / {{ player.deaths }} / {{ player.assists }}
+                      {{ entry.player.kills }} / {{ entry.player.deaths }} / {{ entry.player.assists }}
                     </span>
                   </span>
                   <span class="match-roster-player__stat">
@@ -220,11 +310,79 @@ function handleSelect(accountId: number) {
                     </span>
                     <span class="match-roster-player__souls">
                       <SoulIcon :size="12" />
-                      {{ formatSouls(player.netWorth) }}
+                      {{ formatSouls(entry.player.netWorth) }}
                     </span>
                   </span>
                 </span>
               </button>
+
+              <!-- Sibling interactive popover (never nested inside <button>) -->
+              <div
+                v-if="entry.rating && entry.gradeTone"
+                class="match-roster-row__rating"
+              >
+                <UiPopover
+                  :label="`Расшифровка оценки ${entry.player.hero.name}: ${entry.rating.grade}`"
+                  trigger-variant="auto"
+                  align="right"
+                  wide
+                >
+                  <template #trigger>
+                    <UiBadge
+                      class="match-roster-grade-badge"
+                      :tone="entry.gradeTone"
+                      size="md"
+                    >
+                      <span class="match-roster-grade">{{ entry.rating.grade }}</span>
+                    </UiBadge>
+                  </template>
+
+                  <div class="rating-popover">
+                    <header class="rating-popover__head">
+                      <strong>{{ entry.player.hero.name }}</strong>
+                      <span>{{ formatRoleLabel(entry.rating.roleProfile) }}</span>
+                    </header>
+
+                    <ul class="rating-popover__pillars">
+                      <li
+                        v-for="p in entry.pillars"
+                        :key="p.key"
+                        class="rating-popover__pillar"
+                      >
+                        <span>{{ p.label }}</span>
+                        <strong>{{ p.score }}</strong>
+                      </li>
+                    </ul>
+
+                    <div
+                      v-if="entry.rating.ruinReasons.length > 0"
+                      class="rating-popover__ruin"
+                    >
+                      <p class="rating-popover__ruin-title">
+                        Почему руинер:
+                      </p>
+                      <ul class="rating-popover__ruin-list">
+                        <li v-for="reason in entry.rating.ruinReasons" :key="reason">
+                          {{ reason }}
+                        </li>
+                      </ul>
+                    </div>
+
+                    <ul
+                      v-else-if="entry.rating.factors.length > 0"
+                      class="rating-popover__factors"
+                    >
+                      <li
+                        v-for="factor in entry.rating.factors.slice(0, 4)"
+                        :key="`${factor.pillar}-${factor.label}`"
+                        :class="factor.direction === 'positive' ? 'rating-popover__factor--pos' : 'rating-popover__factor--neg'"
+                      >
+                        <span>{{ factor.label }}:</span> {{ factor.detail }}
+                      </li>
+                    </ul>
+                  </div>
+                </UiPopover>
+              </div>
             </li>
           </ul>
         </section>
@@ -366,10 +524,37 @@ function handleSelect(accountId: number) {
   }
 
   &__name {
-    max-width: 112px;
+    max-width: 96px;
     line-height: 1.3;
 
     @include truncate;
+  }
+
+  &__grade {
+    @include tabular-nums;
+
+    font-size: var(--text-2xs);
+    font-weight: 700;
+
+    &--soul {
+      color: var(--color-soul);
+    }
+
+    &--good {
+      color: var(--color-status-good-light);
+    }
+
+    &--neutral {
+      color: var(--color-text-muted);
+    }
+
+    &--warn {
+      color: var(--color-status-warn-light);
+    }
+
+    &--danger {
+      color: var(--color-status-danger-light);
+    }
   }
 
   &__spinner {
@@ -416,22 +601,17 @@ function handleSelect(accountId: number) {
   }
 }
 
-.match-roster-player {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+.match-roster-row {
+  display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  width: 100%;
-  padding: var(--space-xs) var(--space-sm);
-  text-align: left;
+  gap: var(--space-xs);
+  padding-right: var(--space-xs);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-xs);
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast);
-
-  @include focus-ring;
 
   &:hover {
     background: var(--color-bg-hover);
@@ -442,6 +622,32 @@ function handleSelect(accountId: number) {
     background: var(--color-soul-soft);
     border-color: var(--color-soul-border);
   }
+
+  &--ruiner {
+    background: color-mix(in srgb, var(--color-status-danger-soft) 45%, var(--color-bg-elevated));
+    border-color: var(--color-status-danger-border);
+    border-left: 3px solid var(--color-status-danger);
+  }
+
+  &__rating {
+    flex-shrink: 0;
+  }
+}
+
+.match-roster-player {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+
+  @include focus-ring;
 
   &__portrait {
     display: grid;
@@ -475,6 +681,7 @@ function handleSelect(accountId: number) {
 
   &__hero-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs);
     min-width: 0;
@@ -491,6 +698,14 @@ function handleSelect(accountId: number) {
   &__persona {
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+
+    @include truncate;
+  }
+
+  &__ruin-note {
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    color: var(--color-status-danger-light);
 
     @include truncate;
   }
@@ -519,6 +734,90 @@ function handleSelect(accountId: number) {
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-soul);
+  }
+}
+
+.match-roster-grade-badge {
+  width: 36px;
+  padding-inline: 0;
+}
+
+.match-roster-grade {
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+}
+
+.rating-popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding-bottom: var(--space-2xs);
+    border-bottom: 1px solid var(--color-border-subtle);
+    color: var(--color-text-primary);
+  }
+
+  &__pillars {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3xs) var(--space-sm);
+  }
+
+  &__pillar {
+    @include tabular-nums;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--text-2xs);
+
+    strong {
+      color: var(--color-text-primary);
+    }
+  }
+
+  &__ruin {
+    padding-top: var(--space-2xs);
+    border-top: 1px solid var(--color-status-danger-border);
+    color: var(--color-status-danger-light);
+  }
+
+  &__ruin-title {
+    font-weight: 600;
+    margin-bottom: var(--space-3xs);
+  }
+
+  &__ruin-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    padding-left: var(--space-md);
+    list-style: disc;
+  }
+
+  &__factors {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    padding-top: var(--space-2xs);
+    border-top: 1px solid var(--color-border-subtle);
+    font-size: var(--text-2xs);
+  }
+
+  &__factor--pos span {
+    color: var(--color-status-good-light);
+    font-weight: 600;
+  }
+
+  &__factor--neg span {
+    color: var(--color-status-danger-light);
+    font-weight: 600;
   }
 }
 
