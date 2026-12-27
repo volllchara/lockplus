@@ -30,22 +30,27 @@ import { clamp, computeMedian } from '../utils/math'
 import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { buildCoachingActionPlan } from './advice'
 
-function interpolateCurvePoint(
-  curve: PerformanceCurvePoint[],
-  targetTimeS: number,
-): PerformanceCurvePoint | null {
+function preparePerformanceCurve(curve: PerformanceCurvePoint[]): PerformanceCurvePoint[] {
   if (curve.length === 0)
-    return null
+    return []
   const reliable = curve.filter(pt => pt.samples >= MIN_CURVE_POINT_SAMPLES)
   const source = reliable.length > 0
     ? reliable
     : curve
-  const sorted = [...source].sort((a, b) => a.gameTimeS - b.gameTimeS)
-  const clampedTimeS = clamp(targetTimeS, sorted[0]!.gameTimeS, sorted.at(-1)!.gameTimeS)
+  return [...source].sort((a, b) => a.gameTimeS - b.gameTimeS)
+}
 
-  let lower = sorted[0]!
-  let upper = sorted.at(-1)!
-  for (const pt of sorted) {
+function interpolateCurvePoint(
+  sortedCurve: PerformanceCurvePoint[],
+  targetTimeS: number,
+): PerformanceCurvePoint | null {
+  if (sortedCurve.length === 0)
+    return null
+  const clampedTimeS = clamp(targetTimeS, sortedCurve[0]!.gameTimeS, sortedCurve.at(-1)!.gameTimeS)
+
+  let lower = sortedCurve[0]!
+  let upper = sortedCurve.at(-1)!
+  for (const pt of sortedCurve) {
     if (pt.gameTimeS <= clampedTimeS)
       lower = pt
     if (pt.gameTimeS >= clampedTimeS) {
@@ -638,11 +643,12 @@ export function buildMatchCoachingReport(params: {
 
   const durationMin = Math.max(1, match.durationS / 60)
   const { lobbyAvgUnspentSouls, lobbyAvgUnspentAp } = computeLobbyUnspentMedians(match, durationMin)
+  const preparedCurve = preparePerformanceCurve(performanceCurve)
 
-  const laningRes = buildLaningSection(match, targetPlayer, catalog, performanceCurve)
-  const economyRes = buildEconomySection(match, targetPlayer, catalog, performanceCurve, lobbyAvgUnspentSouls)
+  const laningRes = buildLaningSection(match, targetPlayer, catalog, preparedCurve)
+  const economyRes = buildEconomySection(match, targetPlayer, catalog, preparedCurve, lobbyAvgUnspentSouls)
   const abilitiesRes = buildAbilitiesSection(match, targetPlayer, catalog, abilityMaxFirstStats, lobbyAvgUnspentAp)
-  const positioningRes = buildPositioningSection(match, targetPlayer, catalog, performanceCurve)
+  const positioningRes = buildPositioningSection(match, targetPlayer, catalog, preparedCurve)
 
   const topActions = buildCoachingActionPlan({
     laning: laningRes.section,

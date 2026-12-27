@@ -13,7 +13,15 @@ const props = defineProps<{
 }>()
 
 const activeIdx = ref<number | null>(null)
+const hitEls = ref<SVGCircleElement[]>([])
 const clipId = useId()
+
+watch(
+  () => props.economy.curveComparison,
+  () => {
+    activeIdx.value = null
+  },
+)
 
 const chart = computed(() => {
   const pts = props.economy.curveComparison
@@ -112,6 +120,31 @@ const activePoint = computed(() => {
     return chart.value.mapped[activeIdx.value]
   return chart.value.mapped.at(-1) ?? null
 })
+
+function onPointKeydown(event: KeyboardEvent, idx: number) {
+  const count = chart.value?.mapped.length ?? 0
+  if (count < 2)
+    return
+  let nextIdx: number | null = null
+  if (event.key === 'ArrowRight')
+    nextIdx = Math.min(count - 1, idx + 1)
+  else if (event.key === 'ArrowLeft')
+    nextIdx = Math.max(0, idx - 1)
+  else if (event.key === 'Home')
+    nextIdx = 0
+  else if (event.key === 'End')
+    nextIdx = count - 1
+  else if (event.key === 'Enter' || event.key === ' ')
+    nextIdx = idx
+
+  if (nextIdx === null)
+    return
+  event.preventDefault()
+  activeIdx.value = nextIdx
+  nextTick(() => {
+    hitEls.value[nextIdx]?.focus()
+  })
+}
 
 const goldSources = computed(() => {
   const gs = props.economy.goldSources
@@ -285,9 +318,10 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         <!-- Interactive hit points -->
         <g v-for="pt in chart.mapped" :key="pt.idx">
           <circle
+            ref="hitEls"
             class="delta-chart__hit"
             role="button"
-            tabindex="0"
+            :tabindex="activePoint?.idx === pt.idx ? 0 : -1"
             :aria-label="`${pt.minute} мин: ${pt.delta >= 0 ? '+' : ''}${formatSoulsExact(pt.delta)} от нормы`"
             :cx="pt.x"
             :cy="pt.y"
@@ -295,8 +329,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
             @mouseenter="activeIdx = pt.idx"
             @focus="activeIdx = pt.idx"
             @click="activeIdx = pt.idx"
-            @keydown.enter.prevent="activeIdx = pt.idx"
-            @keydown.space.prevent="activeIdx = pt.idx"
+            @keydown="onPointKeydown($event, pt.idx)"
           />
           <circle
             v-if="activePoint?.idx === pt.idx"

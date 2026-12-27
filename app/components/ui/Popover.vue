@@ -70,7 +70,7 @@ watch(isOpen, (open) => {
 </script>
 
 <template>
-  <span
+  <div
     ref="rootEl"
     class="ui-popover"
     :class="{ 'ui-popover--open': isOpen }"
@@ -101,7 +101,7 @@ watch(isOpen, (open) => {
     >
       <slot />
     </div>
-  </span>
+  </div>
 </template>
 
 <style lang="scss" scoped>

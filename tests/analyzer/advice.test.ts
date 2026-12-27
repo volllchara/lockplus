@@ -239,4 +239,40 @@ describe('unified advice engine (advice.ts)', () => {
     expect(actions[0]!.suggestedItems?.map(i => i.id)).toContain(healbane.id)
     expect(actions.some(a => a.id === 'action-unspent-ap')).toBe(true)
   })
+
+  it('emits a low-severity confirmation insight when player already owns an anti-heal item', () => {
+    const healbane = makeItem(32, 'upgrade_healbane', 'Healbane', 'vitality', 1600)
+    const investments: InvestmentComparisonSummary = {
+      actual: summarizeBuildInvestments([healbane], DEFAULT_HERO_COST_BONUSES),
+      recommended: summarizeBuildInvestments([healbane], DEFAULT_HERO_COST_BONUSES),
+      empiricalShare: { weapon: 0.4, vitality: 0.4, spirit: 0.2 },
+    }
+
+    const insights = buildMatchInsights({
+      threat: makeThreat({ healThreat: 'high', spiritThreat: 'low', ccThreat: 'low' }),
+      actualBuild: [
+        {
+          item: healbane,
+          boughtAtS: 600,
+          soldAtS: null,
+          stage: 'early',
+          status: 'keep',
+          metaWinRate: 52,
+          pickRatePct: 20,
+          marginalImpact: 0.4,
+          note: 'Хороший выбор',
+        },
+      ],
+      recommendedBuild: [],
+      investments,
+      heroName: 'Vindicta',
+      soldMidGameTags: new Set(),
+      allCandidatesById: new Map(),
+    })
+
+    const antiHeal = insights.find(i => i.id === 'anti-heal')
+    expect(antiHeal).toBeDefined()
+    expect(antiHeal!.severity).toBe('low')
+    expect(antiHeal!.suggestedItems).toEqual([])
+  })
 })

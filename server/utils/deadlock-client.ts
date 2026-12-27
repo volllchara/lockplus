@@ -445,7 +445,13 @@ const matchCache = new BoundedTtlCache<NormalizedMatch>(MAX_CACHED_MATCHES)
 const heroAnalyticsCache = new BoundedTtlCache<HeroCoreAnalyticsBundle>(MAX_CACHED_HERO_ANALYTICS)
 const scopedItemStatsCache = new BoundedTtlCache<ItemStatEntry[]>(MAX_CACHED_SCOPED_STATS)
 
-const inFlightHeroAnalytics = new Map<string, Promise<HeroCoreAnalyticsBundle>>()
+interface InFlightHeroAnalytics {
+  promise: Promise<HeroCoreAnalyticsBundle>
+  controller: AbortController
+  subscribers: number
+}
+
+const inFlightHeroAnalytics = new Map<string, InFlightHeroAnalytics>()
 const inFlightScopedStats = new Map<string, Promise<ItemStatEntry[]>>()
 const inFlightMatches = new Map<string, Promise<NormalizedMatch>>()
 let inFlightCatalog: Promise<DeadlockCatalog> | null = null
@@ -865,7 +871,7 @@ export async function fetchNormalizedMatch(
   if (!Number.isInteger(numericId) || numericId <= 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
+      message: 'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
     })
   }
 
@@ -890,7 +896,7 @@ export async function fetchNormalizedMatch(
       if (!info || !Array.isArray(info.players) || info.players.length === 0) {
         throw createError({
           statusCode: 404,
-          statusMessage: 'Метаданные матча не содержат списка игроков.',
+          message: 'Метаданные матча не содержат списка игроков.',
         })
       }
 
@@ -1043,6 +1049,7 @@ async function fetchHeroCoreAnalytics(
   tierBadge: number,
   apiGameMode: 'normal' | 'street_brawl',
   minUnixTimestamp: number,
+  signal?: AbortSignal,
 ): Promise<HeroCoreAnalyticsBundle> {
   const cacheKey = `${heroId}:${tierBadge}:${apiGameMode}:${minUnixTimestamp}`
 
@@ -1050,190 +1057,215 @@ async function fetchHeroCoreAnalytics(
   if (cached) {
     return cached
   }
-
-  const existing = inFlightHeroAnalytics.get(cacheKey)
-  if (existing) {
-    return existing
+  if (signal?.aborted) {
+    throw createAbortError()
   }
 
-  const promise = (async (): Promise<HeroCoreAnalyticsBundle> => {
-    const clients = createApiClients()
-    let hadPartialFailure = false
-    const onFail = <T>(fallback: T) => () => {
-      hadPartialFailure = true
-      return fallback
+  let flight = inFlightHeroAnalytics.get(cacheKey)
+  if (!flight) {
+    const upstreamController = new AbortController()
+    const upstreamSignal = upstreamController.signal
+
+    const promise = (async (): Promise<HeroCoreAnalyticsBundle> => {
+      const clients = createApiClients()
+      let hadPartialFailure = false
+      const onFail = <T>(fallback: T) => (err: unknown): T => {
+        if (isAbortError(err))
+          throw err
+        hadPartialFailure = true
+        return fallback
+      }
+
+      const [rawStats, rawEnemyBuckets, rawFlow, rawPairs, rawWpa, rawStateWpa, rawPerfCurve, rawAbilityMax]
+        = await Promise.all([
+          withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.itemStats({
+                heroId,
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minMatches: 35,
+                minUnixTimestamp,
+              }, { signal: upstreamSignal }),
+            ), upstreamSignal).catch(onFail([] as ItemStats[])),
+          withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.itemStats({
+                heroId,
+                bucket: 'enemy_hero',
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minMatches: 25,
+                minUnixTimestamp,
+              }, { signal: upstreamSignal }),
+            ), upstreamSignal).catch(onFail([] as ItemStats[])),
+          withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.itemFlowStats({
+                heroIds: String(heroId),
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minMatches: 35,
+                minUnixTimestamp,
+              }, { signal: upstreamSignal }),
+            ), upstreamSignal).catch(onFail(null as ItemFlowStats | null)),
+          withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.itemPermutationStats({
+                heroId,
+                combSize: 2,
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minMatches: 60,
+                minUnixTimestamp,
+              }, { signal: upstreamSignal }),
+            ), upstreamSignal).catch(onFail([] as ItemPermutationStats[])),
+          apiGameMode === 'normal'
+            ? withClickhouseSlot(() =>
+                runApiCall(() =>
+                  clients.analytics.itemWpaStats({
+                    heroIds: String(heroId),
+                    minAverageBadge: tierBadge,
+                    minUnixTimestamp,
+                    minPurchases: 20,
+                  }, { signal: upstreamSignal }),
+                ), upstreamSignal).catch(onFail([] as ItemWpaStats[]))
+            : Promise.resolve([] as ItemWpaStats[]),
+          apiGameMode === 'normal'
+            ? withClickhouseSlot(() =>
+                runApiCall(() =>
+                  clients.analytics.itemWpaStats({
+                    heroIds: String(heroId),
+                    bucket: 'win_probability',
+                    minAverageBadge: tierBadge,
+                    minUnixTimestamp,
+                    minPurchases: 20,
+                  }, { signal: upstreamSignal }),
+                ), upstreamSignal).catch(onFail([] as ItemWpaStats[]))
+            : Promise.resolve([] as ItemWpaStats[]),
+          withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.playerPerformanceCurve({
+                heroIds: String(heroId),
+                resolution: 0,
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+              }, { signal: upstreamSignal }),
+            ), upstreamSignal).catch(onFail([] as PlayerPerformanceCurvePoint[])),
+          withClickhouseSlot(() =>
+            runApiCall(() =>
+              clients.analytics.abilityMaxFirstStats({
+                heroId,
+                gameMode: apiGameMode,
+                minAverageBadge: tierBadge,
+                minUnixTimestamp,
+                minMatches: 30,
+              }, { signal: upstreamSignal }),
+            ), upstreamSignal).catch(onFail([] as AnalyticsAbilityMaxFirstStats[])),
+        ])
+
+      const baselineStats = mapItemStats(rawStats)
+      const enemyBucketStats = mapEnemyBucketItemStats(rawEnemyBuckets)
+
+      const flowData: ItemFlowData | null
+        = rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
+          ? {
+              totalMatches: rawFlow.summary.matches,
+              avgNetWorth: rawFlow.summary.avg_net_worth || 35000,
+              reachedPerColumn: rawFlow.reached_per_column,
+              reachedWinsPerColumn: rawFlow.reached_wins_per_column ?? [],
+              nodes: rawFlow.nodes.map(n => ({
+                column: n.column,
+                itemId: n.item_id,
+                wins: n.wins,
+                losses: n.losses,
+                matches: n.matches,
+                adjustedWinRate: n.adjusted_win_rate,
+                avgNetWorthAtBuy: n.avg_net_worth_at_buy,
+              })),
+              edges: Array.isArray(rawFlow.edges)
+                ? rawFlow.edges.map(e => ({
+                    fromColumn: e.from_column,
+                    fromItemId: e.from_item_id,
+                    toItemId: e.to_item_id,
+                    wins: e.wins,
+                    losses: e.losses,
+                    matches: e.matches,
+                  }))
+                : [],
+            }
+          : null
+
+      const pairStats: ItemPairStat[] = rawPairs
+        .filter(p => Array.isArray(p.item_ids) && p.item_ids.length === 2)
+        .map(p => ({
+          itemA: p.item_ids[0]!,
+          itemB: p.item_ids[1]!,
+          wins: p.wins,
+          losses: p.losses,
+          matches: p.matches,
+        }))
+
+      const wpaStats = mapWpaStats(rawWpa)
+      const stateWpaStats = mapStateWpaStats(rawStateWpa)
+      const performanceCurve = mapPerformanceCurve(rawPerfCurve)
+      const abilityMaxFirstStats = mapAbilityMaxFirst(rawAbilityMax)
+
+      const bundle: HeroCoreAnalyticsBundle = {
+        baselineStats,
+        enemyBucketStats,
+        flowData,
+        pairStats,
+        wpaStats,
+        stateWpaStats,
+        performanceCurve,
+        abilityMaxFirstStats,
+      }
+
+      // Prevent long-term cache poisoning: degraded bundles caused by transient 503/429 get a short 90s TTL
+      if (baselineStats.length > 0 || flowData !== null || wpaStats.length > 0) {
+        const ttlMs = hadPartialFailure
+          ? PARTIAL_HERO_ANALYTICS_TTL_MS
+          : HERO_ANALYTICS_TTL_MS
+        heroAnalyticsCache.set(cacheKey, bundle, ttlMs)
+      }
+
+      return bundle
+    })()
+
+    const entry: InFlightHeroAnalytics = {
+      controller: upstreamController,
+      subscribers: 0,
+      promise: promise.finally(() => {
+        if (inFlightHeroAnalytics.get(cacheKey) === entry)
+          inFlightHeroAnalytics.delete(cacheKey)
+      }),
     }
+    inFlightHeroAnalytics.set(cacheKey, entry)
+    flight = entry
+  }
 
-    const [rawStats, rawEnemyBuckets, rawFlow, rawPairs, rawWpa, rawStateWpa, rawPerfCurve, rawAbilityMax]
-      = await Promise.all([
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemStats({
-              heroId,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 35,
-              minUnixTimestamp,
-            }),
-          ),
-        ).catch(onFail([] as ItemStats[])),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemStats({
-              heroId,
-              bucket: 'enemy_hero',
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 25,
-              minUnixTimestamp,
-            }),
-          ),
-        ).catch(onFail([] as ItemStats[])),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemFlowStats({
-              heroIds: String(heroId),
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 35,
-              minUnixTimestamp,
-            }),
-          ),
-        ).catch(onFail(null as ItemFlowStats | null)),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.itemPermutationStats({
-              heroId,
-              combSize: 2,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minMatches: 60,
-              minUnixTimestamp,
-            }),
-          ),
-        ).catch(onFail([] as ItemPermutationStats[])),
-        apiGameMode === 'normal'
-          ? withClickhouseSlot(() =>
-              runApiCall(() =>
-                clients.analytics.itemWpaStats({
-                  heroIds: String(heroId),
-                  minAverageBadge: tierBadge,
-                  minUnixTimestamp,
-                  minPurchases: 20,
-                }),
-              ),
-            ).catch(onFail([] as ItemWpaStats[]))
-          : Promise.resolve([] as ItemWpaStats[]),
-        apiGameMode === 'normal'
-          ? withClickhouseSlot(() =>
-              runApiCall(() =>
-                clients.analytics.itemWpaStats({
-                  heroIds: String(heroId),
-                  bucket: 'win_probability',
-                  minAverageBadge: tierBadge,
-                  minUnixTimestamp,
-                  minPurchases: 20,
-                }),
-              ),
-            ).catch(onFail([] as ItemWpaStats[]))
-          : Promise.resolve([] as ItemWpaStats[]),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.playerPerformanceCurve({
-              heroIds: String(heroId),
-              resolution: 0,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minUnixTimestamp,
-            }),
-          ),
-        ).catch(onFail([] as PlayerPerformanceCurvePoint[])),
-        withClickhouseSlot(() =>
-          runApiCall(() =>
-            clients.analytics.abilityMaxFirstStats({
-              heroId,
-              gameMode: apiGameMode,
-              minAverageBadge: tierBadge,
-              minUnixTimestamp,
-              minMatches: 30,
-            }),
-          ),
-        ).catch(onFail([] as AnalyticsAbilityMaxFirstStats[])),
-      ])
-
-    const baselineStats = mapItemStats(rawStats)
-    const enemyBucketStats = mapEnemyBucketItemStats(rawEnemyBuckets)
-
-    const flowData: ItemFlowData | null
-      = rawFlow && Array.isArray(rawFlow.nodes) && rawFlow.nodes.length > 0
-        ? {
-            totalMatches: rawFlow.summary.matches,
-            avgNetWorth: rawFlow.summary.avg_net_worth || 35000,
-            reachedPerColumn: rawFlow.reached_per_column,
-            reachedWinsPerColumn: rawFlow.reached_wins_per_column ?? [],
-            nodes: rawFlow.nodes.map(n => ({
-              column: n.column,
-              itemId: n.item_id,
-              wins: n.wins,
-              losses: n.losses,
-              matches: n.matches,
-              adjustedWinRate: n.adjusted_win_rate,
-              avgNetWorthAtBuy: n.avg_net_worth_at_buy,
-            })),
-            edges: Array.isArray(rawFlow.edges)
-              ? rawFlow.edges.map(e => ({
-                  fromColumn: e.from_column,
-                  fromItemId: e.from_item_id,
-                  toItemId: e.to_item_id,
-                  wins: e.wins,
-                  losses: e.losses,
-                  matches: e.matches,
-                }))
-              : [],
-          }
-        : null
-
-    const pairStats: ItemPairStat[] = rawPairs
-      .filter(p => Array.isArray(p.item_ids) && p.item_ids.length === 2)
-      .map(p => ({
-        itemA: p.item_ids[0]!,
-        itemB: p.item_ids[1]!,
-        wins: p.wins,
-        losses: p.losses,
-        matches: p.matches,
-      }))
-
-    const wpaStats = mapWpaStats(rawWpa)
-    const stateWpaStats = mapStateWpaStats(rawStateWpa)
-    const performanceCurve = mapPerformanceCurve(rawPerfCurve)
-    const abilityMaxFirstStats = mapAbilityMaxFirst(rawAbilityMax)
-
-    const bundle: HeroCoreAnalyticsBundle = {
-      baselineStats,
-      enemyBucketStats,
-      flowData,
-      pairStats,
-      wpaStats,
-      stateWpaStats,
-      performanceCurve,
-      abilityMaxFirstStats,
+  flight.subscribers += 1
+  let detached = false
+  const detach = () => {
+    if (detached)
+      return
+    detached = true
+    flight.subscribers -= 1
+    if (flight.subscribers <= 0) {
+      flight.controller.abort()
     }
+  }
 
-    // Prevent long-term cache poisoning: degraded bundles caused by transient 503/429 get a short 90s TTL
-    if (baselineStats.length > 0 || flowData !== null || wpaStats.length > 0) {
-      const ttlMs = hadPartialFailure
-        ? PARTIAL_HERO_ANALYTICS_TTL_MS
-        : HERO_ANALYTICS_TTL_MS
-      heroAnalyticsCache.set(cacheKey, bundle, ttlMs)
-    }
-
-    return bundle
-  })().finally(() => {
-    inFlightHeroAnalytics.delete(cacheKey)
-  })
-
-  inFlightHeroAnalytics.set(cacheKey, promise)
-  return promise
+  signal?.addEventListener('abort', detach, { once: true })
+  try {
+    return await raceWithAbort(flight.promise, signal)
+  }
+  finally {
+    signal?.removeEventListener('abort', detach)
+    detach()
+  }
 }
 
 async function fetchScopedEnemyItemStats(params: {
@@ -1348,10 +1380,7 @@ export async function fetchRankFilteredHeroAnalytics(params: {
 
   const initialTierBadge = quantizeBadgeToTier(requestedMinBadge)
   let effectiveMinBadge = initialTierBadge
-  let core = await raceWithAbort(
-    fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs),
-    signal,
-  )
+  let core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
 
   // If patch-scoped window has sparse sample, widen to 30d before stepping down rank tier
   if (
@@ -1360,10 +1389,7 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     && core.baselineStats.length < 12
   ) {
     activeMinTs = fallbackMinTs
-    core = await raceWithAbort(
-      fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs),
-      signal,
-    )
+    core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
   }
 
   // If highest rank bracket still has too few matches for a rare/new hero, step down one rank tier cleanly
@@ -1373,10 +1399,7 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     && effectiveMinBadge >= 81
   ) {
     effectiveMinBadge = Math.max(61, effectiveMinBadge - 10)
-    core = await raceWithAbort(
-      fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs),
-      signal,
-    )
+    core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
   }
 
   const enemySet = new Set(enemyHeroIds)

@@ -45,7 +45,14 @@ const initialAnalysisKey = computed(() =>
   `analysis-ssr-${matchIdParam.value}-${selectedAccountId.value ?? 'none'}-${selectedMinBadge.value ?? 'auto'}`,
 )
 
-const initialAnalysisPromise = matchIdParam.value && selectedAccountId.value
+const nuxtApp = useNuxtApp()
+const shouldLoadInitialAnalysisSsr = Boolean(
+  (import.meta.server || nuxtApp.isHydrating)
+  && matchIdParam.value
+  && selectedAccountId.value,
+)
+
+const initialAnalysisPromise = shouldLoadInitialAnalysisSsr
   ? useAsyncData<MatchBuildAnalysis | null>(
       initialAnalysisKey.value,
       async () => {
@@ -303,6 +310,12 @@ watch(
     }, 180)
   },
 )
+
+onMounted(() => {
+  if (matchIdParam.value && selectedAccountId.value && !analysis.value && !analysisError.value) {
+    void fetchAnalysisNow(matchIdParam.value, selectedAccountId.value, selectedMinBadge.value)
+  }
+})
 
 onBeforeUnmount(cancelPendingAnalysis)
 

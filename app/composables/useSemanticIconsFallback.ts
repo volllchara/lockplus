@@ -9,6 +9,8 @@ export function useSemanticIconsFallback() {
   )
 
   async function loadFallbackIcons(): Promise<DeadlockSemanticIcons | null> {
+    if (!import.meta.client)
+      return null
     if (fallbackIcons.value)
       return fallbackIcons.value
     if (!inFlightRequest) {

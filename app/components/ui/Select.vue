@@ -158,6 +158,15 @@ watch(isOpen, (open) => {
     document.removeEventListener('click', onDocumentClick)
   })
 })
+
+watch([isOpen, activeIndex], ([open]) => {
+  if (!open || !import.meta.client)
+    return
+  nextTick(() => {
+    const activeEl = rootEl.value?.querySelector<HTMLElement>(`#${CSS.escape(`${selectId.value}-opt-${activeIndex.value}`)}`)
+    activeEl?.scrollIntoView({ block: 'nearest' })
+  })
+})
 </script>
 
 <template>
@@ -231,7 +240,10 @@ watch(isOpen, (open) => {
           :aria-selected="opt.value === model"
           @mouseenter="activeIndex = idx"
           @focus="activeIndex = idx"
-          @mousedown.prevent="selectByIndex(idx)"
+          @mousedown.prevent
+          @click="selectByIndex(idx)"
+          @keydown.enter.prevent="selectByIndex(idx)"
+          @keydown.space.prevent="selectByIndex(idx)"
         >
           <span class="ui-select__option-label">{{ opt.label }}</span>
           <Check

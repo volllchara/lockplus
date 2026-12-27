@@ -7,7 +7,7 @@ import { createFallbackHero } from '~~/shared/utils/hero-fallback'
 export default defineEventHandler(async (event): Promise<MatchRosterResponse> => {
   const id = getRouterParam(event, 'id')
   if (!id) {
-    throw createError({ statusCode: 400, statusMessage: 'Не указан Match ID.' })
+    throw createError({ statusCode: 400, message: 'Не указан Match ID.' })
   }
 
   const [match, catalog] = await Promise.all([

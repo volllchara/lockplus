@@ -55,6 +55,14 @@ const backUrl = computed(() => {
 })
 
 const copyState = ref<'idle' | 'copied' | 'error'>('idle')
+let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearCopyTimer() {
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
+  }
+}
 
 async function copyShareLink() {
   if (!import.meta.client)
@@ -66,10 +74,14 @@ async function copyShareLink() {
   catch {
     copyState.value = 'error'
   }
-  setTimeout(() => {
+  clearCopyTimer()
+  copyTimer = setTimeout(() => {
+    copyTimer = null
     copyState.value = 'idle'
   }, 2200)
 }
+
+onBeforeUnmount(clearCopyTimer)
 
 function printReport() {
   if (!import.meta.client)

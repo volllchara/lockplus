@@ -16,7 +16,14 @@ import { analyzeMatchBuild } from '~~/shared/analyzer/recommend-build'
 const ANALYSIS_CACHE_TTL_MS = 10 * 60 * 1000
 const MAX_CACHED_ANALYSES = 48
 const analysisCache = new BoundedTtlCache<MatchBuildAnalysis>(MAX_CACHED_ANALYSES)
-const inFlightAnalyses = new Map<string, Promise<MatchBuildAnalysis>>()
+
+interface InFlightAnalysis {
+  promise: Promise<MatchBuildAnalysis>
+  controller: AbortController
+  subscribers: number
+}
+
+const inFlightAnalyses = new Map<string, InFlightAnalysis>()
 
 /**
  * Free fallback from Valve's `Hero.popular_items` (already bundled inside `listHeroes()`)
@@ -72,13 +79,13 @@ function parseAnalyzeRequest(event: H3Event): {
 } {
   const id = getRouterParam(event, 'id')
   if (!id)
-    throw createError({ statusCode: 400, statusMessage: 'Не указан Match ID.' })
+    throw createError({ statusCode: 400, message: 'Не указан Match ID.' })
 
   const numericMatchId = Number(id)
   if (!Number.isInteger(numericMatchId) || numericMatchId <= 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
+      message: 'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
     })
   }
 
@@ -87,7 +94,7 @@ function parseAnalyzeRequest(event: H3Event): {
   if (!Number.isInteger(targetAccountId) || targetAccountId <= 0) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'Выберите игрока для анализа билда.',
+      message: 'Выберите игрока для анализа билда.',
     })
   }
 
@@ -113,10 +120,11 @@ async function computeMatchAnalysis(params: {
   targetAccountId: number
   explicitBadge: number | null
   cacheKey: string
+  signal?: AbortSignal
 }): Promise<MatchBuildAnalysis> {
-  const { rawMatchId, targetAccountId, explicitBadge, cacheKey } = params
+  const { rawMatchId, targetAccountId, explicitBadge, cacheKey, signal } = params
   const [match, catalog] = await Promise.all([
-    fetchNormalizedMatch(rawMatchId),
+    fetchNormalizedMatch(rawMatchId, signal),
     fetchDeadlockCatalog(),
   ])
 
@@ -124,7 +132,7 @@ async function computeMatchAnalysis(params: {
   if (!targetPlayer) {
     throw createError({
       statusCode: 404,
-      statusMessage: 'Выбранный игрок не найден в этом матче.',
+      message: 'Выбранный игрок не найден в этом матче.',
     })
   }
 
@@ -143,6 +151,7 @@ async function computeMatchAnalysis(params: {
     laneEnemyHeroIds,
     gameMode: match.gameMode,
     latestBigPatchTs: catalog.latestBigPatchTs,
+    signal,
   })
 
   const baselineItemStats = analytics.baselineStats.length > 0
@@ -178,23 +187,44 @@ export default defineEventHandler(async (event) => {
   if (cached)
     return cached
 
-  const controller = new AbortController()
+  let flight = inFlightAnalyses.get(req.cacheKey)
+  if (!flight) {
+    const upstreamController = new AbortController()
+    const entry: InFlightAnalysis = {
+      controller: upstreamController,
+      subscribers: 0,
+      promise: computeMatchAnalysis({ ...req, signal: upstreamController.signal }).finally(() => {
+        if (inFlightAnalyses.get(req.cacheKey) === entry)
+          inFlightAnalyses.delete(req.cacheKey)
+      }),
+    }
+    inFlightAnalyses.set(req.cacheKey, entry)
+    flight = entry
+  }
+
+  flight.subscribers += 1
+  let detached = false
+  const detachSubscriber = () => {
+    if (detached)
+      return
+    detached = true
+    flight.subscribers -= 1
+    if (flight.subscribers <= 0) {
+      flight.controller.abort()
+    }
+  }
+
+  const clientController = new AbortController()
   const onClose = () => {
-    if (!event.node.res.writableEnded)
-      controller.abort()
+    if (!event.node.res.writableEnded) {
+      clientController.abort()
+      detachSubscriber()
+    }
   }
   event.node.req.on('close', onClose)
 
   try {
-    let promise = inFlightAnalyses.get(req.cacheKey)
-    if (!promise) {
-      promise = computeMatchAnalysis(req).finally(() => {
-        inFlightAnalyses.delete(req.cacheKey)
-      })
-      inFlightAnalyses.set(req.cacheKey, promise)
-    }
-
-    return await raceWithAbort(promise, controller.signal)
+    return await raceWithAbort(flight.promise, clientController.signal)
   }
   catch (err: unknown) {
     if (isAbortError(err))
@@ -203,5 +233,6 @@ export default defineEventHandler(async (event) => {
   }
   finally {
     event.node.req.off('close', onClose)
+    detachSubscriber()
   }
 })
