@@ -184,7 +184,7 @@ function aggregateTopPermanentBuffs(
   }
 }
 
-function computeLobbyUnspentMedians(
+export function computeLobbyUnspentMedians(
   match: NormalizedMatch,
   targetAccountId: number,
   durationMin: number,
@@ -213,7 +213,7 @@ function computeLobbyUnspentMedians(
   }
 }
 
-function extractPlayerGoldSources(lastSnap: MatchPlayerStatSnapshot | undefined): EconomyCoachingSection['goldSources'] {
+export function extractPlayerGoldSources(lastSnap: MatchPlayerStatSnapshot | undefined): EconomyCoachingSection['goldSources'] {
   if (!lastSnap) {
     return {
       laneCreeps: 0,
@@ -340,7 +340,7 @@ function analyzeEconomyPhaseTrend(
  * - Broker corrupted item swaps (same `itemId` replaced within ±2s or bit 23 set)
  * - Normal single T1 late-game slot swap when inventory is full (12 slots, 28m+)
  */
-function computeItemChurn(
+export function computeItemChurn(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
   durationS: number,
@@ -871,7 +871,7 @@ function classifyDeathPhase(gameTimeS: number): 'lane' | 'mid' | 'late' {
   return 'late'
 }
 
-function classifyDeathZone(
+export function classifyDeathZone(
   yNorm: number,
   playerTeam: 0 | 1,
   teamCoreYNorm: [number, number] | undefined,
@@ -896,7 +896,7 @@ function classifyDeathZone(
   return 'mid_zone'
 }
 
-function overlapsEnemyMidBossKill(
+export function overlapsEnemyMidBossKill(
   deathTimeS: number,
   deathDurationS: number,
   match: NormalizedMatch,

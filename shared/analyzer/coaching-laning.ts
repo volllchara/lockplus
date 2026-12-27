@@ -194,7 +194,7 @@ export function resolveObjectiveLaneForAssignedLane(
   return null
 }
 
-function resolveGuardianOutcome(
+export function resolveGuardianOutcome(
   match: NormalizedMatch,
   playerTeam: 0 | 1,
   effectiveLane: number,

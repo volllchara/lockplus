@@ -194,15 +194,21 @@ export interface CatalogLaneInfo {
 export interface CatalogMapObjectiveMarker {
   key: string
   team: 0 | 1
-  kind: 'core' | 'guardian' | 'walker'
+  kind: 'core' | 'guardian' | 'walker' | 'base_guardian' | 'shrine'
   xNorm: number
   yNorm: number
+}
+
+export interface CatalogMapZiplinePath {
+  color: string
+  points: Array<[number, number]>
 }
 
 export interface CatalogMapInfo {
   radius: number
   midImage: string
   objectiveMarkers?: CatalogMapObjectiveMarker[]
+  ziplinePaths?: CatalogMapZiplinePath[]
   teamCoreYNorm?: [number, number]
 }
 
@@ -356,6 +362,7 @@ export interface MatchPlayer {
   assignedLane: number
   level: number
   rankBadge: number | null
+  abandonMatchTimeS?: number | null
   items: MatchPlayerItem[]
   abilityOrder?: MatchPlayerAbilityStep[]
   statSnapshots?: MatchPlayerStatSnapshot[]
@@ -401,6 +408,17 @@ export interface MatchMidBossEvent {
   destroyedTimeS: number
 }
 
+export interface NormalizedMatchPathPlayer {
+  playerSlot: number
+  /** Compact 5s-stepped frames: `[xNorm1000, yNorm1000, alive01]` (world-normalized 0..1000). */
+  samples: Array<[number, number, number]>
+}
+
+export interface NormalizedMatchPaths {
+  stepS: number
+  players: NormalizedMatchPathPlayer[]
+}
+
 export interface NormalizedMatch {
   matchId: number
   durationS: number
@@ -412,6 +430,7 @@ export interface NormalizedMatch {
   unlockedSlotsByTeam?: [number, number]
   objectives?: MatchObjectiveEvent[]
   midBoss?: MatchMidBossEvent[]
+  matchPaths?: NormalizedMatchPaths
   players: MatchPlayer[]
   damageMatrix: DamageMatrixDealer[]
 }
@@ -1052,6 +1071,7 @@ export interface MatchBuildAnalysis {
   investments: InvestmentComparisonSummary
   buildAlignmentScore: number
   efficiencyBreakdown?: BuildEfficiencyBreakdown
+  offMetaFlair?: OffMetaBuildFlair | null
   coaching?: MatchCoachingReport
   actualBuild: ActualBuildItem[]
   recommendedBuild: RecommendedItem[]
@@ -1095,6 +1115,295 @@ export interface RankFilterOption {
   label: string
 }
 
+export type PlayerRatingGrade
+  = | 'S+'
+    | 'S'
+    | 'S-'
+    | 'A+'
+    | 'A'
+    | 'A-'
+    | 'B+'
+    | 'B'
+    | 'B-'
+    | 'C+'
+    | 'C'
+    | 'C-'
+    | 'D'
+    | 'F'
+
+export type PlayerRatingPillarKey = 'laning' | 'economy' | 'combat' | 'utility' | 'objectives' | 'survival'
+
+export type PlayerRoleProfile = 'carry' | 'frontline' | 'support' | 'balanced'
+
+export type PlayerVerdictTag = 'mvp' | 'svp' | 'ruiner' | 'leaver' | 'left_safe'
+
+export interface PlayerRatingFactor {
+  pillar: PlayerRatingPillarKey
+  label: string
+  detail: string
+  direction: 'positive' | 'negative'
+  impact: number
+}
+
+export interface PlayerPerformanceMetrics {
+  soulsPerMin: number
+  playerDamage: number
+  playerDamagePerMin: number
+  damageSharePct: number
+  damagePerSoul: number
+  killParticipationPct: number
+  bossDamage: number
+  bossDamageSharePct: number
+  hardCcSeconds: number
+  hardCcPerMin: number
+  teammateHealing: number
+  playerBarriering: number
+  damageMitigated: number
+  healPrevented: number
+  deadTimeS: number
+  deadTimeSharePct: number
+  lateDeaths: number
+  deathsBeforeEnemyObjective: number
+  burstDeathsEnemyHalf: number
+  goldDeathLoss: number
+  laneName: string | null
+  laneDiffAt9m: number | null
+  earlyDeaths: number
+  deniesAt9m: number | null
+  guardianOutcome: 'destroyed_first' | 'lost_first' | 'intact' | null
+  permanentBuffsCount: number
+  avgUnspentSouls: number | null
+  itemChurnLostSouls: number
+}
+
+export type OffMetaFlairKind = 'chef' | 'experimental'
+
+export type OffMetaArchetype = 'weapon' | 'spirit' | 'vitality' | 'melee'
+
+export interface OffMetaBuildFlair {
+  kind: OffMetaFlairKind
+  archetype: OffMetaArchetype
+  label: string
+  detail: string
+  metaSharePct?: number | null
+}
+
+export interface PlayerPerformanceRating {
+  accountId: number
+  heroId: number
+  team: 0 | 1
+  score: number
+  grade: PlayerRatingGrade
+  roleProfile: PlayerRoleProfile
+  offMetaFlair?: OffMetaBuildFlair | null
+  teamMedianDelta: number
+  pillars: Record<PlayerRatingPillarKey, number | null>
+  verdicts: PlayerVerdictTag[]
+  abandonMatchTimeS: number | null
+  isRuiner: boolean
+  ruinReasons: string[]
+  factors: PlayerRatingFactor[]
+  metrics: PlayerPerformanceMetrics
+}
+
+export interface HeroBenchmarkMetric {
+  avg: number
+  std: number | null
+}
+
+export interface HeroRoleBenchmark {
+  heroId: number
+  matches: number
+  avgDurationS: number | null
+  netWorthPerMin: HeroBenchmarkMetric | null
+  playerDamagePerMin: HeroBenchmarkMetric | null
+  bossDamagePerMin: HeroBenchmarkMetric | null
+  deathsPerMin: HeroBenchmarkMetric | null
+  damagePerSoul: HeroBenchmarkMetric | null
+  mitigatedPerMin: HeroBenchmarkMetric | null
+  teammateHealingPerMin: HeroBenchmarkMetric | null
+  healPreventedPerMin: HeroBenchmarkMetric | null
+}
+
+export type MatchScenarioKind = 'snowball' | 'comeback' | 'close_late'
+
+export interface MatchTimelinePoint {
+  minute: number
+  timeS: number
+  team0NetWorth: number
+  team1NetWorth: number
+  netWorthDiff: number
+}
+
+export type MatchTimelineEventKind = 'walker' | 'shrine' | 'mid_boss' | 'rejuvenator_steal'
+
+export interface MatchTimelineEvent {
+  timeS: number
+  minute: number
+  team: 0 | 1
+  kind: MatchTimelineEventKind
+  label: string
+}
+
+export interface MatchTurningPoint {
+  startMinute: number
+  endMinute: number
+  startTimeS: number
+  endTimeS: number
+  swingSouls: number
+  winningTeam: 0 | 1
+  summary: string
+  events: string[]
+}
+
+export interface MatchLaneSummary {
+  laneIndex: number
+  laneName: string
+  team0Heroes: Array<{ accountId: number, heroName: string, heroImage: string }>
+  team1Heroes: Array<{ accountId: number, heroName: string, heroImage: string }>
+  team0NetWorthAt9m: number
+  team1NetWorthAt9m: number
+  netWorthDiffAt9m: number
+  team0EarlyDeaths: number
+  team1EarlyDeaths: number
+  guardianWinner: 0 | 1 | null
+  guardianTimeS: number | null
+  winner: 0 | 1 | null
+}
+
+export interface TeamGoldSourceRow {
+  key: 'lane' | 'neutrals' | 'kills' | 'objectives' | 'breakables' | 'deathLoss' | 'denies' | 'buffs'
+  label: string
+  team0Value: number
+  team1Value: number
+  diff: number
+  unit: 'souls' | 'count'
+}
+
+export interface TeamOverviewTotals {
+  team: 0 | 1
+  kills: number
+  deaths: number
+  assists: number
+  netWorth: number
+  playerDamage: number
+  bossDamage: number
+  playerHealing: number
+  teammateHealing: number
+  healPrevented: number
+  hardCcSeconds: number
+  totalDeadTimeS: number
+  lateDeaths: number
+  guardiansDestroyed: number
+  walkersDestroyed: number
+  shrinesDestroyed: number
+  unlockedFlexSlots: number
+  flexSlotDeficitMin: number
+  midBossKills: number
+  midBossClaims: number
+  midBossSteals: number
+  deathsBeforeEnemyMidBoss: number
+  permanentBuffs: number
+}
+
+export interface MatchRootCause {
+  id: string
+  category: 'turning_point' | 'objectives' | 'mid_boss' | 'laning' | 'economy' | 'combat'
+  severity: ThreatSeverity
+  title: string
+  metricLabel: string
+  detail: string
+  impactScore: number
+}
+
+export interface MatchMapObjectiveState {
+  key: string
+  team: 0 | 1
+  kind: 'core' | 'guardian' | 'walker' | 'base_guardian' | 'shrine'
+  lane: number | null
+  xNorm: number
+  yNorm: number
+  destroyedTimeS: number | null
+}
+
+export type MatchReplayEventKind = 'purchase' | 'sell' | 'ability' | 'kill' | 'objective' | 'mid_boss'
+
+export interface MatchReplayEvent {
+  id: number
+  timeS: number
+  kind: MatchReplayEventKind
+  team: 0 | 1
+  actorAccountId: number | null
+  targetAccountId?: number | null
+  itemName?: string
+  itemImage?: string
+  abilityName?: string
+  abilityImage?: string
+  abilityLevel?: number
+  label: string
+  xNorm?: number | null
+  yNorm?: number | null
+}
+
+export interface MatchReplayPlayerPath {
+  accountId: number
+  team: 0 | 1
+  lane: number
+  /** 5s-stepped compact frames `[x1000, y1000, alive01]`. */
+  frames: Array<[number, number, number]>
+}
+
+export interface MatchReplayPlayerSnapshot {
+  minute: number
+  timeS: number
+  kills: number
+  deaths: number
+  assists: number
+  netWorth: number
+  creepKills: number
+  denies: number
+  playerDamage: number
+}
+
+export interface MatchReplayPlayerState {
+  accountId: number
+  team: 0 | 1
+  assignedLane: number
+  snapshots: MatchReplayPlayerSnapshot[]
+}
+
+export interface MatchOverviewInteractions {
+  mapImage: string | null
+  mapObjectives: MatchMapObjectiveState[]
+  ziplinePaths?: CatalogMapZiplinePath[]
+  hasMovementPaths: boolean
+  pathStepS: number
+  paths: MatchReplayPlayerPath[]
+  events: MatchReplayEvent[]
+  playerStates: MatchReplayPlayerState[]
+}
+
+export interface MatchOverviewSummary {
+  isBrawlMode: boolean
+  usedHeroBenchmarks: boolean
+  scenario: MatchScenarioKind
+  scenarioLabel: string
+  scenarioDetail: string
+  peakLeadTeam0: number
+  peakLeadTeam1: number
+  turningPoint: MatchTurningPoint | null
+  teams: [TeamOverviewTotals, TeamOverviewTotals]
+  timeline: MatchTimelinePoint[]
+  events: MatchTimelineEvent[]
+  lanes: MatchLaneSummary[]
+  goldSources: TeamGoldSourceRow[]
+  rootCausesByTeam: [MatchRootCause[], MatchRootCause[]]
+  ratings: PlayerPerformanceRating[]
+  mvpAccountId: number | null
+  svpAccountId: number | null
+  ruinerAccountIds: number[]
+}
+
 export interface MatchRosterResponse {
   matchId: number
   durationS: number
@@ -1105,4 +1414,5 @@ export interface MatchRosterResponse {
   matchRank: ResolvedBadgeInfo | null
   rankOptions: RankFilterOption[]
   players: MatchRosterPlayer[]
+  overview?: MatchOverviewSummary
 }

@@ -11,15 +11,19 @@ import type {
   MatchPlayerItem,
   MatchPlayerStatSnapshot,
   MatchPlayerTotals,
+  NormalizedMatchPathPlayer,
+  NormalizedMatchPaths,
 } from '../types/deadlock'
 
 import {
   CORRUPTED_UPGRADE_INFO_BIT,
+  DEFAULT_MAP_RADIUS,
   FOUNTAIN_REGEN_SOURCE,
   LANE_PHASE_CUTOFF_S,
   MID_PHASE_CUTOFF_S,
   SUMMARY_DAMAGE_SOURCE_NAMES,
 } from '../constants/analysis-thresholds'
+import { clamp } from '../utils/math'
 
 export { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S }
 
@@ -146,6 +150,24 @@ export interface RawPowerUpBuffPayload {
   is_permanent?: boolean
   pickup_times_s?: number[]
   pickup_stat_values?: number[]
+}
+
+export interface RawMatchPathEntry {
+  player_slot?: number
+  x_pos?: number[]
+  y_pos?: number[]
+  health?: number[]
+}
+
+export interface RawMatchPathsPayload {
+  interval_s?: number
+  x_resolution?: number
+  y_resolution?: number
+  x_min?: number
+  x_max?: number
+  y_min?: number
+  y_max?: number
+  paths?: RawMatchPathEntry[]
 }
 
 /**
@@ -672,4 +694,189 @@ export function extractPlayerCustomStats(
     goldPowerUps: byName.get('PowerUp Gold') ?? 0,
     comebackGold: byName.get('Comeback Gold') ?? 0,
   }
+}
+
+function countShiftMatches(dropIndices: number[], deathIdxSet: number[], shift: number): number {
+  let matches = 0
+  for (const dIdx of deathIdxSet) {
+    if (dropIndices.some(drop => Math.abs(drop + shift - dIdx) <= 1))
+      matches += 1
+  }
+  return matches
+}
+
+function findBestPathShift(
+  health: number[],
+  deathTimesS: number[],
+  intervalS: number,
+): number {
+  if (health.length < 3 || deathTimesS.length === 0 || intervalS <= 0)
+    return 0
+
+  const dropIndices: number[] = []
+  for (let i = 1; i < health.length; i++) {
+    if ((health[i - 1] ?? 0) > 0 && (health[i] ?? 0) === 0)
+      dropIndices.push(i)
+  }
+  if (dropIndices.length === 0)
+    return 0
+
+  const deathIdxSet = deathTimesS.map(t => Math.round(t / intervalS))
+  let bestShift = 0
+  let bestMatches = -1
+
+  for (let shift = -15; shift <= 15; shift++) {
+    const matches = countShiftMatches(dropIndices, deathIdxSet, shift)
+    if (matches > bestMatches || (matches === bestMatches && Math.abs(shift) < Math.abs(bestShift))) {
+      bestMatches = matches
+      bestShift = shift
+    }
+  }
+  return bestMatches > 0
+    ? bestShift
+    : 0
+}
+
+function decodeSinglePlayerPath(params: {
+  entry: RawMatchPathEntry
+  deathTimesS: number[]
+  intervalS: number
+  stepS: number
+  durationS: number
+  xMin: number
+  xSpan: number
+  yMin: number
+  ySpan: number
+  xRes: number
+  yRes: number
+  radius: number
+}): NormalizedMatchPathPlayer | null {
+  const { entry, deathTimesS, intervalS, stepS, durationS, xMin, xSpan, yMin, ySpan, xRes, yRes, radius } = params
+  const xArr = entry.x_pos
+  const yArr = entry.y_pos
+  if (typeof entry.player_slot !== 'number' || !Array.isArray(xArr) || !Array.isArray(yArr) || xArr.length === 0)
+    return null
+
+  const health = Array.isArray(entry.health)
+    ? entry.health
+    : []
+  const shift = findBestPathShift(health, deathTimesS, intervalS)
+  const samples: Array<[number, number, number]> = []
+  let lastX = 500
+  let lastY = 500
+
+  for (let t = 0; t <= durationS; t += stepS) {
+    const rawIdx = Math.round(t / intervalS) - shift
+    const idx = clamp(rawIdx, 0, Math.min(xArr.length, yArr.length) - 1)
+    const hp = health.length > idx
+      ? (health[idx] ?? 1)
+      : 1
+    const rawX = xArr[idx] ?? 0
+    const rawY = yArr[idx] ?? 0
+    const isAlive = hp > 0 && (rawX !== 0 || rawY !== 0)
+
+    if (isAlive) {
+      const worldX = xMin + (rawX / xRes) * xSpan
+      const worldY = yMin + (rawY / yRes) * ySpan
+      const projected = projectWorldToMinimapNorm(worldX, worldY, radius)
+      lastX = Math.round(projected.xNorm * 1000)
+      lastY = Math.round(projected.yNorm * 1000)
+    }
+
+    samples.push([
+      lastX,
+      lastY,
+      isAlive ? 1 : 0,
+    ])
+  }
+
+  return {
+    playerSlot: entry.player_slot,
+    samples,
+  }
+}
+
+const MAX_MINIMAP_RADIAL_NORM = 0.455
+
+function projectWorldToMinimapNorm(worldX: number, worldY: number, radius: number): { xNorm: number, yNorm: number } {
+  const rawX = (worldX + radius) / (2 * radius)
+  const rawY = 1 - (worldY + radius) / (2 * radius)
+  const dx = rawX - 0.5
+  const dy = rawY - 0.5
+  const dist = Math.hypot(dx, dy)
+  if (dist > MAX_MINIMAP_RADIAL_NORM && dist > 0) {
+    const scale = MAX_MINIMAP_RADIAL_NORM / dist
+    return {
+      xNorm: 0.5 + dx * scale,
+      yNorm: 0.5 + dy * scale,
+    }
+  }
+  return { xNorm: rawX, yNorm: rawY }
+}
+
+function resolvePathBounds(raw: RawMatchPathsPayload, radius: number) {
+  const positiveOr = (v: number | undefined, fallback: number) =>
+    typeof v === 'number' && v > 0
+      ? v
+      : fallback
+  const numOr = (v: number | undefined, fallback: number) =>
+    typeof v === 'number'
+      ? v
+      : fallback
+
+  const xMin = numOr(raw.x_min, -radius)
+  const xMax = numOr(raw.x_max, radius)
+  const yMin = numOr(raw.y_min, -radius)
+  const yMax = numOr(raw.y_max, radius)
+  return {
+    intervalS: positiveOr(raw.interval_s, 1),
+    xRes: positiveOr(raw.x_resolution, 256),
+    yRes: positiveOr(raw.y_resolution, 256),
+    xMin,
+    xSpan: xMax - xMin,
+    yMin,
+    ySpan: yMax - yMin,
+  }
+}
+
+/**
+ * Decodes Valve `match_info.match_paths` into compact 5-second normalized minimap frames
+ * aligned to `death_details` drops.
+ */
+export function normalizeMatchPaths(
+  raw: RawMatchPathsPayload | undefined,
+  deathTimesBySlot: Map<number, number[]>,
+  durationS: number,
+  radius = DEFAULT_MAP_RADIUS,
+): NormalizedMatchPaths | undefined {
+  if (!raw || !Array.isArray(raw.paths) || raw.paths.length === 0)
+    return undefined
+
+  const bounds = resolvePathBounds(raw, radius)
+  if (Math.abs(bounds.xSpan) < 100 || Math.abs(bounds.ySpan) < 100)
+    return undefined
+
+  const stepS = 5
+  const safeDuration = Math.max(stepS, durationS)
+  const players: NormalizedMatchPathPlayer[] = []
+
+  for (const entry of raw.paths) {
+    const deathTimesS = typeof entry.player_slot === 'number'
+      ? (deathTimesBySlot.get(entry.player_slot) ?? [])
+      : []
+    const decoded = decodeSinglePlayerPath({
+      entry,
+      deathTimesS,
+      stepS,
+      durationS: safeDuration,
+      radius,
+      ...bounds,
+    })
+    if (decoded)
+      players.push(decoded)
+  }
+
+  return players.length > 0
+    ? { stepS, players }
+    : undefined
 }

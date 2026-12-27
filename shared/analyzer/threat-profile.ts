@@ -14,6 +14,8 @@ import {
   FALLBACK_HERO_BASE_HP,
   FALLBACK_HERO_HP_PER_LEVEL,
   FOUNTAIN_REGEN_SOURCE,
+  HARD_CC_NAMES,
+  SOFT_CC_NAMES,
 } from '../constants/analysis-thresholds'
 import { computeMedian } from '../utils/math'
 import {
@@ -26,20 +28,6 @@ import {
   isHighMobilityOrChannelHero,
   isHighSustainHero,
 } from './item-tags'
-
-const HARD_CC_NAMES: Record<string, string> = {
-  Citadel_Graph_CrowdControl_Stun: 'Оглушение (Stun)',
-  Citadel_Graph_CrowdControl_Silence: 'Безмолвие (Silence)',
-  Citadel_Graph_CrowdControl_Root: 'Оцепенение (Root)',
-  Citadel_Graph_CrowdControl_Fear: 'Страх (Fear)',
-  Citadel_Graph_CrowdControl_Sleep: 'Сон (Sleep)',
-  Citadel_Graph_CrowdControl_Disarm: 'Обезоруживание (Disarm)',
-  Citadel_Graph_CrowdControl_Tether: 'Привязка (Tether)',
-}
-
-const SOFT_CC_NAMES: Record<string, string> = {
-  Citadel_Graph_CrowdControl_Slow: 'Замедление (Slow)',
-}
 
 const SUMMARY_BUCKETS: Record<string, 'bullet' | 'spirit' | 'melee'> = {
   Bullet: 'bullet',
