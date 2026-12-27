@@ -6,6 +6,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     deadlockApiBase: 'https://api.deadlock-api.com',
     deadlockApiKey: '',
+    logLevel: '',
+    logFormat: '',
   },
 
   routeRules: {

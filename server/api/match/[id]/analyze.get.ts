@@ -7,6 +7,7 @@ import { fetchDeadlockCatalog } from '~~/server/utils/deadlock/catalog'
 import { CancellableInFlightMap } from '~~/server/utils/deadlock/concurrency'
 import { fetchNormalizedMatch } from '~~/server/utils/deadlock/match'
 import { projectMatchBuildAnalysis } from '~~/server/utils/dto'
+import { createLogger } from '~~/server/utils/logger'
 import { DEFAULT_FALLBACK_MIN_BADGE, quantizeBadgeToTier } from '~~/shared/analyzer/ranks'
 import { analyzeMatchBuild } from '~~/shared/analyzer/recommend-build'
 import { isAbortError } from '~~/shared/utils/abort'
@@ -15,6 +16,7 @@ const ANALYSIS_CACHE_TTL_MS = 10 * 60 * 1000
 const MAX_CACHED_ANALYSES = 48
 const analysisCache = new BoundedTtlCache<MatchBuildAnalysis>(MAX_CACHED_ANALYSES)
 const inFlightAnalyses = new CancellableInFlightMap<MatchBuildAnalysis>()
+const log = createLogger('api:analyze')
 
 /**
  * Free fallback from Valve's `Hero.popular_items` (already bundled inside `listHeroes()`)
@@ -113,6 +115,7 @@ async function computeMatchAnalysis(params: {
   cacheKey: string
   signal?: AbortSignal
 }): Promise<MatchBuildAnalysis> {
+  const startedAt = Date.now()
   const { rawMatchId, targetAccountId, explicitBadge, cacheKey, signal } = params
   const [match, catalog] = await Promise.all([
     fetchNormalizedMatch(rawMatchId, signal),
@@ -145,9 +148,10 @@ async function computeMatchAnalysis(params: {
     signal,
   })
 
-  const baselineItemStats = analytics.baselineStats.length > 0
-    ? analytics.baselineStats
-    : buildPopularItemsFallback(catalog.heroes[targetPlayer.heroId])
+  const usedPopularFallback = analytics.baselineStats.length === 0
+  const baselineItemStats = usedPopularFallback
+    ? buildPopularItemsFallback(catalog.heroes[targetPlayer.heroId])
+    : analytics.baselineStats
 
   const result = analyzeMatchBuild({
     match,
@@ -170,14 +174,24 @@ async function computeMatchAnalysis(params: {
 
   const projected = projectMatchBuildAnalysis(result)
   analysisCache.set(cacheKey, projected, ANALYSIS_CACHE_TTL_MS)
+  log.info('Match build analysis computed', {
+    matchId: match.matchId,
+    heroId: targetPlayer.heroId,
+    durationMs: Math.max(0, Date.now() - startedAt),
+    usedPopularFallback,
+    rankTierExpanded: analytics.rankTierExpanded,
+    timeWindowExpanded: analytics.timeWindowExpanded,
+  })
   return projected
 }
 
 export default defineEventHandler(async (event) => {
   const req = parseAnalyzeRequest(event)
   const cached = analysisCache.get(req.cacheKey)
-  if (cached)
+  if (cached) {
+    log.debug('Match build analysis cache hit', { matchId: req.numericMatchId, cacheKey: req.cacheKey })
     return cached
+  }
 
   const clientController = new AbortController()
   const onClose = () => {
@@ -194,8 +208,10 @@ export default defineEventHandler(async (event) => {
     )
   }
   catch (err: unknown) {
-    if (isAbortError(err))
+    if (isAbortError(err)) {
+      log.debug('Match build analysis aborted by client', { matchId: req.numericMatchId })
       throw createError({ statusCode: 499, statusMessage: 'Client Closed Request' })
+    }
     throw err
   }
   finally {

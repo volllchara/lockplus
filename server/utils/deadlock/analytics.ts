@@ -20,10 +20,12 @@ import { computePatchAwareMinTimestamp } from '~~/shared/analyzer/match-normaliz
 import { quantizeBadgeToTier } from '~~/shared/analyzer/ranks'
 import { isAbortError } from '~~/shared/utils/abort'
 import { BoundedTtlCache } from '../cache'
+import { createLogger, serializeError } from '../logger'
 import { getApiClients, runApiCall } from './api'
 import { CancellableInFlightMap, withClickhouseSlot } from './concurrency'
 
 const HERO_ANALYTICS_TTL_MS = 2 * 60 * 60 * 1000
+const log = createLogger('deadlock:analytics')
 const PARTIAL_HERO_ANALYTICS_TTL_MS = 90 * 1000
 const MATCHUP_ANALYTICS_TTL_MS = 30 * 60 * 1000
 const LANE_ANALYTICS_TTL_MS = 2 * 60 * 60 * 1000
@@ -157,10 +159,17 @@ async function fetchHeroCoreAnalytics(
     async (upstreamSignal): Promise<HeroCoreAnalyticsBundle> => {
       const clients = getApiClients()
       let hadPartialFailure = false
-      const onFail = <T>(fallback: T) => (err: unknown): T => {
+      const onFail = <T>(source: string, fallback: T) => (err: unknown): T => {
         if (isAbortError(err))
           throw err
         hadPartialFailure = true
+        log.warn('Hero analytics sub-request failed; using fallback', {
+          source,
+          heroId,
+          tierBadge,
+          apiGameMode,
+          err: serializeError(err, false),
+        })
         return fallback
       }
 
@@ -175,7 +184,7 @@ async function fetchHeroCoreAnalytics(
                 minMatches: 35,
                 minUnixTimestamp,
               }, { signal: upstreamSignal }),
-            ), upstreamSignal).catch(onFail([] as ItemStats[])),
+            ), upstreamSignal).catch(onFail('itemStats', [] as ItemStats[])),
           withClickhouseSlot(() =>
             runApiCall(() =>
               clients.analytics.itemStats({
@@ -186,7 +195,7 @@ async function fetchHeroCoreAnalytics(
                 minMatches: 25,
                 minUnixTimestamp,
               }, { signal: upstreamSignal }),
-            ), upstreamSignal).catch(onFail([] as ItemStats[])),
+            ), upstreamSignal).catch(onFail('enemyBuckets', [] as ItemStats[])),
           withClickhouseSlot(() =>
             runApiCall(() =>
               clients.analytics.itemFlowStats({
@@ -196,7 +205,7 @@ async function fetchHeroCoreAnalytics(
                 minMatches: 35,
                 minUnixTimestamp,
               }, { signal: upstreamSignal }),
-            ), upstreamSignal).catch(onFail(null as ItemFlowStats | null)),
+            ), upstreamSignal).catch(onFail('itemFlow', null as ItemFlowStats | null)),
           withClickhouseSlot(() =>
             runApiCall(() =>
               clients.analytics.itemPermutationStats({
@@ -207,7 +216,7 @@ async function fetchHeroCoreAnalytics(
                 minMatches: 60,
                 minUnixTimestamp,
               }, { signal: upstreamSignal }),
-            ), upstreamSignal).catch(onFail([] as ItemPermutationStats[])),
+            ), upstreamSignal).catch(onFail('itemPairs', [] as ItemPermutationStats[])),
           apiGameMode === 'normal'
             ? withClickhouseSlot(() =>
                 runApiCall(() =>
@@ -217,7 +226,7 @@ async function fetchHeroCoreAnalytics(
                     minUnixTimestamp,
                     minPurchases: 20,
                   }, { signal: upstreamSignal }),
-                ), upstreamSignal).catch(onFail([] as ItemWpaStats[]))
+                ), upstreamSignal).catch(onFail('wpa', [] as ItemWpaStats[]))
             : Promise.resolve([] as ItemWpaStats[]),
           apiGameMode === 'normal'
             ? withClickhouseSlot(() =>
@@ -229,7 +238,7 @@ async function fetchHeroCoreAnalytics(
                     minUnixTimestamp,
                     minPurchases: 20,
                   }, { signal: upstreamSignal }),
-                ), upstreamSignal).catch(onFail([] as ItemWpaStats[]))
+                ), upstreamSignal).catch(onFail('stateWpa', [] as ItemWpaStats[]))
             : Promise.resolve([] as ItemWpaStats[]),
           withClickhouseSlot(() =>
             runApiCall(() =>
@@ -240,7 +249,7 @@ async function fetchHeroCoreAnalytics(
                 minAverageBadge: tierBadge,
                 minUnixTimestamp,
               }, { signal: upstreamSignal }),
-            ), upstreamSignal).catch(onFail([] as PlayerPerformanceCurvePoint[])),
+            ), upstreamSignal).catch(onFail('perfCurve', [] as PlayerPerformanceCurvePoint[])),
           withClickhouseSlot(() =>
             runApiCall(() =>
               clients.analytics.abilityMaxFirstStats({
@@ -250,7 +259,7 @@ async function fetchHeroCoreAnalytics(
                 minUnixTimestamp,
                 minMatches: 30,
               }, { signal: upstreamSignal }),
-            ), upstreamSignal).catch(onFail([] as AnalyticsAbilityMaxFirstStats[])),
+            ), upstreamSignal).catch(onFail('abilityMax', [] as AnalyticsAbilityMaxFirstStats[])),
         ])
 
       const baselineStats = mapItemStats(rawStats)
@@ -387,6 +396,14 @@ async function fetchScopedEnemyItemStats(params: {
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
+        log.warn('Scoped item stats request failed; using empty fallback', {
+          scope: sameLaneFilter ? 'lane' : 'vs',
+          heroId,
+          tierBadge,
+          apiGameMode,
+          enemyCount: sortedIds.length,
+          err: serializeError(err, false),
+        })
         return []
       }
     },

@@ -13,7 +13,10 @@ import {
   SteamApi,
 } from 'deadlock_api_client'
 import { createError } from 'h3'
+import { createLogger, serializeError } from '~~/server/utils/logger'
 import { isAbortError } from '~~/shared/utils/abort'
+
+const log = createLogger('deadlock:api')
 
 export interface DeadlockApiClients {
   heroes: HeroesApi
@@ -97,8 +100,9 @@ function extractHttpErrorInfo(err: unknown): { status: number, retryAfter: strin
   return { status: 502, retryAfter: null }
 }
 
-function toDeadlockError(err: unknown): never {
+function toDeadlockError(err: unknown, durationMs: number): never {
   if (isAbortError(err)) {
+    log.debug('Upstream request aborted', { durationMs })
     throw err
   }
 
@@ -106,26 +110,36 @@ function toDeadlockError(err: unknown): never {
   const retryHint = retryAfter
     ? ` (повторите через ~${retryAfter} с)`
     : ''
+  const logContext = {
+    status,
+    retryAfter: retryAfter ?? undefined,
+    durationMs,
+    err: serializeError(err, status >= 500),
+  }
 
   if (status === 404) {
+    log.warn('Deadlock API resource not found', logContext)
     throw createError({
       statusCode: 404,
       message: 'Матч с таким ID не найден или ещё не проиндексирован в Deadlock API.',
     })
   }
   if (status === 429) {
+    log.warn('Deadlock API rate limited', logContext)
     throw createError({
       statusCode: 429,
       message: `Deadlock API временно ограничил частоту запросов (429)${retryHint}.`,
     })
   }
   if (status === 503 || status === 504) {
+    log.error('Deadlock API overloaded or timed out', logContext)
     throw createError({
       statusCode: status,
       message: `Аналитическая база Deadlock API сейчас перегружена (${status})${retryHint}.`,
     })
   }
 
+  log.error('Deadlock API request failed', logContext)
   throw createError({
     statusCode: 502,
     message: 'Не удалось получить данные от Deadlock API. Попробуйте позже.',
@@ -133,11 +147,12 @@ function toDeadlockError(err: unknown): never {
 }
 
 export async function runApiCall<T>(call: () => Promise<{ data: T }>): Promise<T> {
+  const startedAt = Date.now()
   try {
     const response = await call()
     return response.data
   }
   catch (err: unknown) {
-    toDeadlockError(err)
+    toDeadlockError(err, Math.max(0, Date.now() - startedAt))
   }
 }

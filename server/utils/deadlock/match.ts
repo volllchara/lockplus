@@ -21,11 +21,13 @@ import {
 import { computeMedianBadge } from '~~/shared/analyzer/ranks'
 import { isAbortError } from '~~/shared/utils/abort'
 import { BoundedTtlCache } from '../cache'
+import { createLogger, serializeError } from '../logger'
 import { getApiClients, runApiCall } from './api'
 import { CancellableInFlightMap } from './concurrency'
 
 const MATCH_TTL_MS = 10 * 60 * 1000
 const MAX_CACHED_MATCHES = 32
+const log = createLogger('deadlock:match')
 
 const matchCache = new BoundedTtlCache<NormalizedMatch>(MAX_CACHED_MATCHES)
 const inFlightMatches = new CancellableInFlightMap<NormalizedMatch>()
@@ -99,7 +101,10 @@ async function fetchSteamProfilesSafe(
   catch (err: unknown) {
     if (isAbortError(err))
       throw err
-    // Gracefully fall back to generic player labels
+    log.warn('Steam profile lookup failed; using generic player labels', {
+      accountCount: accountIds.length,
+      err: serializeError(err, false),
+    })
   }
 
   return map

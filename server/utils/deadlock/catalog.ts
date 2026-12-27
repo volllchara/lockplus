@@ -34,10 +34,22 @@ import {
   resolveHeroSmallImage,
   resolveItemImage,
 } from '~~/shared/utils/local-assets'
+import { createLogger, serializeError } from '../logger'
 import { getApiClients, runApiCall } from './api'
 
 const CATALOG_TTL_MS = 6 * 60 * 60 * 1000
 const ICONS_TTL_MS = 6 * 60 * 60 * 1000
+const log = createLogger('deadlock:catalog')
+
+function onCatalogFallback<T>(source: string, fallback: T) {
+  return (err: unknown): T => {
+    log.warn('Optional catalog resource failed; using fallback', {
+      source,
+      err: serializeError(err, false),
+    })
+    return fallback
+  }
+}
 
 const ICON_ASSET_SUFFIXES = iconAssetSuffixes as Record<keyof DeadlockSemanticIcons, string>
 
@@ -159,8 +171,8 @@ export async function fetchDeadlockIcons(): Promise<DeadlockSemanticIcons> {
   inFlightIcons = (async (): Promise<DeadlockSemanticIcons> => {
     const clients = getApiClients()
     const [iconsTree, imagesTree] = await Promise.all([
-      runApiCall(() => clients.assetsBucket.icons()).catch(() => ({})),
-      runApiCall(() => clients.assetsBucket.images()).catch(() => ({})),
+      runApiCall(() => clients.assetsBucket.icons()).catch(onCatalogFallback('assetsBucket.icons', {})),
+      runApiCall(() => clients.assetsBucket.images()).catch(onCatalogFallback('assetsBucket.images', {})),
     ])
 
     const urls: string[] = []
@@ -339,24 +351,27 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
   }
 
   inFlightCatalog = (async (): Promise<DeadlockCatalog> => {
+    const startedAt = Date.now()
     const clients = getApiClients()
     const [rawHeroes, rawItems, rawItemsRu, rawRanks, rawAbilities, rawGeneric, rawMisc, rawPatchDays, rawMap]
       = await Promise.all([
         runApiCall(() => clients.heroes.listHeroes()),
         runApiCall(() => clients.items.getItemsByType({ type: 'upgrade' })),
         runApiCall(() => clients.items.getItemsByType({ type: 'upgrade', language: 'russian' })).catch(
-          () => [] as Item[],
+          onCatalogFallback('items.upgrade.ru', [] as Item[]),
         ),
-        runApiCall(() => clients.ranks.listRanks()).catch(() => [] as Rank[]),
-        runApiCall(() => clients.items.getItemsByType({ type: 'ability' })).catch(() => [] as Item[]),
+        runApiCall(() => clients.ranks.listRanks()).catch(onCatalogFallback('ranks', [] as Rank[])),
+        runApiCall(() => clients.items.getItemsByType({ type: 'ability' })).catch(
+          onCatalogFallback('items.ability', [] as Item[]),
+        ),
         runApiCall(() => clients.genericData.getGenericData({ language: 'russian' })).catch(
-          () => null as GenericData | null,
+          onCatalogFallback('genericData.ru', null as GenericData | null),
         ),
         runApiCall(() => clients.miscEntities.listMiscEntities({ language: 'russian' })).catch(
-          () => [] as MiscEntity[],
+          onCatalogFallback('miscEntities.ru', [] as MiscEntity[]),
         ),
-        runApiCall(() => clients.patches.bigPatchDays()).catch(() => [] as string[]),
-        runApiCall(() => clients.map.getMap()).catch(() => null as MapData | null),
+        runApiCall(() => clients.patches.bigPatchDays()).catch(onCatalogFallback('patches.bigPatchDays', [] as string[])),
+        runApiCall(() => clients.map.getMap()).catch(onCatalogFallback('map', null as MapData | null)),
       ])
 
     const ruItemSummaryById = new Map<number, string>()
@@ -401,6 +416,13 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
       latestBigPatchTs,
     }
     catalogCache = { data, expiresAt: Date.now() + CATALOG_TTL_MS }
+    log.info('Deadlock catalog loaded', {
+      durationMs: Math.max(0, Date.now() - startedAt),
+      heroes: Object.keys(heroes).length,
+      items: Object.keys(items).length,
+      ranks: Object.keys(ranks).length,
+      abilities: Object.keys(abilities).length,
+    })
     return data
   })().finally(() => {
     inFlightCatalog = null
