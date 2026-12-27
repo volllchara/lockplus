@@ -5,6 +5,7 @@ import type {
   HeroSummary,
   ItemSummary,
   MatchBuildAnalysis,
+  MatchOverviewSummary,
   PurchaseStep,
   RecommendedItem,
 } from '~~/shared/types/deadlock'
@@ -99,5 +100,26 @@ export function projectMatchBuildAnalysis(analysis: MatchBuildAnalysis): MatchBu
           topActions: analysis.coaching.topActions.map(projectCoachingAction),
         }
       : undefined,
+  }
+}
+
+/**
+ * Ensures the match overview DTO remains compact for SSR/HTTP payloads.
+ */
+export function projectMatchOverview(overview: MatchOverviewSummary): MatchOverviewSummary {
+  return {
+    ...overview,
+    timeline: overview.timeline.map(pt => ({
+      minute: pt.minute,
+      timeS: pt.timeS,
+      team0NetWorth: pt.team0NetWorth,
+      team1NetWorth: pt.team1NetWorth,
+      netWorthDiff: pt.netWorthDiff,
+    })),
+    ratings: overview.ratings.map(r => ({
+      ...r,
+      factors: r.factors.slice(0, 6),
+      ruinReasons: r.ruinReasons.slice(0, 4),
+    })),
   }
 }

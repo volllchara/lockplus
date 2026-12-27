@@ -1,6 +1,7 @@
 import type {
   RawDamageMatrixPayload,
   RawDeathDetailPayload,
+  RawMatchPathsPayload,
   RawMidBossPayload,
   RawObjectivePayload,
   RawPlayerItemPayload,
@@ -13,6 +14,7 @@ import {
   extractPlayerCustomStats,
   extractPlayerTotals,
   normalizeDamageMatrix,
+  normalizeMatchPaths,
   normalizeMidBossEvents,
   normalizeObjectivesAndFlexSlots,
   normalizePlayerBuffs,
@@ -54,6 +56,7 @@ interface MatchMetadataInfo {
   average_badge_team1?: number
   objectives?: RawObjectivePayload[]
   mid_boss?: RawMidBossPayload[]
+  match_paths?: RawMatchPathsPayload
   custom_user_stats?: Array<{ id?: number, name?: string }>
   players?: MatchMetadataPlayer[]
   damage_matrix?: RawDamageMatrixPayload
@@ -72,6 +75,7 @@ interface MatchMetadataPlayer {
   denies?: number
   assigned_lane?: number
   level?: number
+  abandon_match_time_s?: number
   player_rank_data?: {
     initial_display_rank?: number
   }
@@ -132,6 +136,9 @@ function normalizeMatchPlayer(
   const deathDetails = normalizePlayerDeaths(p.death_details)
   const buffs = normalizePlayerBuffs(p.power_up_buffs)
   const customStats = extractPlayerCustomStats(lastStat, customStatNames)
+  const abandonMatchTimeS = typeof p.abandon_match_time_s === 'number' && p.abandon_match_time_s > 0
+    ? p.abandon_match_time_s
+    : null
 
   return {
     accountId: p.account_id,
@@ -151,6 +158,7 @@ function normalizeMatchPlayer(
     assignedLane: p.assigned_lane ?? 0,
     level: p.level ?? lastStat?.level ?? 1,
     rankBadge,
+    abandonMatchTimeS,
     items,
     abilityOrder: abilityOrder.length > 0
       ? abilityOrder
@@ -238,10 +246,18 @@ export async function fetchNormalizedMatch(
       const averageBadge = resolveMatchAverageBadge(info, players)
       const { objectives, unlockedSlotsByTeam } = normalizeObjectivesAndFlexSlots(info.objectives)
       const midBoss = normalizeMidBossEvents(info.mid_boss)
+      const durationS = info.duration_s ?? 1800
+      const deathTimesBySlot = new Map(
+        players.map(p => [
+          p.playerSlot,
+          (p.deathDetails ?? []).map(d => d.gameTimeS),
+        ]),
+      )
+      const matchPaths = normalizeMatchPaths(info.match_paths, deathTimesBySlot, durationS)
 
       const normalized: NormalizedMatch = {
         matchId: info.match_id || numericId,
-        durationS: info.duration_s ?? 1800,
+        durationS,
         startTime: info.start_time ?? 0,
         winningTeam: info.winning_team === 1
           ? 1
@@ -256,6 +272,7 @@ export async function fetchNormalizedMatch(
         midBoss: midBoss.length > 0
           ? midBoss
           : undefined,
+        matchPaths,
         players,
         damageMatrix: normalizeDamageMatrix(info.damage_matrix),
       }

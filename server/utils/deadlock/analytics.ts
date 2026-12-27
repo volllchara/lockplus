@@ -2,6 +2,7 @@ import type {
   AnalyticsAbilityMaxFirstStats,
   AnalyticsAbilityOrderTreeNode,
   AnalyticsBuffStats,
+  AnalyticsGameStats,
   HeroStats,
   ItemFlowStats,
   ItemPermutationStats,
@@ -10,6 +11,7 @@ import type {
   LaneMatchupStats,
   MetricValues,
   PlayerPerformanceCurvePoint,
+  PlayerStatsMetricsBucket,
   PlayerStatsMetricsResponse,
 } from 'deadlock_api_client'
 import type {
@@ -17,6 +19,8 @@ import type {
   AbilityOrderTreeEntry,
   BuffAnalyticsSummary,
   EnemyHeroItemStatEntry,
+  HeroBenchmarkMetric,
+  HeroRoleBenchmark,
   ImbuedAbilityStatEntry,
   ItemFlowData,
   ItemPairStat,
@@ -31,7 +35,7 @@ import type {
 } from '~~/shared/types/deadlock'
 import { computePatchAwareMinTimestamp } from '~~/shared/analyzer/match-normalizer'
 import { quantizeBadgeToTier } from '~~/shared/analyzer/ranks'
-import { MIN_PLAYER_BASELINE_MATCHES } from '~~/shared/constants/analysis-thresholds'
+import { HERO_BENCHMARK_MIN_MATCHES, MIN_PLAYER_BASELINE_MATCHES } from '~~/shared/constants/analysis-thresholds'
 import { isAbortError } from '~~/shared/utils/abort'
 import { BoundedTtlCache } from '../cache'
 import { createLogger, serializeError } from '../logger'
@@ -67,10 +71,12 @@ const heroAnalyticsCache = new BoundedTtlCache<HeroCoreAnalyticsBundle>(MAX_CACH
 const scopedItemStatsCache = new BoundedTtlCache<ItemStatEntry[]>(MAX_CACHED_SCOPED_STATS)
 const laneMatchupCache = new BoundedTtlCache<LaneMatchupBenchmark | null>(MAX_CACHED_SCOPED_STATS)
 const playerBaselineCache = new BoundedTtlCache<PlayerHeroBaseline | null>(MAX_CACHED_SCOPED_STATS)
+const heroBenchmarksCache = new BoundedTtlCache<Record<number, HeroRoleBenchmark> | null>(24)
 const inFlightHeroAnalytics = new CancellableInFlightMap<HeroCoreAnalyticsBundle>()
 const inFlightScopedStats = new CancellableInFlightMap<ItemStatEntry[]>()
 const inFlightLaneMatchup = new CancellableInFlightMap<LaneMatchupBenchmark | null>()
 const inFlightPlayerBaseline = new CancellableInFlightMap<PlayerHeroBaseline | null>()
+const inFlightHeroBenchmarks = new CancellableInFlightMap<Record<number, HeroRoleBenchmark> | null>()
 
 function quantizeMinTimestampDays(daysAgo: number): number {
   const nowDayStartS = Math.floor(Date.now() / 86_400_000) * 86_400
@@ -922,4 +928,201 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     metricsBenchmarks: core.metricsBenchmarks,
     laneMatchupBenchmark,
   }
+}
+
+function pickBenchmarkMetric(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): HeroBenchmarkMetric | null {
+  for (const key of keys) {
+    const raw = record[key]
+    if (!raw || typeof raw !== 'object' || !('avg' in raw))
+      continue
+    const val = raw as MetricValues
+    if (typeof val.avg !== 'number' || !Number.isFinite(val.avg))
+      continue
+    const std = typeof val.std === 'number' && Number.isFinite(val.std) && val.std > 0
+      ? val.std
+      : null
+    return { avg: val.avg, std }
+  }
+  return null
+}
+
+function mapHeroBenchmarksFromMetrics(
+  raw: PlayerStatsMetricsResponse | null,
+): Record<number, HeroRoleBenchmark> | null {
+  if (!Array.isArray(raw) || raw.length === 0)
+    return null
+
+  const byHero: Record<number, HeroRoleBenchmark> = {}
+  let usableCount = 0
+
+  for (const row of raw as PlayerStatsMetricsBucket[]) {
+    if (typeof row.bucket !== 'number' || row.bucket <= 0)
+      continue
+    const netWorthPerMin = pickBenchmarkMetric(row, ['net_worth_per_min', 'networth_per_min'])
+    const playerDamagePerMin = pickBenchmarkMetric(row, ['player_damage_per_min', 'damage_per_min'])
+    if (!netWorthPerMin && !playerDamagePerMin)
+      continue
+
+    usableCount += 1
+    byHero[row.bucket] = {
+      heroId: row.bucket,
+      matches: HERO_BENCHMARK_MIN_MATCHES * 4,
+      avgDurationS: null,
+      netWorthPerMin,
+      playerDamagePerMin,
+      bossDamagePerMin: pickBenchmarkMetric(row, ['boss_damage_per_min', 'obj_damage_per_min']),
+      deathsPerMin: pickBenchmarkMetric(row, ['deaths_per_min']),
+      damagePerSoul: pickBenchmarkMetric(row, ['damage_per_soul']),
+      mitigatedPerMin: pickBenchmarkMetric(row, ['damage_mitigated_per_min']),
+      teammateHealingPerMin: pickBenchmarkMetric(row, ['teammate_healing_per_min', 'player_healing_per_min']),
+      healPreventedPerMin: pickBenchmarkMetric(row, ['heal_prevented_per_min']),
+    }
+  }
+
+  return usableCount >= 8
+    ? byHero
+    : null
+}
+
+function mapHeroBenchmarksFromGameStats(
+  rows: AnalyticsGameStats[],
+): Record<number, HeroRoleBenchmark> | null {
+  if (!Array.isArray(rows) || rows.length === 0)
+    return null
+
+  const byHero: Record<number, HeroRoleBenchmark> = {}
+  let usableCount = 0
+
+  for (const row of rows) {
+    const heroId = row.bucket
+    if (typeof heroId !== 'number' || heroId <= 0)
+      continue
+    if (row.total_matches < HERO_BENCHMARK_MIN_MATCHES || row.avg_duration_s < 180)
+      continue
+
+    const durMin = row.avg_duration_s / 60
+    const teammateHeal = Math.max(0, row.avg_player_healing - row.avg_self_healing)
+    const mitigated = Math.max(0, row.avg_damage_mitigated + row.avg_damage_absorbed)
+    const damagePerSoul = row.avg_net_worth > 0
+      ? row.avg_player_damage / row.avg_net_worth
+      : null
+
+    usableCount += 1
+    byHero[heroId] = {
+      heroId,
+      matches: row.total_matches,
+      avgDurationS: Math.round(row.avg_duration_s),
+      netWorthPerMin: { avg: row.avg_net_worth / durMin, std: null },
+      playerDamagePerMin: { avg: row.avg_player_damage / durMin, std: null },
+      bossDamagePerMin: { avg: row.avg_boss_damage / durMin, std: null },
+      deathsPerMin: { avg: row.avg_deaths / durMin, std: null },
+      damagePerSoul: damagePerSoul !== null
+        ? { avg: damagePerSoul, std: null }
+        : null,
+      mitigatedPerMin: { avg: mitigated / durMin, std: null },
+      teammateHealingPerMin: { avg: teammateHeal / durMin, std: null },
+      healPreventedPerMin: { avg: row.avg_heal_prevented / durMin, std: null },
+    }
+  }
+
+  return usableCount >= 8
+    ? byHero
+    : null
+}
+
+/**
+ * Fetches globally cached per-hero rank benchmarks in 1 ClickHouse request (`playerStatsMetrics`
+ * with `bucket="hero"` and single typed `gameStats(bucket="hero")` fallback).
+ * Degrades cleanly to `null` on `429`/`503`/`504` with short 90s retry cooldown.
+ */
+export async function fetchHeroRoleBenchmarks(params: {
+  requestedMinBadge: number
+  gameMode: number
+  latestBigPatchTs?: number | null
+  signal?: AbortSignal
+}): Promise<Record<number, HeroRoleBenchmark> | null> {
+  const { requestedMinBadge, gameMode, latestBigPatchTs, signal } = params
+  const apiGameMode = toApiGameMode(gameMode)
+  const tierBadge = quantizeBadgeToTier(requestedMinBadge)
+  const maxAverageBadge = tierBadge < 101
+    ? Math.min(116, tierBadge + 19)
+    : undefined
+  const minUnixTimestamp = computePatchAwareMinTimestamp(latestBigPatchTs)
+  const cacheKey = `heroBench:${tierBadge}:${maxAverageBadge ?? 'open'}:${apiGameMode}:${minUnixTimestamp}`
+
+  const cached = heroBenchmarksCache.get(cacheKey)
+  if (cached !== undefined)
+    return cached
+
+  return inFlightHeroBenchmarks.run(
+    cacheKey,
+    async (upstreamSignal): Promise<Record<number, HeroRoleBenchmark> | null> => {
+      const clients = getApiClients()
+
+      try {
+        const rawMetrics = await withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.playerStatsMetrics({
+              bucket: 'hero',
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              maxAverageBadge,
+              minUnixTimestamp,
+              includeBuffMetrics: false,
+            }, { signal: upstreamSignal }),
+          ), upstreamSignal)
+
+        const fromMetrics = mapHeroBenchmarksFromMetrics(rawMetrics)
+        if (fromMetrics) {
+          heroBenchmarksCache.set(cacheKey, fromMetrics, HERO_ANALYTICS_TTL_MS)
+          return fromMetrics
+        }
+      }
+      catch (err: unknown) {
+        if (isAbortError(err))
+          throw err
+        log.warn('Hero benchmarks playerStatsMetrics failed; trying gameStats fallback', {
+          tierBadge,
+          apiGameMode,
+          err: serializeError(err, false),
+        })
+      }
+
+      try {
+        const rawGameStats = await withClickhouseSlot(() =>
+          runApiCall(() =>
+            clients.analytics.gameStats({
+              bucket: 'hero',
+              gameMode: apiGameMode,
+              minAverageBadge: tierBadge,
+              maxAverageBadge,
+              minUnixTimestamp,
+            }, { signal: upstreamSignal }),
+          ), upstreamSignal)
+
+        const fromGameStats = mapHeroBenchmarksFromGameStats(rawGameStats)
+        if (fromGameStats) {
+          heroBenchmarksCache.set(cacheKey, fromGameStats, HERO_ANALYTICS_TTL_MS)
+          return fromGameStats
+        }
+      }
+      catch (err: unknown) {
+        if (isAbortError(err))
+          throw err
+        log.warn('Hero benchmarks gameStats fallback failed; using within-match math', {
+          tierBadge,
+          apiGameMode,
+          err: serializeError(err, false),
+        })
+      }
+
+      // Short cooldown on failure prevents hammering ClickHouse without poisoning the 2h cache
+      heroBenchmarksCache.set(cacheKey, null, PARTIAL_HERO_ANALYTICS_TTL_MS)
+      return null
+    },
+    signal,
+  )
 }
