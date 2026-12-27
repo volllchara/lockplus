@@ -94,6 +94,21 @@ function classifyActualItemVerdict(params: {
   return { status: 'replace', note: 'Лучше заменить на кор или контр' }
 }
 
+function collectRecommendedAncestors(
+  selectedIds: Set<number>,
+  upgradeGraph: UpgradeGraph,
+): Set<number> {
+  const result = new Set<number>()
+  for (const recId of selectedIds) {
+    const ancestors = upgradeGraph.ancestorsById.get(recId)
+    if (!ancestors)
+      continue
+    for (const ancId of ancestors)
+      result.add(ancId)
+  }
+  return result
+}
+
 export function evaluateActualBuild(params: {
   targetPlayerItems: NormalizedMatch['players'][number]['items']
   catalog: DeadlockCatalog
@@ -105,7 +120,7 @@ export function evaluateActualBuild(params: {
   actualLooImpacts: Map<number, number>
   durationS: number
   netWorth: number
-}): ActualBuildItem[] {
+}): ActualBuildItem<CatalogItem>[] {
   const {
     targetPlayerItems,
     catalog,
@@ -119,7 +134,9 @@ export function evaluateActualBuild(params: {
     netWorth,
   } = params
 
-  const actualBuild: ActualBuildItem[] = []
+  const recommendedAncestorIds = collectRecommendedAncestors(selectedIds, upgradeGraph)
+
+  const actualBuild: ActualBuildItem<CatalogItem>[] = []
   const seen = new Set<number>()
   const sorted = [...targetPlayerItems].sort((a, b) => a.gameTimeS - b.gameTimeS)
 
@@ -140,9 +157,7 @@ export function evaluateActualBuild(params: {
       : null
 
     const inRecommended = selectedIds.has(item.id)
-    const isComponentOfRecommended = [...selectedIds].some(recId =>
-      upgradeGraph.ancestorsById.get(recId)?.has(item.id),
-    )
+    const isComponentOfRecommended = recommendedAncestorIds.has(item.id)
     const marginalImpact = actualLooImpacts.get(item.id) ?? null
     const counterDrive = getWeightedCounterTags(item).reduce(
       (max, w) => Math.max(max, w.weight * threatIntensity[COUNTER_INDEX[w.tag]]!),
@@ -209,7 +224,7 @@ function computeInvestmentEfficiency(investments: InvestmentComparisonSummary): 
 }
 
 function computeThreatCoverageRatio(
-  actualBuild: ActualBuildItem[],
+  actualBuild: ActualBuildItem<CatalogItem>[],
   threatIntensity: Float64Array,
 ): number {
   let activeThreats = 0
@@ -228,7 +243,7 @@ function computeThreatCoverageRatio(
 }
 
 export function computeBuildEfficiency(params: {
-  actualBuild: ActualBuildItem[]
+  actualBuild: ActualBuildItem<CatalogItem>[]
   recommendedBuild: RecommendedItem[]
   actualOwnedIds: number[]
   recommendedIds: number[]

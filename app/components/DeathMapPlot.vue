@@ -85,9 +85,9 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     </div>
 
     <div class="death-map__legend">
-      <span><i class="death-map__swatch death-map__swatch--lane" /> Линия</span>
-      <span><i class="death-map__swatch death-map__swatch--mid" /> Мид</span>
-      <span><i class="death-map__swatch death-map__swatch--late" /> Лейт</span>
+      <span><span class="death-map__swatch death-map__swatch--lane" aria-hidden="true" /> Линия</span>
+      <span><span class="death-map__swatch death-map__swatch--mid" aria-hidden="true" /> Мид</span>
+      <span><span class="death-map__swatch death-map__swatch--late" aria-hidden="true" /> Лейт</span>
     </div>
 
     <p v-if="selectedDeath" class="death-map__detail" aria-live="polite">

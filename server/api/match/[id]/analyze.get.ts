@@ -2,28 +2,19 @@ import type { H3Event } from 'h3'
 import type { CatalogHero, ItemStatEntry, MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { createError, getQuery, getRouterParam } from 'h3'
 import { BoundedTtlCache } from '~~/server/utils/cache'
-import {
-  fetchDeadlockCatalog,
-  fetchNormalizedMatch,
-  fetchRankFilteredHeroAnalytics,
-  isAbortError,
-  quantizeBadgeToTier,
-  raceWithAbort,
-} from '~~/server/utils/deadlock-client'
-import { DEFAULT_FALLBACK_MIN_BADGE } from '~~/shared/analyzer/ranks'
+import { fetchRankFilteredHeroAnalytics } from '~~/server/utils/deadlock/analytics'
+import { fetchDeadlockCatalog } from '~~/server/utils/deadlock/catalog'
+import { CancellableInFlightMap } from '~~/server/utils/deadlock/concurrency'
+import { fetchNormalizedMatch } from '~~/server/utils/deadlock/match'
+import { projectMatchBuildAnalysis } from '~~/server/utils/dto'
+import { DEFAULT_FALLBACK_MIN_BADGE, quantizeBadgeToTier } from '~~/shared/analyzer/ranks'
 import { analyzeMatchBuild } from '~~/shared/analyzer/recommend-build'
+import { isAbortError } from '~~/shared/utils/abort'
 
 const ANALYSIS_CACHE_TTL_MS = 10 * 60 * 1000
 const MAX_CACHED_ANALYSES = 48
 const analysisCache = new BoundedTtlCache<MatchBuildAnalysis>(MAX_CACHED_ANALYSES)
-
-interface InFlightAnalysis {
-  promise: Promise<MatchBuildAnalysis>
-  controller: AbortController
-  subscribers: number
-}
-
-const inFlightAnalyses = new Map<string, InFlightAnalysis>()
+const inFlightAnalyses = new CancellableInFlightMap<MatchBuildAnalysis>()
 
 /**
  * Free fallback from Valve's `Hero.popular_items` (already bundled inside `listHeroes()`)
@@ -177,8 +168,9 @@ async function computeMatchAnalysis(params: {
     timeWindowExpanded: analytics.timeWindowExpanded,
   })
 
-  analysisCache.set(cacheKey, result, ANALYSIS_CACHE_TTL_MS)
-  return result
+  const projected = projectMatchBuildAnalysis(result)
+  analysisCache.set(cacheKey, projected, ANALYSIS_CACHE_TTL_MS)
+  return projected
 }
 
 export default defineEventHandler(async (event) => {
@@ -187,44 +179,19 @@ export default defineEventHandler(async (event) => {
   if (cached)
     return cached
 
-  let flight = inFlightAnalyses.get(req.cacheKey)
-  if (!flight) {
-    const upstreamController = new AbortController()
-    const entry: InFlightAnalysis = {
-      controller: upstreamController,
-      subscribers: 0,
-      promise: computeMatchAnalysis({ ...req, signal: upstreamController.signal }).finally(() => {
-        if (inFlightAnalyses.get(req.cacheKey) === entry)
-          inFlightAnalyses.delete(req.cacheKey)
-      }),
-    }
-    inFlightAnalyses.set(req.cacheKey, entry)
-    flight = entry
-  }
-
-  flight.subscribers += 1
-  let detached = false
-  const detachSubscriber = () => {
-    if (detached)
-      return
-    detached = true
-    flight.subscribers -= 1
-    if (flight.subscribers <= 0) {
-      flight.controller.abort()
-    }
-  }
-
   const clientController = new AbortController()
   const onClose = () => {
-    if (!event.node.res.writableEnded) {
+    if (!event.node.res.writableEnded)
       clientController.abort()
-      detachSubscriber()
-    }
   }
   event.node.req.on('close', onClose)
 
   try {
-    return await raceWithAbort(flight.promise, clientController.signal)
+    return await inFlightAnalyses.run(
+      req.cacheKey,
+      upstreamSignal => computeMatchAnalysis({ ...req, signal: upstreamSignal }),
+      clientController.signal,
+    )
   }
   catch (err: unknown) {
     if (isAbortError(err))
@@ -233,6 +200,5 @@ export default defineEventHandler(async (event) => {
   }
   finally {
     event.node.req.off('close', onClose)
-    detachSubscriber()
   }
 })

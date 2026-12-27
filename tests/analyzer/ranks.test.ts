@@ -4,6 +4,7 @@ import {
   buildRankFilterOptions,
   computeMedianBadge,
   DEFAULT_RANK_COLOR,
+  quantizeBadgeToTier,
   RANK_FILTER_PRESETS,
   resolveBadgeInfo,
 } from '../../shared/analyzer/ranks'
@@ -70,5 +71,12 @@ describe('ranks helpers (ranks.ts)', () => {
     expect(computeMedianBadge([null, undefined, 0, 5])).toBeNull()
     expect(computeMedianBadge([71, 91, 81])).toBe(81)
     expect(computeMedianBadge([71, 81, 91, 101])).toBe(86)
+  })
+
+  it('quantizes rank badges to their tier start (11, 21, ..., 111)', () => {
+    expect(quantizeBadgeToTier(73)).toBe(71)
+    expect(quantizeBadgeToTier(116)).toBe(111)
+    expect(quantizeBadgeToTier(5)).toBe(11)
+    expect(quantizeBadgeToTier(0)).toBe(71)
   })
 })

@@ -12,10 +12,9 @@ import type {
 } from '../types/deadlock'
 import type { UpgradeGraph } from './upgrade-chains'
 import { getItemTags, getWeightedCounterTags } from './item-tags'
-import { areItemsInSameUpgradeChain } from './upgrade-chains'
 
 interface BuildPurchaseOrderParams {
-  recommendedBuild: RecommendedItem[]
+  recommendedBuild: RecommendedItem<CatalogItem>[]
   catalog: DeadlockCatalog
   upgradeGraph: UpgradeGraph
   flowData: ItemFlowData | null | undefined
@@ -247,7 +246,7 @@ function formatFinalStepReason(rec: RecommendedItem, directPrereqs: CatalogItem[
 }
 
 function buildRecommendedDrafts(params: {
-  recommendedBuild: RecommendedItem[]
+  recommendedBuild: RecommendedItem<CatalogItem>[]
   upgradeGraph: UpgradeGraph
   baselineStats: Map<number, ItemStatEntry>
   threatProfile: ThreatProfile
@@ -290,6 +289,18 @@ function buildRecommendedDrafts(params: {
   return draftById
 }
 
+function collectFinalChainIds(finalIds: Set<number>, upgradeGraph: UpgradeGraph): Set<number> {
+  const result = new Set<number>(finalIds)
+  for (const fid of finalIds) {
+    const ancestors = upgradeGraph.ancestorsById.get(fid)
+    if (!ancestors)
+      continue
+    for (const ancId of ancestors)
+      result.add(ancId)
+  }
+  return result
+}
+
 function appendTemporaryLaneBridgeItems(params: {
   draftById: Map<number, DraftStep>
   finalIds: Set<number>
@@ -324,14 +335,18 @@ function appendTemporaryLaneBridgeItems(params: {
   if (neededTempT1 === 0)
     return
 
+  const finalChainIds = collectFinalChainIds(finalIds, upgradeGraph)
+
   const col0Reached = flowData?.reachedPerColumn[0] ?? 0
   const tempCandidates: Array<{ item: CatalogItem, score: number, reason: string }> = []
 
   for (const item of Object.values(catalog.items)) {
     if (!item.shopable || item.tier !== 1 || item.cost <= 0 || item.cost > 1000 || draftById.has(item.id))
       continue
-    const conflicts = [...finalIds].some(fid => areItemsInSameUpgradeChain(upgradeGraph, item.id, fid))
-    if (conflicts)
+    if (finalChainIds.has(item.id))
+      continue
+    const itemAncestors = upgradeGraph.ancestorsById.get(item.id)
+    if (itemAncestors && [...finalIds].some(fid => itemAncestors.has(fid)))
       continue
 
     const earlyMatches = col0MatchesById.get(item.id) ?? baselineStats.get(item.id)?.matches ?? 0

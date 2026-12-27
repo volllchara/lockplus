@@ -1,7 +1,6 @@
 import type {
   DamageMatrixDealer,
   DamageMatrixSourceEntry,
-  MatchMidBossEvent,
   MatchObjectiveEvent,
   MatchObjectiveKind,
   MatchPlayerAbilityStep,
@@ -13,13 +12,16 @@ import type {
   MatchPlayerTotals,
 } from '../types/deadlock'
 
-import { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from '../constants/analysis-thresholds'
+import {
+  FOUNTAIN_REGEN_SOURCE,
+  LANE_PHASE_CUTOFF_S,
+  MID_PHASE_CUTOFF_S,
+  SUMMARY_DAMAGE_SOURCE_NAMES,
+} from '../constants/analysis-thresholds'
 
 export { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S }
 
 const KEPT_DAMAGE_MATRIX_STAT_TYPES = new Set([0, 1, 2, 3, 4, 5, 6, 7])
-const SUMMARY_DAMAGE_SOURCES = new Set(['Bullet', 'Ability', 'Melee'])
-const EXCLUDED_REGEN_SOURCES = new Set(['modifier_citadel_in_fountain'])
 const SPECIFIC_SOURCE_MIN_DAMAGE = 50
 
 export interface RawDamageMatrixPayload {
@@ -49,12 +51,6 @@ export interface RawObjectivePayload {
   creep_damage?: number
 }
 
-export interface RawMidBossPayload {
-  team_killed?: number
-  team_claimed?: number
-  destroyed_time_s?: number
-}
-
 export interface RawPlayerItemPayload {
   item_id: number
   game_time_s?: number
@@ -65,7 +61,7 @@ export interface RawPlayerItemPayload {
   upgrade_info?: number
 }
 
-export interface RawGoldSourcePayload {
+interface RawGoldSourcePayload {
   source?: number
   kills?: number | null
   damage?: number | null
@@ -73,7 +69,7 @@ export interface RawGoldSourcePayload {
   gold_orbs?: number | null
 }
 
-export interface RawCustomStatValuePayload {
+interface RawCustomStatValuePayload {
   id?: number
   value?: number
 }
@@ -239,7 +235,7 @@ export function sliceDamageMatrixSeries(
 function shouldKeepDamageSource(statType: number, sourceName: string): boolean {
   if (!KEPT_DAMAGE_MATRIX_STAT_TYPES.has(statType))
     return false
-  if (statType === 5 && EXCLUDED_REGEN_SOURCES.has(sourceName))
+  if (statType === 5 && sourceName === FOUNTAIN_REGEN_SOURCE)
     return false
   return true
 }
@@ -251,7 +247,7 @@ function normalizeSourceTargets(
   sampleTimesS: number[],
 ): DamageMatrixSourceEntry[] {
   const isSpecificDamageRow
-    = (statType === 0 || statType === 3) && !SUMMARY_DAMAGE_SOURCES.has(sourceName)
+    = (statType === 0 || statType === 3) && !SUMMARY_DAMAGE_SOURCE_NAMES.has(sourceName)
   const minVal = isSpecificDamageRow ? SPECIFIC_SOURCE_MIN_DAMAGE : 1
 
   const targets: DamageMatrixSourceEntry[] = []
@@ -387,23 +383,6 @@ export function normalizeObjectivesAndFlexSlots(
   }
 }
 
-export function normalizeMidBossEvents(rawMidBoss: RawMidBossPayload[] | undefined): MatchMidBossEvent[] {
-  if (!Array.isArray(rawMidBoss) || rawMidBoss.length === 0)
-    return []
-  return rawMidBoss
-    .filter(m => (m.destroyed_time_s ?? 0) > 0)
-    .map((m): MatchMidBossEvent => ({
-      teamKilled: m.team_killed === 1
-        ? 1
-        : 0,
-      teamClaimed: m.team_claimed === 1
-        ? 1
-        : 0,
-      destroyedTimeS: m.destroyed_time_s ?? 0,
-    }))
-    .sort((a, b) => a.destroyedTimeS - b.destroyedTimeS)
-}
-
 function decodeAbilityLevelFromUpgradeInfo(upgradeInfo: number | undefined): number {
   const mask = (upgradeInfo ?? 0) >>> 16
   if (mask === 1)
@@ -463,11 +442,15 @@ export function normalizePlayerItemsAndAbilities(
   return { items, abilityOrder }
 }
 
-function readGoldSource(sources: RawGoldSourcePayload[] | undefined, sourceId: number): number {
+function indexGoldSources(sources: RawGoldSourcePayload[] | undefined): Map<number, number> {
+  const map = new Map<number, number>()
   if (!Array.isArray(sources))
-    return 0
-  const found = sources.find(s => s.source === sourceId)
-  return found?.gold ?? 0
+    return map
+  for (const s of sources) {
+    if (typeof s.source === 'number' && typeof s.gold === 'number')
+      map.set(s.source, s.gold)
+  }
+  return map
 }
 
 export function normalizePlayerStatSnapshots(
@@ -477,7 +460,7 @@ export function normalizePlayerStatSnapshots(
     return []
 
   return rawStats.map((s) => {
-    const gs = s.gold_sources
+    const gs = indexGoldSources(s.gold_sources)
     return {
       timeStampS: s.time_stamp_s ?? 0,
       netWorth: s.net_worth ?? 0,
@@ -507,17 +490,17 @@ export function normalizePlayerStatSnapshots(
       shotsMissed: s.shots_missed ?? 0,
       heroBulletsHit: s.hero_bullets_hit ?? 0,
       heroBulletsHitCrit: s.hero_bullets_hit_crit ?? 0,
-      goldLaneCreep: s.gold_lane_creep ?? readGoldSource(gs, 2),
+      goldLaneCreep: s.gold_lane_creep ?? gs.get(2) ?? 0,
       goldLaneCreepOrbs: s.gold_lane_creep_orbs ?? 0,
-      goldNeutralCreep: s.gold_neutral_creep ?? readGoldSource(gs, 3),
-      goldPlayer: s.gold_player ?? readGoldSource(gs, 1),
-      goldAssists: readGoldSource(gs, 6),
-      goldBoss: s.gold_boss ?? readGoldSource(gs, 4),
-      goldTreasure: s.gold_treasure ?? readGoldSource(gs, 5),
-      goldBreakable: readGoldSource(gs, 12),
-      goldDenied: s.gold_denied ?? readGoldSource(gs, 7),
-      goldDeathLoss: s.gold_death_loss ?? readGoldSource(gs, 8),
-      goldTeamBonus: readGoldSource(gs, 9) + readGoldSource(gs, 10) + readGoldSource(gs, 11),
+      goldNeutralCreep: s.gold_neutral_creep ?? gs.get(3) ?? 0,
+      goldPlayer: s.gold_player ?? gs.get(1) ?? 0,
+      goldAssists: gs.get(6) ?? 0,
+      goldBoss: s.gold_boss ?? gs.get(4) ?? 0,
+      goldTreasure: s.gold_treasure ?? gs.get(5) ?? 0,
+      goldBreakable: gs.get(12) ?? 0,
+      goldDenied: s.gold_denied ?? gs.get(7) ?? 0,
+      goldDeathLoss: s.gold_death_loss ?? gs.get(8) ?? 0,
+      goldTeamBonus: (gs.get(9) ?? 0) + (gs.get(10) ?? 0) + (gs.get(11) ?? 0),
     }
   })
 }
@@ -569,7 +552,6 @@ export function normalizePlayerDeaths(
     killerSlot: d.killer_player_slot ?? 0,
     deathDurationS: d.death_duration_s ?? 0,
     deathPos: toPos3(d.death_pos),
-    killerPos: toPos3(d.killer_pos),
   }))
 }
 
@@ -592,9 +574,6 @@ export function normalizePlayerBuffs(
         count: b.value ?? times.length,
         isPermanent: Boolean(b.is_permanent),
         totalStatValue: Number(statVals.reduce((s, v) => s + v, 0).toFixed(2)),
-        firstPickupTimeS: times.length > 0
-          ? Math.min(...times)
-          : null,
       }
     })
 }

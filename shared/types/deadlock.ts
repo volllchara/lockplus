@@ -93,15 +93,18 @@ export interface HeroKitProfile {
   hasHardCcKit: boolean
 }
 
-export interface CatalogHero {
+export interface HeroSummary {
   id: number
-  className: string
   name: string
-  heroType: string | null
   cardImage: string
   smallImage: string
-  verticalImage: string
   backgroundImage: string
+}
+
+export interface CatalogHero extends HeroSummary {
+  className: string
+  heroType: string | null
+  verticalImage: string
   nameSvg: string | null
   accentColor: string | null
   costBonuses: HeroCostBonuses
@@ -142,23 +145,23 @@ export interface ItemCombatStats {
   hasSelfHealEffect: boolean
 }
 
-export interface CatalogItem {
+export interface ItemSummary {
   id: number
-  className: string
   name: string
   slotType: ItemSlotType
   tier: number
   cost: number
   isActive: boolean
-  shopable: boolean
   image: string
   shopImage: string
   summary: string
+}
+
+export interface CatalogItem extends ItemSummary {
+  className: string
+  shopable: boolean
   componentClasses: string[]
   shopFilters?: string[]
-  disabledShopFilters?: string[]
-  corruptible?: boolean
-  imbue?: string | null
   stats?: ItemCombatStats
 }
 
@@ -187,7 +190,6 @@ export interface CatalogLaneInfo {
 export interface CatalogMapInfo {
   radius: number
   midImage: string
-  frameImage: string
 }
 
 export interface DeadlockCatalog {
@@ -266,7 +268,6 @@ export interface MatchPlayerDeathDetail {
   killerSlot: number
   deathDurationS: number
   deathPos: { x: number, y: number, z: number } | null
-  killerPos: { x: number, y: number, z: number } | null
 }
 
 export interface MatchPlayerBuffSummary {
@@ -274,7 +275,6 @@ export interface MatchPlayerBuffSummary {
   count: number
   isPermanent: boolean
   totalStatValue: number
-  firstPickupTimeS: number | null
 }
 
 export interface MatchPlayerCustomStats {
@@ -369,12 +369,6 @@ export interface MatchObjectiveEvent {
   creepDamage: number
 }
 
-export interface MatchMidBossEvent {
-  teamKilled: 0 | 1
-  teamClaimed: 0 | 1
-  destroyedTimeS: number
-}
-
 export interface NormalizedMatch {
   matchId: number
   durationS: number
@@ -384,12 +378,6 @@ export interface NormalizedMatch {
   matchMode: number
   averageBadge: number | null
   unlockedSlotsByTeam?: [number, number]
-  walkerUnlockTimesByTeam?: [number[], number[]]
-  objectives?: MatchObjectiveEvent[]
-  midBoss?: MatchMidBossEvent[]
-  sampleTimesS?: number[]
-  bannedHeroIds?: number[]
-  heroBuildIds?: Record<number, number>
   players: MatchPlayer[]
   damageMatrix: DamageMatrixDealer[]
 }
@@ -633,8 +621,8 @@ export interface InvestmentComparisonSummary {
   empiricalShare: Record<ItemSlotType, number>
 }
 
-export interface RecommendedItem {
-  item: CatalogItem
+export interface RecommendedItem<TItem extends ItemSummary = ItemSummary> {
+  item: TItem
   stage: BuildStage
   role: SlotRole
   score: number
@@ -656,15 +644,15 @@ export interface RecommendedItem {
 export type PurchaseStepStage = 'lane' | 'early_mid' | 'mid' | 'late'
 export type PurchaseStepAction = 'buy' | 'upgrade' | 'temporary'
 
-export interface PurchaseStep {
+export interface PurchaseStep<TItem extends ItemSummary = ItemSummary> {
   step: number
-  item: CatalogItem
+  item: TItem
   stage: PurchaseStepStage
   action: PurchaseStepAction
   role: SlotRole
   incrementalCost: number
   cumulativeSouls: number
-  upgradesFrom: CatalogItem | null
+  upgradesFrom: TItem | null
   upgradesInto: string | null
   replacesTempItem: string | null
   wasBought: boolean
@@ -672,8 +660,8 @@ export interface PurchaseStep {
   reason: string
 }
 
-export interface ActualBuildItem {
-  item: CatalogItem
+export interface ActualBuildItem<TItem extends ItemSummary = ItemSummary> {
+  item: TItem
   boughtAtS: number
   soldAtS: number | null
   stage: BuildStage
@@ -691,7 +679,7 @@ export interface BuildInsight {
   iconKey: keyof DeadlockSemanticIcons
   title: string
   detail: string
-  suggestedItems: CatalogItem[]
+  suggestedItems: ItemSummary[]
 }
 
 export type CoachingDimensionKey = 'laning' | 'economy' | 'abilities' | 'positioning' | 'build'
@@ -705,7 +693,7 @@ export interface CoachingActionItem {
   recommendation: string
   impactLabel: string
   iconKey?: keyof DeadlockSemanticIcons
-  suggestedItems?: CatalogItem[]
+  suggestedItems?: ItemSummary[]
 }
 
 export interface LaningCoachingSection {
@@ -846,18 +834,17 @@ export interface MatchBuildAnalysis {
     deaths: number
     assists: number
     netWorth: number
-    hero: CatalogHero
+    hero: HeroSummary
   }
-  allies: Array<{ accountId: number, personaName: string, hero: CatalogHero, netWorth: number }>
   enemies: Array<{
     accountId: number
     personaName: string
-    hero: CatalogHero
+    hero: HeroSummary
     netWorth: number
     kills: number
     deaths: number
     assists: number
-    keyItems: CatalogItem[]
+    keyItems: ItemSummary[]
   }>
   threatProfile: ThreatProfile
   investments: InvestmentComparisonSummary
@@ -897,7 +884,7 @@ export interface MatchRosterPlayer {
   netWorth: number
   lastHits: number
   itemCount: number
-  hero: CatalogHero
+  hero: HeroSummary
 }
 
 export interface RankFilterOption {

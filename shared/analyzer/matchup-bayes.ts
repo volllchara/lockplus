@@ -8,9 +8,8 @@ import type {
   NormalizedMatch,
   WpaGradeLabel,
 } from '../types/deadlock'
+import { SUMMARY_DAMAGE_SOURCE_NAMES } from '../constants/analysis-thresholds'
 import { clamp } from '../utils/math'
-
-const SUMMARY_DAMAGE_NAMES = new Set(['Bullet', 'Ability', 'Melee'])
 
 const STATE_WIN_PROB_BUCKETS: Record<MatchContextSignals['economyState'], ReadonlySet<number>> = {
   behind: new Set([10, 20, 30, 40]),
@@ -31,7 +30,7 @@ function collectIncomingDamageBySlot(
 
   for (const dealer of match.damageMatrix) {
     for (const src of dealer.sources) {
-      if ((src.statType !== 0 && src.statType !== 3) || !SUMMARY_DAMAGE_NAMES.has(src.sourceName))
+      if ((src.statType !== 0 && src.statType !== 3) || !SUMMARY_DAMAGE_SOURCE_NAMES.has(src.sourceName))
         continue
       for (const tp of src.targets) {
         if (tp.targetSlot !== targetSlot)
@@ -104,7 +103,7 @@ export function indexEnemyBucketStats(
   return index
 }
 
-export interface EmpiricalBayesMatchupResult {
+interface EmpiricalBayesMatchupResult {
   vsDelta: number
   weightedWinRatePct: number | null
   totalMatches: number

@@ -1,0 +1,253 @@
+import type {
+  RawDamageMatrixPayload,
+  RawDeathDetailPayload,
+  RawObjectivePayload,
+  RawPlayerItemPayload,
+  RawPlayerStatPayload,
+  RawPowerUpBuffPayload,
+} from '~~/shared/analyzer/match-normalizer'
+import type { MatchPlayer, NormalizedMatch } from '~~/shared/types/deadlock'
+import { createError } from 'h3'
+import {
+  extractPlayerCustomStats,
+  extractPlayerTotals,
+  normalizeDamageMatrix,
+  normalizeObjectivesAndFlexSlots,
+  normalizePlayerBuffs,
+  normalizePlayerDeaths,
+  normalizePlayerItemsAndAbilities,
+  normalizePlayerStatSnapshots,
+} from '~~/shared/analyzer/match-normalizer'
+import { computeMedianBadge } from '~~/shared/analyzer/ranks'
+import { isAbortError } from '~~/shared/utils/abort'
+import { BoundedTtlCache } from '../cache'
+import { getApiClients, runApiCall } from './api'
+import { CancellableInFlightMap } from './concurrency'
+
+const MATCH_TTL_MS = 10 * 60 * 1000
+const MAX_CACHED_MATCHES = 32
+
+const matchCache = new BoundedTtlCache<NormalizedMatch>(MAX_CACHED_MATCHES)
+const inFlightMatches = new CancellableInFlightMap<NormalizedMatch>()
+
+/**
+ * `/v1/matches/{match_id}/metadata` is typed as `object` in the OpenAPI schema
+ * because it mirrors the decoded Valve protobuf `CMsgMatchMetaDataContents`.
+ */
+interface MatchMetadataPayload {
+  match_info?: MatchMetadataInfo
+}
+
+interface MatchMetadataInfo {
+  match_id: number
+  duration_s?: number
+  start_time?: number
+  winning_team?: number
+  game_mode?: number
+  match_mode?: number
+  average_badge?: number
+  average_badge_team0?: number
+  average_badge_team1?: number
+  objectives?: RawObjectivePayload[]
+  custom_user_stats?: Array<{ id?: number, name?: string }>
+  players?: MatchMetadataPlayer[]
+  damage_matrix?: RawDamageMatrixPayload
+}
+
+interface MatchMetadataPlayer {
+  account_id: number
+  player_slot?: number
+  team?: number
+  hero_id: number
+  kills?: number
+  deaths?: number
+  assists?: number
+  net_worth?: number
+  last_hits?: number
+  denies?: number
+  assigned_lane?: number
+  level?: number
+  player_rank_data?: {
+    initial_display_rank?: number
+  }
+  items?: RawPlayerItemPayload[]
+  stats?: RawPlayerStatPayload[]
+  death_details?: RawDeathDetailPayload[]
+  power_up_buffs?: RawPowerUpBuffPayload[]
+}
+
+async function fetchSteamProfilesSafe(
+  accountIds: number[],
+  signal?: AbortSignal,
+): Promise<Map<number, { name: string, avatar: string | null }>> {
+  const map = new Map<number, { name: string, avatar: string | null }>()
+  if (accountIds.length === 0)
+    return map
+
+  try {
+    const clients = getApiClients()
+    const profiles = await runApiCall(() => clients.steam.steam({ accountIds }, { signal }))
+    for (const p of profiles) {
+      if (p.personaname) {
+        map.set(p.account_id, {
+          name: p.personaname,
+          avatar: p.avatarmedium || p.avatar || null,
+        })
+      }
+    }
+  }
+  catch (err: unknown) {
+    if (isAbortError(err))
+      throw err
+    // Gracefully fall back to generic player labels
+  }
+
+  return map
+}
+
+function normalizeMatchPlayer(
+  p: MatchMetadataPlayer,
+  index: number,
+  profileMap: Map<number, { name: string, avatar: string | null }>,
+  customStatNames: Map<number, string>,
+): MatchPlayer {
+  const lastStat = p.stats && p.stats.length > 0
+    ? p.stats[p.stats.length - 1]
+    : undefined
+  const profile = profileMap.get(p.account_id)
+  const rankRaw = p.player_rank_data?.initial_display_rank
+  const rankBadge = typeof rankRaw === 'number' && rankRaw >= 11
+    ? rankRaw
+    : null
+  const { items, abilityOrder } = normalizePlayerItemsAndAbilities(p.items)
+  const statSnapshots = normalizePlayerStatSnapshots(p.stats)
+  const deathDetails = normalizePlayerDeaths(p.death_details)
+  const buffs = normalizePlayerBuffs(p.power_up_buffs)
+  const customStats = extractPlayerCustomStats(lastStat, customStatNames)
+
+  return {
+    accountId: p.account_id,
+    personaName: profile?.name ?? `Игрок #${p.player_slot ?? index + 1}`,
+    avatarUrl: profile?.avatar ?? null,
+    playerSlot: p.player_slot ?? index + 1,
+    team: p.team === 1
+      ? 1
+      : 0,
+    heroId: p.hero_id,
+    kills: p.kills ?? 0,
+    deaths: p.deaths ?? 0,
+    assists: p.assists ?? 0,
+    netWorth: p.net_worth ?? lastStat?.net_worth ?? 0,
+    lastHits: p.last_hits ?? 0,
+    denies: p.denies ?? 0,
+    assignedLane: p.assigned_lane ?? 0,
+    level: p.level ?? lastStat?.level ?? 1,
+    rankBadge,
+    items,
+    abilityOrder: abilityOrder.length > 0
+      ? abilityOrder
+      : undefined,
+    statSnapshots: statSnapshots.length > 0
+      ? statSnapshots
+      : undefined,
+    deathDetails: deathDetails.length > 0
+      ? deathDetails
+      : undefined,
+    buffs: buffs.length > 0
+      ? buffs
+      : undefined,
+    customStats,
+    totals: extractPlayerTotals(lastStat),
+  }
+}
+
+function buildCustomStatNameMap(defs: MatchMetadataInfo['custom_user_stats']): Map<number, string> {
+  const map = new Map<number, string>()
+  for (const def of defs ?? []) {
+    if (typeof def.id === 'number' && typeof def.name === 'string' && def.name.length > 0) {
+      map.set(def.id, def.name)
+    }
+  }
+  return map
+}
+
+function resolveMatchAverageBadge(info: MatchMetadataInfo, players: MatchPlayer[]): number | null {
+  const playerMedianBadge = computeMedianBadge(players.map(p => p.rankBadge))
+  const matchAverageBadge = info.average_badge && info.average_badge >= 11
+    ? info.average_badge
+    : null
+  const team0Badge = info.average_badge_team0 && info.average_badge_team0 >= 11
+    ? info.average_badge_team0
+    : null
+  const team1Badge = info.average_badge_team1 && info.average_badge_team1 >= 11
+    ? info.average_badge_team1
+    : null
+  const teamMedianBadge = computeMedianBadge([team0Badge, team1Badge])
+  return playerMedianBadge ?? matchAverageBadge ?? teamMedianBadge
+}
+
+export async function fetchNormalizedMatch(
+  rawId: string,
+  signal?: AbortSignal,
+): Promise<NormalizedMatch> {
+  const numericId = Number(rawId)
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw createError({
+      statusCode: 400,
+      message: 'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
+    })
+  }
+
+  const cacheKey = String(numericId)
+  const cached = matchCache.get(cacheKey)
+  if (cached) {
+    return cached
+  }
+
+  return inFlightMatches.run(
+    cacheKey,
+    async (upstreamSignal): Promise<NormalizedMatch> => {
+      const clients = getApiClients()
+      const payload = (await runApiCall(() =>
+        clients.matches.metadata({ matchId: numericId }, { signal: upstreamSignal }),
+      )) as MatchMetadataPayload
+
+      const info = payload.match_info
+      if (!info || !Array.isArray(info.players) || info.players.length === 0) {
+        throw createError({
+          statusCode: 404,
+          message: 'Метаданные матча не содержат списка игроков.',
+        })
+      }
+
+      const accountIds = info.players.map(p => p.account_id).filter(id => id > 0)
+      const profileMap = await fetchSteamProfilesSafe(accountIds, upstreamSignal)
+      const customStatNames = buildCustomStatNameMap(info.custom_user_stats)
+      const players = info.players.map((p, index) =>
+        normalizeMatchPlayer(p, index, profileMap, customStatNames),
+      )
+
+      const averageBadge = resolveMatchAverageBadge(info, players)
+      const { unlockedSlotsByTeam } = normalizeObjectivesAndFlexSlots(info.objectives)
+
+      const normalized: NormalizedMatch = {
+        matchId: info.match_id || numericId,
+        durationS: info.duration_s ?? 1800,
+        startTime: info.start_time ?? 0,
+        winningTeam: info.winning_team === 1
+          ? 1
+          : 0,
+        gameMode: info.game_mode ?? 1,
+        matchMode: info.match_mode ?? 1,
+        averageBadge,
+        unlockedSlotsByTeam,
+        players,
+        damageMatrix: normalizeDamageMatrix(info.damage_matrix),
+      }
+
+      matchCache.set(cacheKey, normalized, MATCH_TTL_MS)
+      return normalized
+    },
+    signal,
+  )
+}

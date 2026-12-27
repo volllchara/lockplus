@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { ArrowLeft, Check, Copy, Printer } from '@lucide/vue'
+import { quantizeBadgeToTier } from '~~/shared/analyzer/ranks'
 import { extractApiError } from '~/utils/formatters'
 
 definePageMeta({
@@ -18,7 +19,7 @@ const playerId = computed(() => {
 const minBadge = computed(() => {
   const n = Number(route.query.minBadge)
   return Number.isInteger(n) && n >= 11 && n <= 116
-    ? n
+    ? quantizeBadgeToTier(n)
     : null
 })
 const initialGroupMode = computed<'stage' | 'order'>(() =>

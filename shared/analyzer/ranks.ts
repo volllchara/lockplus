@@ -4,6 +4,14 @@ export const DEFAULT_FALLBACK_MIN_BADGE = 71
 export const DEFAULT_FALLBACK_RANK_LABEL = 'Tier 7 I'
 export const DEFAULT_RANK_COLOR = '#948f84'
 
+/**
+ * Quantizes a Deadlock rank badge (11..116) to its tier start (11, 21, ..., 111).
+ */
+export function quantizeBadgeToTier(badge: number): number {
+  const clamped = Math.max(11, Math.min(116, Math.round(badge || DEFAULT_FALLBACK_MIN_BADGE)))
+  return Math.floor(clamped / 10) * 10 + 1
+}
+
 export const RANK_FILTER_PRESETS: readonly RankFilterOption[] = [
   { badge: 11, tier: 1, label: 'Initiate I+ (11+)' },
   { badge: 21, tier: 2, label: 'Seeker I+ (21+)' },

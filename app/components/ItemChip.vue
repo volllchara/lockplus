@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { CatalogItem } from '~~/shared/types/deadlock'
+import type { ItemSummary } from '~~/shared/types/deadlock'
 import { formatSoulsExact } from '~/utils/formatters'
 
 withDefaults(
   defineProps<{
-    item: Pick<CatalogItem, 'id' | 'name' | 'slotType' | 'cost' | 'shopImage' | 'image' | 'summary'>
+    item: Pick<ItemSummary, 'id' | 'name' | 'slotType' | 'cost' | 'shopImage' | 'image' | 'summary'>
     showCost?: boolean
   }>(),
   {

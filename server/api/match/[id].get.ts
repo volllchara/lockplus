@@ -1,6 +1,8 @@
 import type { MatchRosterResponse } from '~~/shared/types/deadlock'
 import { createError, getRouterParam } from 'h3'
-import { fetchDeadlockCatalog, fetchNormalizedMatch } from '~~/server/utils/deadlock-client'
+import { fetchDeadlockCatalog } from '~~/server/utils/deadlock/catalog'
+import { fetchNormalizedMatch } from '~~/server/utils/deadlock/match'
+import { toHeroSummary } from '~~/server/utils/dto'
 import { buildRankFilterOptions, resolveBadgeInfo } from '~~/shared/analyzer/ranks'
 import { createFallbackHero } from '~~/shared/utils/hero-fallback'
 
@@ -38,7 +40,7 @@ export default defineEventHandler(async (event): Promise<MatchRosterResponse> =>
       netWorth: p.netWorth,
       lastHits: p.lastHits,
       itemCount: p.items.filter(i => i.soldTimeS === 0 && catalog.items[i.itemId]?.shopable).length,
-      hero: catalog.heroes[p.heroId] ?? createFallbackHero(p.heroId),
+      hero: toHeroSummary(catalog.heroes[p.heroId] ?? createFallbackHero(p.heroId)),
     })),
   }
 })

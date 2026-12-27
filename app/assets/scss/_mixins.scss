@@ -32,10 +32,6 @@
   box-shadow: var(--shadow-card);
 }
 
-@mixin dossier-rule {
-  border-top: 1px solid var(--color-border-default);
-}
-
 @mixin category-accent($prop: border-left-color) {
   &--weapon {
     #{$prop}: var(--color-weapon);

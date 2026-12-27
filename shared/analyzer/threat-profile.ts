@@ -13,6 +13,7 @@ import type {
 import {
   FALLBACK_HERO_BASE_HP,
   FALLBACK_HERO_HP_PER_LEVEL,
+  FOUNTAIN_REGEN_SOURCE,
 } from '../constants/analysis-thresholds'
 import { computeMedian } from '../utils/math'
 import {
@@ -55,7 +56,7 @@ const IGNORED_SPECIFIC_SOURCES = new Set([
 ])
 
 const IGNORED_REGEN_SOURCES = new Set([
-  'modifier_citadel_in_fountain',
+  FOUNTAIN_REGEN_SOURCE,
   'base_stat_regen',
 ])
 

@@ -1,4 +1,4 @@
-import { fetchDeadlockIcons } from '~~/server/utils/deadlock-client'
+import { fetchDeadlockIcons } from '~~/server/utils/deadlock/catalog'
 
 export default defineCachedEventHandler(
   async () => {

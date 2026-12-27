@@ -89,7 +89,6 @@ function createCoachingCatalog(): DeadlockCatalog {
     map: {
       radius: 10752,
       midImage: 'https://example.com/mid.png',
-      frameImage: 'https://example.com/frame.png',
     },
   }
 }
@@ -219,7 +218,6 @@ function createRichMatch(): NormalizedMatch {
             killerSlot: 7,
             deathDurationS: 20,
             deathPos: { x: 1000, y: 2000, z: 0 },
-            killerPos: null,
           },
           {
             gameTimeS: 480,
@@ -227,7 +225,6 @@ function createRichMatch(): NormalizedMatch {
             killerSlot: 7,
             deathDurationS: 26,
             deathPos: { x: 1200, y: 2400, z: 0 },
-            killerPos: null,
           },
           {
             gameTimeS: 1100,
@@ -235,7 +232,6 @@ function createRichMatch(): NormalizedMatch {
             killerSlot: 7,
             deathDurationS: 44,
             deathPos: { x: -3000, y: 500, z: 0 },
-            killerPos: null,
           },
           {
             gameTimeS: 1520,
@@ -243,7 +239,6 @@ function createRichMatch(): NormalizedMatch {
             killerSlot: 7,
             deathDurationS: 55,
             deathPos: { x: 0, y: -4000, z: 0 },
-            killerPos: null,
           },
         ],
         buffs: [
@@ -252,7 +247,6 @@ function createRichMatch(): NormalizedMatch {
             count: 2,
             isPermanent: true,
             totalStatValue: 6,
-            firstPickupTimeS: 700,
           },
         ],
         customStats: {

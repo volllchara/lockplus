@@ -168,7 +168,7 @@ describe('purchase-order (step-by-step from 800 souls)', () => {
     const threatProfile = buildThreatProfile(match, match.players[0]!, catalog)
     const upgradeGraph = buildUpgradeGraph(catalog.items)
 
-    const recommendedBuild: RecommendedItem[] = [
+    const recommendedBuild: RecommendedItem<CatalogItem>[] = [
       {
         item: sharpshooter,
         stage: 'mid',

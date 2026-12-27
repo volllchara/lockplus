@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { CatalogItem, RecommendationStatus, SlotRole } from '~~/shared/types/deadlock'
+import type { ItemSummary, RecommendationStatus, SlotRole } from '~~/shared/types/deadlock'
 import { ArrowUpRight, Info } from '@lucide/vue'
 import { formatDuration, formatSoulsExact } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
-    item: CatalogItem
+    item: ItemSummary
     headingTag?: 'h4' | 'h5'
     status?: RecommendationStatus
     role?: SlotRole

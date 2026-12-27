@@ -18,3 +18,6 @@ export const DEFAULT_MAP_RADIUS = 10752
 
 export const FALLBACK_HERO_BASE_HP = 650
 export const FALLBACK_HERO_HP_PER_LEVEL = 38
+
+export const SUMMARY_DAMAGE_SOURCE_NAMES: ReadonlySet<string> = new Set(['Bullet', 'Ability', 'Melee'])
+export const FOUNTAIN_REGEN_SOURCE = 'modifier_citadel_in_fountain'

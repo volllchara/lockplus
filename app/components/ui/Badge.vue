@@ -62,14 +62,24 @@ withDefaults(
   }
 
   &--accent,
-  &--weapon,
-  &--warn {
+  &--weapon {
     color: var(--color-weapon-light);
     background: var(--color-weapon-soft);
     border-color: var(--color-weapon-border);
   }
 
-  &--good,
+  &--warn {
+    color: var(--color-status-warn-light);
+    background: var(--color-status-warn-soft);
+    border-color: var(--color-status-warn-border);
+  }
+
+  &--good {
+    color: var(--color-status-good-light);
+    background: var(--color-status-good-soft);
+    border-color: var(--color-status-good-border);
+  }
+
   &--vitality {
     color: var(--color-vitality-light);
     background: var(--color-vitality-soft);

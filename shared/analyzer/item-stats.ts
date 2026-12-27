@@ -1,12 +1,12 @@
 import type { HeroKitProfile, ItemCombatStats } from '../types/deadlock'
 
-export interface RawItemPropertyLike {
+interface RawItemPropertyLike {
   value?: string | number | null
   provided_property_type?: string | null
   usage_flags?: string[] | null
 }
 
-export interface RawUpgradeAssetLike {
+interface RawUpgradeAssetLike {
   class_name: string
   is_active_item?: boolean
   shop_filters?: string[] | null
@@ -21,7 +21,7 @@ export interface RawAbilityAssetLike {
   properties?: Record<string, RawItemPropertyLike> | null
 }
 
-export interface RawHeroAssetLike {
+interface RawHeroAssetLike {
   class_name: string
   hero_type?: string | null
   tags?: string[] | null

@@ -104,7 +104,7 @@ function barPct(souls: number): number {
             v-if="investments.actual[track.key].inDeadZoneBefore4800"
             tone="danger"
           >
-            -{{ formatSoulsExact(4800 - investments.actual[track.key].souls) }} до 4.8k
+            -{{ formatSoulsExact(INVESTMENT_SPIKE_4800 - investments.actual[track.key].souls) }} до 4.8k
           </UiBadge>
           <UiBadge
             v-else-if="investments.actual[track.key].hitSpike4800"

@@ -15,11 +15,11 @@ import { getItemTags, getWeightedCounterTags } from './item-tags'
 import { computeEmpiricalBayesMatchupLift } from './matchup-bayes'
 import { COUNTER_INDEX, COUNTER_KEYS, SLOT_INDEX } from './optimizer'
 
-export const MAX_CANDIDATE_POOL = 44
+const MAX_CANDIDATE_POOL = 44
 export const MIN_MATCHES_FOR_TRUST = 35
 export const MIN_LANE_MATCHES_FOR_TRUST = 15
 
-export interface AggregatedFlowMetric {
+interface AggregatedFlowMetric {
   matches: number
   deltaSum: number
   avgNetWorthSum: number
@@ -355,7 +355,7 @@ function resolveMatchupSignal(params: {
   }
 }
 
-export interface BuildCandidatePoolParams {
+interface BuildCandidatePoolParams {
   catalog: DeadlockCatalog
   baseMap: Map<number, ItemStatEntry>
   matchupMap: Map<number, ItemStatEntry>

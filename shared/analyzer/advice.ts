@@ -25,21 +25,21 @@ import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { getItemTags } from './item-tags'
 import { COUNTER_INDEX, SLOT_TYPES } from './optimizer'
 
-export interface RankedAdviceCandidate extends CoachingActionItem {
+interface RankedAdviceCandidate extends CoachingActionItem {
   rankScore: number
 }
 
 interface BuildInsightContext {
   threat: ThreatProfile
-  actualBuild: ActualBuildItem[]
-  recommendedBuild: RecommendedItem[]
+  actualBuild: ActualBuildItem<CatalogItem>[]
+  recommendedBuild: RecommendedItem<CatalogItem>[]
   investments: InvestmentComparisonSummary
   heroName: string
   soldMidGameTags: Set<TacticalTag>
   allCandidatesById?: Map<number, CandidateItem>
 }
 
-function hasActualTag(actualBuild: ActualBuildItem[], tag: TacticalTag): boolean {
+function hasActualTag(actualBuild: ActualBuildItem<CatalogItem>[], tag: TacticalTag): boolean {
   return actualBuild.some(i => getItemTags(i.item).includes(tag))
 }
 

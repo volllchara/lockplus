@@ -71,7 +71,7 @@ export { wilsonLowerBound }
 const ZERO_MASK = BigInt(0)
 const ONE_BIT = BigInt(1)
 
-export interface AnalyzeBuildInput {
+interface AnalyzeBuildInput {
   match: NormalizedMatch
   targetAccountId: number
   catalog: DeadlockCatalog
@@ -174,13 +174,13 @@ function buildConflictMasks(candidates: CandidateItem[], upgradeGraph: UpgradeGr
   for (let i = 0; i < M; i++) {
     const idI = candidates[i]!.item.id
     const ancI = upgradeGraph.ancestorsById.get(idI)
-    for (let j = 0; j < M; j++) {
-      if (i === j)
-        continue
+    for (let j = i + 1; j < M; j++) {
       const idJ = candidates[j]!.item.id
       const ancJ = upgradeGraph.ancestorsById.get(idJ)
-      if (ancI?.has(idJ) || ancJ?.has(idI))
+      if (ancI?.has(idJ) || ancJ?.has(idI)) {
         masks[i] = masks[i]! | (ONE_BIT << BigInt(j))
+        masks[j] = masks[j]! | (ONE_BIT << BigInt(i))
+      }
     }
   }
   return masks
@@ -196,7 +196,7 @@ function annotateRecommendedBuild(params: {
   actualBuyTimeMap: Map<number, number>
   hasStats: boolean
   durationS: number
-}): RecommendedItem[] {
+}): RecommendedItem<CatalogItem>[] {
   const {
     selectedCandidates,
     threatIntensity,
@@ -209,7 +209,7 @@ function annotateRecommendedBuild(params: {
     durationS,
   } = params
 
-  const recommended = selectedCandidates.map((cand): RecommendedItem => {
+  const recommended = selectedCandidates.map((cand): RecommendedItem<CatalogItem> => {
     const role = classifySlotRole(cand, threatIntensity, investments.recommended)
     const reasons = buildItemReasons(cand, role, threatProfile, investments.recommended)
     const upgradesFrom = (upgradeGraph.directComponentsById.get(cand.item.id) ?? []).map(c => c.name)
@@ -244,21 +244,12 @@ function annotateRecommendedBuild(params: {
   )
 }
 
-function buildRosterSummaries(
+function buildEnemySummaries(
   match: NormalizedMatch,
   targetPlayer: MatchPlayer,
   catalog: DeadlockCatalog,
-): { allies: MatchBuildAnalysis['allies'], enemies: MatchBuildAnalysis['enemies'] } {
-  const allies = match.players
-    .filter(p => p.team === targetPlayer.team && p.accountId !== targetPlayer.accountId)
-    .map(p => ({
-      accountId: p.accountId,
-      personaName: p.personaName,
-      hero: catalog.heroes[p.heroId] ?? createFallbackHero(p.heroId),
-      netWorth: p.netWorth,
-    }))
-
-  const enemies = match.players
+): MatchBuildAnalysis['enemies'] {
+  return match.players
     .filter(p => p.team !== targetPlayer.team)
     .map((p) => {
       const keyItems = getFinalOwnedItemIds(p)
@@ -278,8 +269,6 @@ function buildRosterSummaries(
         keyItems,
       }
     })
-
-  return { allies, enemies }
 }
 
 function resolveFlowMaxColumn(durationS: number): number {
@@ -523,7 +512,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     abilityMaxFirstStats,
   })
 
-  const { allies, enemies } = buildRosterSummaries(match, targetPlayer, catalog)
+  const enemies = buildEnemySummaries(match, targetPlayer, catalog)
 
   return {
     matchId: match.matchId,
@@ -545,7 +534,6 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
       netWorth: targetPlayer.netWorth,
       hero: playerHero,
     },
-    allies,
     enemies,
     threatProfile,
     investments,

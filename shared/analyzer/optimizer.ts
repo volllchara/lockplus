@@ -14,9 +14,9 @@ import { evaluateInvestmentBonus, INVESTMENT_SPIKE_4800 } from './investments'
 import { computeAdditiveShredDpsGainPct, computeEffectiveHp } from './item-stats'
 
 export const MAX_BUILD_SLOTS = 12
-export const MAX_ACTIVE_ITEMS = 4
-export const BEAM_WIDTH = 6
-export const LOCAL_SEARCH_ITERS = 15
+const MAX_ACTIVE_ITEMS = 4
+const BEAM_WIDTH = 6
+const LOCAL_SEARCH_ITERS = 15
 
 const ZERO_MASK = BigInt(0)
 const ONE_BIT = BigInt(1)
@@ -658,6 +658,7 @@ function evaluateSwapCandidate(
   base: SwapBaseContext,
   v: number,
   thresholdScore: number,
+  scratchTMass: Float64Array,
 ): SwapMove | null {
   if (v === base.u)
     return null
@@ -681,12 +682,11 @@ function evaluateSwapCandidate(
     : 0)
   const nMeta = base.bMeta + cv.intrinsicValue
   const nSyn = base.bSyn + (current.synWithState[v]! - rt.syn[base.u * rt.M + v]!)
-  const nTMass = new Float64Array(COUNTER_KEYS.length)
   for (let t = 0; t < COUNTER_KEYS.length; t++) {
-    nTMass[t] = current.tMass[t]! - base.cu.tagVec[t]! + cv.tagVec[t]!
+    scratchTMass[t] = current.tMass[t]! - base.cu.tagVec[t]! + cv.tagVec[t]!
   }
   const nCombat = swapCombatItem(current.combat, rt.itemVec, base.u, v)
-  const sc = scoreState(rt, current.indices.length, nMeta, nSyn, ng0, ng1, ng2, nTMass, nCombat)
+  const sc = scoreState(rt, current.indices.length, nMeta, nSyn, ng0, ng1, ng2, scratchTMass, nCombat)
   if (sc <= thresholdScore)
     return null
 
@@ -699,7 +699,7 @@ function evaluateSwapCandidate(
     ng2,
     nMeta,
     nSyn,
-    nTMass,
+    nTMass: new Float64Array(scratchTMass),
     nCombat,
     nVit: base.bVit + (cv.slotIdx === 1
       ? 1
@@ -721,13 +721,14 @@ function findBestSwapForSlot(
   current: BeamState,
   pos: number,
   thresholdScore: number,
+  scratchTMass: Float64Array,
 ): SwapMove | null {
   const base = buildSwapBaseContext(rt, current, pos)
   let best: SwapMove | null = null
   let bestScore = thresholdScore
 
   for (let v = 0; v < rt.M; v++) {
-    const move = evaluateSwapCandidate(rt, current, base, v, bestScore)
+    const move = evaluateSwapCandidate(rt, current, base, v, bestScore, scratchTMass)
     if (move) {
       best = move
       bestScore = move.score
@@ -767,6 +768,7 @@ function applySwapMove(rt: OptimizerRuntime, current: BeamState, move: SwapMove)
 
 function runLocalSearch(rt: OptimizerRuntime, initial: BeamState): BeamState {
   let current = initial
+  const scratchTMass = new Float64Array(COUNTER_KEYS.length)
   for (let iter = 0; iter < LOCAL_SEARCH_ITERS; iter++) {
     const k = current.indices.length
     if (k === 0)
@@ -776,7 +778,7 @@ function runLocalSearch(rt: OptimizerRuntime, initial: BeamState): BeamState {
     let bestScore = current.score + 1e-6
 
     for (let pos = 0; pos < k; pos++) {
-      const candidate = findBestSwapForSlot(rt, current, pos, bestScore)
+      const candidate = findBestSwapForSlot(rt, current, pos, bestScore, scratchTMass)
       if (candidate) {
         bestMove = candidate
         bestScore = candidate.score
@@ -935,7 +937,7 @@ export function buildPairBonusLookup(
   return lookup
 }
 
-export interface OptimizerParams {
+interface OptimizerParams {
   candidates: CandidateItem[]
   evaluationCandidatesById?: Map<number, CandidateItem>
   extraPairBonus?: Map<string, number>
@@ -954,7 +956,7 @@ export interface OptimizerParams {
   combatContext?: OptimizerCombatContext
 }
 
-export interface OptimizerResult {
+interface OptimizerResult {
   selectedIndices: number[]
   bestScore: number
   computeLeaveOneOutImpacts: (itemIds: number[]) => Map<number, number>

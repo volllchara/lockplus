@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { MatchBuildAnalysis, MatchRosterResponse } from '~~/shared/types/deadlock'
+import type { MatchRosterResponse } from '~~/shared/types/deadlock'
 import { ArrowLeft, Clock, FileText, RefreshCw, Sparkles, Trophy } from '@lucide/vue'
 import {
   DEFAULT_FALLBACK_MIN_BADGE,
   DEFAULT_FALLBACK_RANK_LABEL,
+  quantizeBadgeToTier,
   RANK_FILTER_PRESETS,
 } from '~~/shared/analyzer/ranks'
 import { extractApiError, formatDuration, formatTeamName } from '~/utils/formatters'
@@ -29,7 +30,7 @@ const selectedAccountId = computed<number | null>(() => {
 const selectedMinBadge = computed<number | null>(() => {
   const fromQuery = Number(route.query.minBadge)
   if (Number.isInteger(fromQuery) && fromQuery >= 11 && fromQuery <= 116)
-    return Math.floor(fromQuery / 10) * 10 + 1
+    return quantizeBadgeToTier(fromQuery)
   return null
 })
 
@@ -41,33 +42,19 @@ const rosterPromise = useFetch<MatchRosterResponse>(
   },
 )
 
-const initialAnalysisKey = computed(() =>
-  `analysis-ssr-${matchIdParam.value}-${selectedAccountId.value ?? 'none'}-${selectedMinBadge.value ?? 'auto'}`,
-)
-
-const nuxtApp = useNuxtApp()
-const shouldLoadInitialAnalysisSsr = Boolean(
-  (import.meta.server || nuxtApp.isHydrating)
-  && matchIdParam.value
-  && selectedAccountId.value,
-)
-
-const initialAnalysisPromise = shouldLoadInitialAnalysisSsr
-  ? useAsyncData<MatchBuildAnalysis | null>(
-      initialAnalysisKey.value,
-      async () => {
-        if (!matchIdParam.value || !selectedAccountId.value)
-          return null
-        const query: Record<string, string | number> = { player: selectedAccountId.value }
-        if (selectedMinBadge.value)
-          query.minBadge = selectedMinBadge.value
-        return await $fetch<MatchBuildAnalysis>(
-          `/api/match/${encodeURIComponent(matchIdParam.value)}/analyze`,
-          { query },
-        )
-      },
-    )
-  : Promise.resolve(null)
+const hasRosterError = ref(false)
+const {
+  analysis,
+  loading: analysisLoading,
+  error: analysisError,
+  hydrateInitial,
+  retry: retryAnalysis,
+} = useMatchAnalysis({
+  matchId: matchIdParam,
+  accountId: selectedAccountId,
+  minBadge: selectedMinBadge,
+  suppressInitialError: computed(() => hasRosterError.value),
+})
 
 const [
   {
@@ -76,8 +63,14 @@ const [
     error: rosterError,
     refresh: refreshRoster,
   },
-  initialAnalysisResult,
-] = await Promise.all([rosterPromise, initialAnalysisPromise])
+] = await Promise.all([
+  rosterPromise,
+  hydrateInitial(),
+])
+
+hasRosterError.value = Boolean(rosterError.value)
+if (hasRosterError.value)
+  analysisError.value = null
 
 const rankFilterModel = computed({
   get: () => (selectedMinBadge.value
@@ -132,9 +125,6 @@ function selectPlayer(accountId: number) {
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
 
 const groupMode = ref<'stage' | 'order'>('stage')
-const analysis = ref<MatchBuildAnalysis | null>(null)
-const analysisLoading = ref(false)
-const analysisError = ref<string | null>(null)
 
 const activeTab = computed<AnalysisTabKey>({
   get: () => {
@@ -187,137 +177,11 @@ const shareCardUrl = computed(() => {
   return `/match/${matchIdParam.value}/card?${params.toString()}`
 })
 
-const analysisCache = new Map<string, MatchBuildAnalysis>()
-
-let activeAbortController: AbortController | null = null
-let debounceTimer: ReturnType<typeof setTimeout> | null = null
-let requestSeq = 0
-
-function isClientAbort(err: unknown): boolean {
-  if (typeof err !== 'object' || err === null)
-    return false
-  const e = err as { name?: unknown, cause?: { name?: unknown } }
-  return e.name === 'AbortError' || e.cause?.name === 'AbortError'
-}
-
 const rosterErrorMessage = computed(() =>
   rosterError.value
     ? extractApiError(rosterError.value, 'Проверьте корректность Match ID и повторите попытку.')
     : '',
 )
-
-function cancelPendingAnalysis() {
-  if (debounceTimer) {
-    clearTimeout(debounceTimer)
-    debounceTimer = null
-  }
-  if (activeAbortController) {
-    activeAbortController.abort()
-    activeAbortController = null
-  }
-}
-
-async function fetchAnalysisNow(matchId: string, accountId: number, minBadge: number | null) {
-  const cacheKey = `${matchId}:${accountId}:${minBadge ?? 'auto'}`
-  const cached = analysisCache.get(cacheKey)
-  if (cached) {
-    analysis.value = cached
-    analysisError.value = null
-    analysisLoading.value = false
-    return
-  }
-
-  const seq = ++requestSeq
-  const controller = new AbortController()
-  activeAbortController = controller
-  analysisLoading.value = true
-  analysisError.value = null
-
-  try {
-    const query: Record<string, string | number> = { player: accountId }
-    if (minBadge)
-      query.minBadge = minBadge
-
-    const result = await $fetch<MatchBuildAnalysis>(
-      `/api/match/${encodeURIComponent(matchId)}/analyze`,
-      {
-        query,
-        signal: controller.signal,
-      },
-    )
-
-    if (seq !== requestSeq)
-      return
-    analysisCache.set(cacheKey, result)
-    analysis.value = result
-    analysisLoading.value = false
-  }
-  catch (err: unknown) {
-    if (seq !== requestSeq || isClientAbort(err))
-      return
-    analysisError.value = extractApiError(err, 'Не удалось выполнить разбор матча.')
-    analysisLoading.value = false
-  }
-  finally {
-    if (activeAbortController === controller)
-      activeAbortController = null
-  }
-}
-
-function retryAnalysis() {
-  if (!matchIdParam.value || !selectedAccountId.value)
-    return
-  cancelPendingAnalysis()
-  void fetchAnalysisNow(matchIdParam.value, selectedAccountId.value, selectedMinBadge.value)
-}
-
-if (initialAnalysisResult) {
-  if (initialAnalysisResult.data.value && selectedAccountId.value) {
-    const cacheKey = `${matchIdParam.value}:${selectedAccountId.value}:${selectedMinBadge.value ?? 'auto'}`
-    analysisCache.set(cacheKey, initialAnalysisResult.data.value)
-    analysis.value = initialAnalysisResult.data.value
-  }
-  else if (initialAnalysisResult.error.value && !rosterError.value) {
-    analysisError.value = extractApiError(initialAnalysisResult.error.value, 'Не удалось выполнить разбор матча.')
-  }
-}
-
-watch(
-  [matchIdParam, selectedAccountId, selectedMinBadge],
-  ([matchId, accountId, minBadge]) => {
-    cancelPendingAnalysis()
-    if (!matchId || !accountId) {
-      analysis.value = null
-      analysisError.value = null
-      analysisLoading.value = false
-      return
-    }
-
-    const cacheKey = `${matchId}:${accountId}:${minBadge ?? 'auto'}`
-    const cached = analysisCache.get(cacheKey)
-    if (cached) {
-      analysis.value = cached
-      analysisError.value = null
-      analysisLoading.value = false
-      return
-    }
-
-    analysisLoading.value = true
-    analysisError.value = null
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null
-      void fetchAnalysisNow(matchId, accountId, minBadge)
-    }, 180)
-  },
-)
-
-onMounted(() => {
-  if (matchIdParam.value && selectedAccountId.value && !analysis.value && !analysisError.value) {
-    void fetchAnalysisNow(matchIdParam.value, selectedAccountId.value, selectedMinBadge.value)
-  }
-})
-
-onBeforeUnmount(cancelPendingAnalysis)
 
 useHead(() => ({
   title: roster.value

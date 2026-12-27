@@ -1,7 +1,7 @@
 import type { CatalogHero, CatalogItem, CounterThreatKey, ItemCombatStats, TacticalTag } from '../types/deadlock'
 import { clamp } from '../utils/math'
 
-export interface WeightedCounterTag {
+interface WeightedCounterTag {
   tag: CounterThreatKey
   weight: number
 }
@@ -222,7 +222,7 @@ const SUSTAIN_SOURCE_CLASSES = new Set<string>([
   'upgrade_infuser',
 ])
 
-export const HIGH_MOBILITY_OR_CHANNEL_HEROES = new Set<string>([
+const HIGH_MOBILITY_OR_CHANNEL_HEROES = new Set<string>([
   'hero_hornet',
   'hero_orion',
   'hero_gigawatt',
@@ -241,7 +241,7 @@ export const HIGH_MOBILITY_OR_CHANNEL_HEROES = new Set<string>([
   'hero_vampirebat', // Mina
 ])
 
-export const HIGH_SUSTAIN_HEROES = new Set<string>([
+const HIGH_SUSTAIN_HEROES = new Set<string>([
   'hero_atlas',
   'hero_ghost',
   'hero_inferno',
