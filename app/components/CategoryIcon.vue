@@ -82,14 +82,4 @@ function handleError() {
     filter: drop-shadow(0 1px 0 rgb(0 0 0 / 35%)) contrast(1.15);
   }
 }
-
-:global(html[data-theme='broadsheet']) .category-icon--weapon,
-:global(html[data-theme='broadsheet']) .category-icon--vitality,
-:global(html[data-theme='broadsheet']) .category-icon--spirit {
-  filter: brightness(0.75) contrast(1.25) saturate(1.3);
-}
-
-:global(html[data-theme='broadsheet']) .category-icon--hood {
-  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 35%)) contrast(1.15);
-}
 </style>

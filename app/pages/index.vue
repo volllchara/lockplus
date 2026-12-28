@@ -390,8 +390,7 @@ const heroStrips = HERO_STRIPS
   }
 
   &:hover {
-    border-color: var(--color-border-brass);
-    box-shadow: var(--shadow-ink-lg), inset 0 0 0 1px var(--color-border-brass);
+    box-shadow: var(--bevel-panel), var(--shadow-ink-lg);
 
     .hero-strip__img {
       transform: scale(1.05);

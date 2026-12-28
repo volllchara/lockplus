@@ -1,6 +1,6 @@
-# LOCK+ Design System Guide ("The Cursed Apple Chronicle & Grimoire")
+# LOCK+ Design System Guide ("The Cursed Apple Grimoire")
 
-Единое руководство по двуполярной дизайн-системе `LOCK+` 2027 (Tactile Graphic Novel & 1949 Brooklyn Occult Broadsheet): токены, темы `noir` / `broadsheet`, инварианты Zero-CLS / Zero-FOUC и примитивы UI Kit (`app/components/ui/`).
+Единое руководство по дизайн-системе `LOCK+` (Tactile Graphic Novel & Occult Noir): токены, инварианты Zero-CLS и примитивы UI Kit (`app/components/ui/`).
 
 ---
 
@@ -8,8 +8,8 @@
 
 Глобальные стили собираются в `app/assets/scss/main.scss` в строгом порядке:
 
-1. **Settings**: статический `public/fonts/fonts.css` (локальные WOFF2 с калиброванными fallback-метриками) и `_tokens.scss` (CSS Custom Properties для `:root[data-theme='noir']` и `:root[data-theme='broadsheet']`).
-2. **Cascade Layers**: `@layer reset, base, objects;` (`_reset.scss` -> `_base.scss` -> `_objects.scss`). В `_base.scss` подключается процедурное зерно бумаги (`body::before`, `feTurbulence`), в `_objects.scss` - газетная рама `.chronicle-sheet`.
+1. **Settings**: статический `public/fonts/fonts.css` (локальные WOFF2 с калиброванными fallback-метриками) и `_tokens.scss` (CSS Custom Properties в `:root`).
+2. **Cascade Layers**: `@layer reset, base, objects;` (`_reset.scss` -> `_base.scss` -> `_objects.scss`). В `_base.scss` подключается процедурное зерно бумаги (`body::before`, `feTurbulence`), в `_objects.scss` - full-bleed полотно `.chronicle-sheet`.
 3. **Components**: неслоистые `<style lang="scss" scoped>` в `.vue` файлах (всегда перебивают `@layer`).
 4. **Utilities**: `_utilities.scss` (`.sr-only`, `.skip-link`, `prefers-reduced-motion`) - единственный файл, где разрешен `!important`.
 
@@ -25,13 +25,9 @@
 
 ---
 
-## 2. Двуполярные темы и правило цвета `75 / 20 / 5`
+## 2. Палитра и правило цвета `75 / 20 / 5`
 
-Обе темы разделяют единый DOM, геометрию боксов, толщину контуров `2px` и типографику, переключаясь исключительно через `<html data-theme="noir | broadsheet">` и `useTheme()`:
-
-- **`noir` ("Полночный гримуар", по умолчанию)**: тушь `#040302`, базальт `#13110e / #1a1713 / #221e18`, пергамент `#f3e7d1`, окисленная латунь `#d4922a`.
-- **`broadsheet` ("Утренний вестник")**: газетный лист `#e6dac3 / #f1e7d3`, манильский картон `#e3d5b9 / #d8c8a9`, высокая печать тушью `#16120d`, сургуч `#9c221a` и берлинская лазурь `#254f9c`.
-- **Zero-FOUC**: синхронный inline-скрипт в `nuxt.config.ts` (`app.head.script`, `tagPosition: 'head'`) выставляет `data-theme` и `meta[name="theme-color"]` до первого рендера `<body>`.
+Единая темная палитра **Noir** ("Полночный гримуар"): тушь `#040302`, базальт `#13110e / #1a1713 / #221e18`, пергамент `#f3e7d1`, окисленная латунь `#d4922a`.
 
 ### Правило цвета `75 / 20 / 5`
 

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ArrowUpRight, Moon, Search, Sun } from '@lucide/vue'
+import { ArrowUpRight, Search } from '@lucide/vue'
 
 const route = useRoute()
-const { theme, setTheme } = useTheme()
 </script>
 
 <template>
@@ -22,39 +21,12 @@ const { theme, setTheme } = useTheme()
             <span class="brand__title">LOCK<span class="brand__plus">+</span></span>
           </NuxtLink>
 
-          <div class="site-header__actions">
-            <div class="theme-switch" role="group" aria-label="Оформление издания">
-              <button
-                type="button"
-                class="theme-switch__btn"
-                :class="{ 'theme-switch__btn--active': theme === 'noir' }"
-                :aria-pressed="theme === 'noir'"
-                aria-label="Полночная тушь"
-                title="Полночная тушь (тёмная)"
-                @click="setTheme('noir')"
-              >
-                <Moon :size="13" :stroke-width="2.1" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                class="theme-switch__btn"
-                :class="{ 'theme-switch__btn--active': theme === 'broadsheet' }"
-                :aria-pressed="theme === 'broadsheet'"
-                aria-label="Утренний вестник"
-                title="Утренний вестник (светлая)"
-                @click="setTheme('broadsheet')"
-              >
-                <Sun :size="13" :stroke-width="2.1" aria-hidden="true" />
-              </button>
-            </div>
-
-            <nav v-if="route.path !== '/'" class="site-nav" aria-label="Основная навигация">
-              <UiButton to="/" variant="secondary" size="sm">
-                <Search :size="14" :stroke-width="2.1" aria-hidden="true" />
-                <span>Новый матч</span>
-              </UiButton>
-            </nav>
-          </div>
+          <nav v-if="route.path !== '/'" class="site-nav" aria-label="Основная навигация">
+            <UiButton to="/" variant="secondary" size="sm">
+              <Search :size="14" :stroke-width="2.1" aria-hidden="true" />
+              <span>Новый матч</span>
+            </UiButton>
+          </nav>
         </div>
       </div>
       <div class="deco-rule" aria-hidden="true">
@@ -184,17 +156,6 @@ const { theme, setTheme } = useTheme()
       min-height: 58px;
     }
   }
-
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-xs);
-    margin-left: auto;
-
-    @include bp-sm {
-      gap: var(--space-sm);
-    }
-  }
 }
 
 .brand {
@@ -216,44 +177,6 @@ const { theme, setTheme } = useTheme()
 
   &__plus {
     color: var(--color-border-brass);
-  }
-}
-
-.theme-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  background: var(--color-bg-inset);
-  border: var(--border-control);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-ink-xs);
-
-  &__btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 28px;
-    padding: 0 var(--space-xs);
-    border: 1px solid transparent;
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--color-text-secondary);
-    transition:
-      background-color var(--transition-fast),
-      color var(--transition-fast);
-
-    @include focus-ring;
-
-    &:hover:not(&--active) {
-      color: var(--color-text-primary);
-      background: var(--color-bg-hover);
-    }
-
-    &--active {
-      background: var(--color-caption-bg);
-      color: var(--color-caption-fg);
-      border-color: var(--color-border-ink);
-    }
   }
 }
 
