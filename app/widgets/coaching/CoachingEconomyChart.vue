@@ -638,7 +638,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   &__axis {
     fill: var(--color-text-muted);
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: var(--text-sm);
 
     @include bp-sm {
       font-size: var(--text-2xs);

@@ -350,7 +350,7 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
 }
 
 .map-base-arc {
-  stroke: #f3e7d1;
+  stroke: var(--color-text-primary);
   stroke-width: 6.5;
   stroke-linecap: butt;
   opacity: 0.88;
@@ -363,19 +363,19 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
 
   &--team0,
   &--lane-yellow {
-    fill: #e69b2a;
-    stroke: #e69b2a;
+    fill: var(--color-team-amber);
+    stroke: var(--color-team-amber);
   }
 
   &--team1,
   &--lane-blue {
-    fill: #7da6ff;
-    stroke: #7da6ff;
+    fill: var(--color-team-sapphire-bright);
+    stroke: var(--color-team-sapphire-bright);
   }
 
   &--lane-green {
-    fill: #7fc136;
-    stroke: #7fc136;
+    fill: var(--color-vitality);
+    stroke: var(--color-vitality);
   }
 
   &--guardian,
@@ -391,34 +391,34 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
 
   &--shrine {
     fill: var(--color-art-well);
-    stroke: #f3e7d1;
+    stroke: var(--color-text-primary);
     stroke-width: 2;
   }
 
   &--core {
-    fill: #f3e7d1;
+    fill: var(--color-text-primary);
     stroke: var(--color-art-well);
     stroke-width: 1.8;
   }
 
   &--core-team0 {
-    stroke: #e69b2a;
+    stroke: var(--color-team-amber);
   }
 
   &--core-team1 {
-    stroke: #7da6ff;
+    stroke: var(--color-team-sapphire-bright);
   }
 
   &--fallen {
     fill: var(--color-art-well);
-    stroke: rgb(243 231 209 / 40%);
+    stroke: var(--color-border-strong);
     opacity: 0.35;
   }
 }
 
 .map-kill-ping {
-  fill: rgb(217 74 68 / 26%);
-  stroke: #ff6961;
+  fill: var(--color-status-danger-soft);
+  stroke: var(--color-status-danger);
   stroke-width: 2;
 }
 
@@ -450,8 +450,8 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
   padding: 0;
   border-radius: 50%;
   overflow: hidden;
-  border: 2px solid #f3e7d1;
-  box-shadow: 0 0 0 1.5px #040302, 2px 2px 0 #040302;
+  border: 2px solid var(--color-text-primary);
+  box-shadow: 0 0 0 1.5px var(--color-ink-shadow), var(--shadow-ink-xs);
   background: var(--color-art-well);
   transform: translate(-50%, -50%);
   transition:
@@ -468,11 +468,11 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
   }
 
   &--amber {
-    border-color: #f0a12d;
+    border-color: var(--color-team-amber);
   }
 
   &--sapphire {
-    border-color: #88b0ff;
+    border-color: var(--color-team-sapphire-bright);
   }
 
   &--dead {
@@ -486,7 +486,7 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
 
   &--focused {
     z-index: var(--z-sticky);
-    border-color: #5ce6c6;
+    border-color: var(--color-soul);
     transform: translate(-50%, -50%) scale(1.24);
   }
 }

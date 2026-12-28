@@ -101,12 +101,11 @@ withDefaults(
     display: inline-flex;
     align-items: center;
     gap: var(--space-3xs);
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: var(--text-2xs);
     font-weight: 500;
     line-height: 1.3;
     color: var(--color-text-muted);
-    letter-spacing: 0.03em;
   }
 
   &__hint-text {
@@ -139,8 +138,8 @@ withDefaults(
 
   &--lg .ui-stat__value {
     font-family: var(--font-display);
-    font-size: var(--text-xl);
-    line-height: 1.05;
+    font-size: var(--text-lg);
+    line-height: 1.1;
   }
 
   &--soul .ui-stat__value {

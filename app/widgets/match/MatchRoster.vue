@@ -20,11 +20,13 @@ const props = withDefaults(
     ratings?: PlayerPerformanceRating[]
     loadingAccountId?: number | null
     compact?: boolean
+    embedded?: boolean
   }>(),
   {
     ratings: () => [],
     loadingAccountId: null,
     compact: false,
+    embedded: false,
   },
 )
 
@@ -117,7 +119,11 @@ function handleSelect(accountId: number) {
 </script>
 
 <template>
-  <section class="match-roster" aria-labelledby="match-roster-heading">
+  <section
+    class="match-roster"
+    :class="{ 'match-roster--embedded': embedded }"
+    :aria-labelledby="embedded ? undefined : 'match-roster-heading'"
+  >
     <!-- Compact quick-switcher (used in rail or collapsed state) -->
     <div v-if="compact || (selectedAccountId !== null && !isExpanded)" class="match-roster-bar">
       <div class="match-roster-bar__head">
@@ -192,9 +198,9 @@ function handleSelect(accountId: number) {
 
     <!-- Full 2-faction dossier roster -->
     <template v-else>
-      <header class="match-roster__header">
+      <header v-if="!embedded" class="match-roster__header">
         <div class="match-roster__titles">
-          <span class="match-roster__eyebrow">ФИГУРАНТЫ ДЕЛА · КЛИКНИТЕ ДЛЯ ДОСЬЕ</span>
+          <span class="match-roster__eyebrow">КЛИКНИТЕ ПО ГЕРОЮ ДЛЯ ДОСЬЕ</span>
           <h2 id="match-roster-heading" class="match-roster__title">
             {{ selectedAccountId === null ? 'Состав и оценки матча' : 'Состав матча' }}
           </h2>
@@ -293,10 +299,11 @@ function handleSelect(accountId: number) {
                       {{ loadingAccountId === entry.player.accountId ? 'Анализ...' : 'Выбран' }}
                     </UiBadge>
                   </span>
-                  <span class="match-roster-player__persona">{{ entry.player.personaName }}</span>
+                  <span class="match-roster-player__persona" :title="entry.player.personaName">{{ entry.player.personaName }}</span>
                   <span
                     v-if="entry.rating?.isRuiner && entry.rating.ruinReasons[0]"
                     class="match-roster-player__ruin-note"
+                    :title="`Просадка: ${entry.rating.ruinReasons.join(' · ')}`"
                   >
                     Просадка: {{ entry.rating.ruinReasons[0] }}
                   </span>
@@ -424,12 +431,7 @@ function handleSelect(accountId: number) {
   }
 
   &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
+    @include type-section-title;
   }
 
   &__teams {
@@ -602,6 +604,14 @@ function handleSelect(accountId: number) {
   padding: var(--space-md);
   border-top-width: 3px;
 
+  .match-roster--embedded & {
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-subtle);
+    border-top-width: 3px;
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+  }
+
   &--amber {
     border-top-color: var(--color-team-amber);
   }
@@ -621,10 +631,8 @@ function handleSelect(accountId: number) {
   }
 
   &__name {
-    font-family: var(--font-display);
     font-size: var(--text-base);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
 
   &__list {
@@ -721,13 +729,7 @@ function handleSelect(accountId: number) {
   }
 
   &__hero {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: var(--text-sm);
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
-
+    @include type-card-title;
     @include truncate;
   }
 

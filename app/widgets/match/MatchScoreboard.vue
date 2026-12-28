@@ -18,14 +18,22 @@ import {
   verdictToBadgeTone,
 } from '~/utils/formatters'
 
-const props = defineProps<{
-  overview: MatchOverviewSummary
-  players: MatchRosterPlayer[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    overview: MatchOverviewSummary
+    players: MatchRosterPlayer[]
+    embedded?: boolean
+  }>(),
+  {
+    embedded: false,
+  },
+)
 
 const emit = defineEmits<{
   selectPlayer: [accountId: number]
 }>()
+
+const UiPanelComp = resolveComponent('UiPanel')
 
 type ColumnGroupKey = 'rating' | 'combat' | 'economy' | 'objectives'
 
@@ -312,12 +320,12 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 </script>
 
 <template>
-  <UiPanel
-    title="Сводная ведомость всех 12 игроков"
-    caption="SCOREBOARD"
-    heading-id="match-scoreboard-heading"
+  <component
+    :is="embedded ? 'div' : UiPanelComp"
+    :class="embedded ? 'scoreboard-embedded' : undefined"
+    v-bind="embedded ? {} : { title: 'Статистика игроков', caption: 'СТАТИСТИКА', headingId: 'match-scoreboard-heading' }"
   >
-    <template #actions>
+    <template v-if="!embedded" #actions>
       <UiSegmented
         v-model="activeGroup"
         :options="groupOptions"
@@ -325,6 +333,15 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
         size="sm"
       />
     </template>
+
+    <div v-if="embedded" class="scoreboard-embedded__toolbar">
+      <UiSegmented
+        v-model="activeGroup"
+        :options="groupOptions"
+        legend="Группы колонок таблицы игроков"
+        size="sm"
+      />
+    </div>
 
     <div
       class="scoreboard-wrap"
@@ -397,7 +414,10 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                 </span>
                 <span class="scoreboard-hero-btn__info">
                   <span class="scoreboard-hero-btn__name">{{ row.player.hero.name }}</span>
-                  <span class="scoreboard-hero-btn__sub">
+                  <span
+                    class="scoreboard-hero-btn__sub"
+                    :title="`${row.player.personaName} · ${formatTeamName(row.player.team)}`"
+                  >
                     {{ row.player.personaName }} · {{ formatTeamName(row.player.team) }}
                   </span>
                 </span>
@@ -475,10 +495,21 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
         </tbody>
       </table>
     </div>
-  </UiPanel>
+  </component>
 </template>
 
 <style lang="scss" scoped>
+.scoreboard-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+
+  &__toolbar {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
 .scoreboard-wrap {
   width: 100%;
   overflow-x: auto;
@@ -623,12 +654,8 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
   }
 
   &__name {
-    font-family: var(--font-display);
-    font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
+    @include type-card-title;
+
     transition: color var(--transition-fast);
 
     @include truncate;

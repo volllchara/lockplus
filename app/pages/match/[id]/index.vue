@@ -295,6 +295,12 @@ function handleFocusWindow(payload: { startTimeS: number, endTimeS: number, view
 
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
 
+const rosterViewMode = ref<'teams' | 'table'>('teams')
+const rosterViewOptions = [
+  { value: 'teams', label: 'Команды' },
+  { value: 'table', label: 'Таблица' },
+]
+
 const groupMode = ref<'stage' | 'order'>('stage')
 
 const activeTab = computed<AnalysisTabKey>({
@@ -359,7 +365,7 @@ useHead(() => ({
       <div class="match-bar__top">
         <div class="match-bar__title-group">
           <h1 class="match-bar__title">
-            ДЕЛО #{{ roster?.matchId ?? matchIdParam }}
+            Дело #{{ roster?.matchId ?? matchIdParam }}
           </h1>
         </div>
 
@@ -437,9 +443,43 @@ useHead(() => ({
       </template>
     </UiState>
 
-    <!-- Step 1: No player selected -> Full 3-Act Chronicle & Match Overview -->
+    <!-- Step 1: No player selected -> Unified Match Overview -->
     <template v-else-if="roster && !selectedAccountId">
       <template v-if="roster.overview">
+        <UiPanel
+          title="Состав и оценки матча"
+          subtitle="Кликните по игроку, чтобы открыть персональное досье, коучинг и разбор билда"
+          caption="СОСТАВ"
+          heading-id="match-roster-heading"
+        >
+          <template #actions>
+            <UiSegmented
+              v-model="rosterViewMode"
+              :options="rosterViewOptions"
+              legend="Формат отображения состава матча"
+              size="sm"
+            />
+          </template>
+
+          <MatchRoster
+            v-if="rosterViewMode === 'teams'"
+            :players="roster.players"
+            :winning-team="roster.winningTeam"
+            :selected-account-id="selectedAccountId"
+            :ratings="roster.overview.ratings"
+            embedded
+            @select="selectPlayer"
+          />
+
+          <MatchScoreboard
+            v-else
+            :overview="roster.overview"
+            :players="roster.players"
+            embedded
+            @select-player="selectPlayer"
+          />
+        </UiPanel>
+
         <MatchVerdictPanel
           :overview="roster.overview"
           :players="roster.players"
@@ -455,14 +495,6 @@ useHead(() => ({
           />
         </div>
 
-        <MatchRoster
-          :players="roster.players"
-          :winning-team="roster.winningTeam"
-          :selected-account-id="selectedAccountId"
-          :ratings="roster.overview.ratings"
-          @select="selectPlayer"
-        />
-
         <MatchReplayPanel
           :interactions="replayData"
           :loading="replayLoading"
@@ -472,12 +504,6 @@ useHead(() => ({
           :focused-window="focusedWindow"
           @select-player="selectPlayer"
           @retry="retryReplay"
-        />
-
-        <MatchScoreboard
-          :overview="roster.overview"
-          :players="roster.players"
-          @select-player="selectPlayer"
         />
       </template>
 
@@ -682,14 +708,9 @@ useHead(() => ({
   }
 
   &__title {
-    @include tabular-nums;
+    @include type-page-title;
 
-    font-family: var(--font-display);
-    font-size: var(--text-xl);
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    line-height: 1.05;
-    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
   }
 
   &__rank-seal {

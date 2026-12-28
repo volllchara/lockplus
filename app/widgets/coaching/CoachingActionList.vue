@@ -92,21 +92,15 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
     @include tabular-nums;
 
     font-family: var(--font-display);
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     font-weight: 700;
     line-height: 1;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     color: var(--color-brass-text);
   }
 
   &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    line-height: 1.25;
-    color: var(--color-text-primary);
+    @include type-card-title;
   }
 
   &__evidence {

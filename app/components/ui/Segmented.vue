@@ -149,18 +149,15 @@ function onKeydown(event: KeyboardEvent, index: number) {
       border-radius: 4px 8px 0 0;
       background: var(--color-bg-elevated);
       color: var(--color-text-secondary);
-      font-family: var(--font-display);
-      font-size: var(--text-2xs);
+      font-size: var(--text-xs);
       font-weight: 600;
-      letter-spacing: 0.02em;
-      text-transform: uppercase;
+      letter-spacing: 0.01em;
 
       @include bp-sm {
         height: var(--control-md);
         padding: 0 var(--space-md);
         border-radius: 5px 10px 0 0;
         font-size: var(--text-sm);
-        letter-spacing: 0.05em;
       }
 
       &:hover:not(.ui-segmented__btn--active) {

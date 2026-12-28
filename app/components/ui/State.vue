@@ -141,12 +141,7 @@ withDefaults(
   }
 
   &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
+    @include type-section-title;
   }
 
   &__desc {

@@ -220,3 +220,49 @@ Previous `LOCK+` styling relied on generic dark SaaS cards (`1px` translucent bo
 
 - Positive: Distinctive, accessible, WCAG 2.2 AA-compliant dual-theme UI with Zero-FOUC, Zero-CLS geometry, Curiosity Shop artifact cards, 3-act match chronicle, and engraved SVG charts.
 - Trade-offs / Risks: Any future component MUST consume semantic tokens (`--color-*-text`, `--color-art-well`, `--border-ink`) instead of raw colors or light-mode-hostile translucent fills so neither `noir` nor `broadsheet` regresses.
+
+
+---
+
+## ADR-0007: Unified Typography System, Border Simplification, Match Overview Consolidation, and Analytical Copy Standards
+
+- **Date**: 2026-12-29
+- **Status**: accepted
+- **Scope**: `app/assets/scss/_tokens.scss`, `app/assets/scss/_mixins.scss`, `app/components/ui/*`, `app/components/TeamLogo.vue`, `app/layouts/default.vue`, `app/pages/index.vue`, `app/pages/match/[id]/index.vue`, `app/widgets/{match,coaching,build,threats}/*`
+- **Supersedes**: partially supersedes ADR-0006 (replaces uppercase display headings/badges/tabs, `4px double` rules, and the 3-act Match Overview storyboard with a unified typography scale, subtle dividers, and consolidated overview)
+
+### Context
+
+Visual and code audits across `/match/[id]` (overview and player dossier) and the design system revealed recurring usability, layout, and consistency issues:
+1. **Inconsistent typography and uppercase scatter**: 74% of `font-size` declarations clustered at `12-13px`, condensed `Oswald` (`--font-display`) was used at `12-14px` for hero/item names and card titles, and 34 scattered `text-transform: uppercase` rules produced mismatched casing side by side (e.g., `ПОБЕДА` vs `Поражение`, uppercase tabs vs sentence-case segmented controls, uppercase hero names in roster vs sentence-case in replay).
+2. **Dossier rail and asset defects**: `.workspace__rail` with `max-height` + `overflow-y: auto` created an unwanted internal scrollbar and crushed `<UiButton>` (`flex-shrink: 1`); dossier status badges stacked vertically in a narrow column; `teamsapphire.webp` (Archmother) carried `184px` left and `89px` vertical transparent margins in its `2735x870` source canvas compared to tight-cropped `teamamber.webp` (Hidden King); `4px double` borders remained in 10 places after being removed from the header and footer.
+3. **Overloaded Match Overview & theatrical copy**: `/match/[id]` spanned 5 sections (~5000px) with 3-4 repetitions of the 12-player list, an unbalanced 3-act grid leaving a ~420px empty gap on the first screen, 5 repetitive jump-to-chart CTAs, mixed Russian/English panel captions (`MATCH REPLAY`, `SCOREBOARD`), theatrical copy (`Ритуал линий`, `Гравюра`, `Ведомость`, `Архивное досье`, `6 осей`, `Засечки`), 15 hardcoded hex values in `MatchReplayMap.vue`, a specificity bug misaligning `MatchReplayTabs` table headers, and an unclipped `.replay-right-col__inner` extending page scrollHeight 68px past the footer.
+
+### Decision
+
+1. **Unified Typography System & Case Discipline**:
+   - Font roles MUST stay separated: `--font-display` (`Oswald`) ONLY for `h1`/`h2` titles and focal numeric KPIs (`99/99`, `85/100`, `S+`); `--font-sans` (`IBM Plex Sans`) for all controls, card titles, hero/item names, badges, and body text; `--font-mono` (`IBM Plex Mono` + `tabular-nums`) for numbers, timings, and micro-eyebrows.
+   - `text-transform: uppercase` MUST be restricted to micro-captions (`@mixin caption-plate`), eyebrows (`@mixin eyebrow-label`), SVG chart phase labels, item category hood bars, and the faction logotype fallback (plus natural acronyms like `MVP`, `SVP`, `S+`, `K/D/A`, `LOCK+`). All `h1`/`h2`, card titles, buttons, tabs, badges, hero names, and item names MUST use Sentence case.
+   - Components SHOULD reuse `@mixin type-page-title`, `@mixin type-section-title`, and `@mixin type-card-title` from `_mixins.scss` and semantic `--text-*` tokens (no hardcoded `px` font sizes).
+2. **Borders, Layout & Asset Hygiene**:
+   - `4px double` dividers MUST NOT be used; internal section dividers MUST use `1px solid var(--color-border-subtle)`. Nested blocks inside narrow cards (such as `MatchHeroDossier`) SHOULD rely on `--color-bg-inset` surface contrast rather than stacked full-box borders.
+   - `UiButton` MUST set `flex-shrink: 0`. `.workspace__rail` MUST NOT introduce an internal scrollport. Dossier status badges MUST render in a full-width horizontal row below hero identity.
+   - `TeamLogo.vue` MUST compensate for `teamsapphire.webp` transparent margins via CSS mask geometry (`aspect-ratio: 2387 / 692`, `mask-size: 114.58% 125.72%`, `mask-position: 52.87% 50%`) so alignment survives `pnpm assets:sync` and CDN fallback.
+   - Truncated single-line roster/scoreboard text (e.g., `.match-roster-player__ruin-note`, persona names) MUST keep `@include truncate` for uniform row height AND provide full text on hover via `:title`.
+   - `.replay-right-col__inner` MUST clip overflow (`overflow: hidden`) on `bp-lg` so inner scroll areas never extend document scrollHeight past the footer. `MatchReplayMap.vue` MUST consume semantic color tokens from `_tokens.scss`.
+3. **Match Overview Consolidation & Dossier Tab Order**:
+   - Match Overview (`/match/[id]`) MUST present 4 cohesive `UiPanel` sections: (1) unified `Состав и оценки матча` with `Команды | Таблица` switch (`MatchRoster` + `MatchScoreboard`), (2) `Итоги и ключевые факторы` (`MatchVerdictPanel` with equal-height `MVP / SVP / Низкий импакт` row above `Ключевые факторы` and `Сравнение команд` + `Лайнинг (0-9 мин)`), (3) `Перевес по душам` (`MatchTimelineChart` with clickable team-colored event chips), and (4) `Реплей и хронология событий` (`MatchReplayPanel` with `6 | 6` hero-name strip and right-aligned sticky stats headers).
+   - Jump-to-chart CTAs in `MatchVerdictPanel` MUST render only for causes anchored to a real time window (`turning_point`, `laning`, `mid_boss`).
+   - Dossier analysis tabs MUST be ordered: `Коучинг` (default when available) -> `Угрозы и враги` -> `Билд и закупка`.
+4. **Analytical Copy Standards**:
+   - All panel captions and headings MUST use consistent, concise Russian analytical terminology (no mixed English captions like `MATCH REPLAY` / `SCOREBOARD`, no theatrical labels like `Хроника в 3 актах`, `Ритуал линий`, `Вердикт патрона`, `Гравюра`, `Фигуранты дела`, `Ведомость`, `Архивное досье`, no `"6 осей"` / `"ОСЬ I..V"` coaching jargon, and `"Пороги"` instead of `"Засечки"`).
+
+### Alternatives Considered
+
+- **Option A (Keep uppercase on `h1`/`h2` panel titles)**: preserves a poster-like header tone, but keeps visual tension between display uppercase headers and sentence-case UI controls/cards.
+- **Option B (Selected - Sentence case everywhere except micro-captions/eyebrows)**: creates one unambiguous typographic rule across all pages, primitives, and widgets, reducing visual noise and improving Cyrillic readability.
+
+### Consequences
+
+- Positive: Consistent typography and casing across the entire app, immediate hero selection on the first screen of Match Overview, eliminated layout/scroll/alignment bugs, and cleaner analytical tone.
+- Trade-offs / Risks: New UI components and widgets MUST follow the semantic type mixins and casing rules rather than introducing ad-hoc `Oswald` or `text-transform: uppercase` rules.

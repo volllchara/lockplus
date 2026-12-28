@@ -117,10 +117,8 @@ const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
   }
 
   &--primary {
-    font-family: var(--font-display);
     font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0.01em;
     color: var(--color-stamp-gold-fg);
     background: var(--color-stamp-gold-bg);
     border-color: var(--color-border-ink);

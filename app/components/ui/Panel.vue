@@ -192,17 +192,12 @@ withDefaults(
   }
 
   &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    line-height: 1.15;
-    color: var(--color-text-primary);
+    @include type-section-title;
   }
 
   &__subtitle {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    line-height: 1.45;
     color: var(--color-text-muted);
   }
 

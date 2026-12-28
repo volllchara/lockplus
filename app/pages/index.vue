@@ -147,9 +147,8 @@ const heroStrips = HERO_STRIPS
     font-family: var(--font-display);
     font-size: var(--text-hero);
     font-weight: 700;
-    line-height: 1.02;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    line-height: 1.06;
+    letter-spacing: 0.015em;
     color: var(--color-text-primary);
   }
 
@@ -378,13 +377,10 @@ const heroStrips = HERO_STRIPS
   }
 
   &__name {
-    font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: 600;
     color: var(--color-art-well-fg);
-    line-height: 1.1;
+    line-height: 1.2;
 
     @include truncate;
   }

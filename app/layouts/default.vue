@@ -265,9 +265,8 @@ const route = useRoute()
     gap: var(--space-3xs);
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: 500;
+    letter-spacing: 0.03em;
     color: var(--color-text-muted);
     border-radius: var(--radius-xs);
     transition: color var(--transition-fast);

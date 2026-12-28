@@ -120,10 +120,8 @@ watch(
 
 onBeforeUnmount(stopPlayback)
 
-const orderedStripPlayers = computed(() => [
-  ...props.players.filter(p => p.team === 0),
-  ...props.players.filter(p => p.team === 1),
-])
+const team0StripPlayers = computed(() => props.players.filter(p => p.team === 0))
+const team1StripPlayers = computed(() => props.players.filter(p => p.team === 1))
 
 const laneByAccount = computed(() => {
   const map = new Map<number, number>()
@@ -261,8 +259,8 @@ function onScrubberInput(event: Event) {
 <template>
   <UiPanel
     v-if="interactions || loading || error"
-    title="Тактический стол реплея и хронология событий"
-    caption="MATCH REPLAY"
+    title="Реплей и хронология событий"
+    caption="РЕПЛЕЙ"
     heading-id="match-replay-heading"
     padding="md"
   >
@@ -289,44 +287,54 @@ function onScrubberInput(event: Event) {
 
     <template v-else-if="interactions">
       <div class="replay-strip" role="group" aria-label="Игроки матча - фильтр на карте и в событиях">
-        <button
-          v-for="p in orderedStripPlayers"
-          :key="p.accountId"
-          type="button"
-          class="strip-tile"
-          :class="[
-            `strip-tile--${laneToneClass(p.accountId)}`,
-            p.team === 0 ? 'strip-tile--amber' : 'strip-tile--sapphire',
-            {
-              'strip-tile--active': focusedHeroId === p.accountId,
-              'strip-tile--dead': aliveMap.get(p.accountId) === false,
-            },
+        <div
+          v-for="group in [
+            { id: 0 as const, mod: 'amber', players: team0StripPlayers },
+            { id: 1 as const, mod: 'sapphire', players: team1StripPlayers },
           ]"
-          :aria-pressed="focusedHeroId === p.accountId"
-          :aria-label="`${p.hero.name} (${p.personaName}), ${formatTeamName(p.team)}${aliveMap.get(p.accountId) === false ? ', в таверне' : ''}`"
-          :title="`${p.hero.name} (${p.personaName}) - клик для фильтра на карте и в событиях`"
-          @click="toggleFocusHero(p.accountId)"
+          :key="group.id"
+          class="replay-strip__group"
+          :class="`replay-strip__group--${group.mod}`"
         >
-          <span class="strip-tile__avatar-wrap">
-            <img
-              v-if="p.hero.cardImage || p.hero.smallImage"
-              class="strip-tile__avatar"
-              :src="p.hero.cardImage || p.hero.smallImage"
-              alt=""
-              aria-hidden="true"
-              width="28"
-              height="34"
-              loading="lazy"
-            >
-            <Skull
-              v-if="aliveMap.get(p.accountId) === false"
-              class="strip-tile__skull"
-              :size="12"
-              aria-hidden="true"
-            />
-          </span>
-          <span class="strip-tile__name">{{ p.personaName }}</span>
-        </button>
+          <button
+            v-for="p in group.players"
+            :key="p.accountId"
+            type="button"
+            class="strip-tile"
+            :class="[
+              `strip-tile--${laneToneClass(p.accountId)}`,
+              `strip-tile--${group.mod}`,
+              {
+                'strip-tile--active': focusedHeroId === p.accountId,
+                'strip-tile--dead': aliveMap.get(p.accountId) === false,
+              },
+            ]"
+            :aria-pressed="focusedHeroId === p.accountId"
+            :aria-label="`${p.hero.name} (${p.personaName}), ${formatTeamName(p.team)}${aliveMap.get(p.accountId) === false ? ', в таверне' : ''}`"
+            :title="`${p.hero.name} (${p.personaName}) - клик для фильтра на карте и в событиях`"
+            @click="toggleFocusHero(p.accountId)"
+          >
+            <span class="strip-tile__avatar-wrap">
+              <img
+                v-if="p.hero.cardImage || p.hero.smallImage"
+                class="strip-tile__avatar"
+                :src="p.hero.cardImage || p.hero.smallImage"
+                alt=""
+                aria-hidden="true"
+                width="28"
+                height="34"
+                loading="lazy"
+              >
+              <Skull
+                v-if="aliveMap.get(p.accountId) === false"
+                class="strip-tile__skull"
+                :size="12"
+                aria-hidden="true"
+              />
+            </span>
+            <span class="strip-tile__name">{{ p.hero.name }}</span>
+          </button>
+        </div>
       </div>
 
       <div class="replay-workspace">
@@ -430,15 +438,22 @@ function onScrubberInput(event: Event) {
 <style lang="scss" scoped>
 .replay-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2xs);
-
-  @include bp-sm {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+  grid-template-columns: 1fr;
+  gap: var(--space-sm);
 
   @include bp-lg {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md);
+  }
+
+  &__group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2xs);
+
+    @include bp-sm {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
   }
 }
 
@@ -567,6 +582,7 @@ function onScrubberInput(event: Event) {
     @include bp-lg {
       position: absolute;
       inset: 0;
+      overflow: hidden;
     }
   }
 }

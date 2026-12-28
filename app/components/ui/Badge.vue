@@ -101,12 +101,10 @@ withDefaults(
     }
   }
 
-  // Wax / Ink Stamp (5% focal stamps: MVP, SVP, S+..F, Low Impact)
+  // Wax / Ink Stamp (focal stamps: MVP, SVP, S+..F, Low Impact)
   &--stamp {
-    font-family: var(--font-display);
     font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     border: var(--border-ink);
     box-shadow: var(--shadow-ink-xs);
     color: var(--color-stamp-neutral-fg);

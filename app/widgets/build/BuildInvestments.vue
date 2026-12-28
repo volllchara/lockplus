@@ -184,14 +184,11 @@ function barPct(souls: number): number {
   }
 
   &__name {
+    @include type-card-title;
+
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
 
   &__meta-share {

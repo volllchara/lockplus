@@ -248,6 +248,22 @@ function onChartKeydown(event: KeyboardEvent) {
   isHovering.value = true
 }
 
+function focusEventTime(timeS: number) {
+  if (!chart.value || chart.value.mapped.length === 0)
+    return
+  let bestIdx = 0
+  let bestDist = Infinity
+  for (const pt of chart.value.mapped) {
+    const dist = Math.abs(pt.timeS - timeS)
+    if (dist < bestDist) {
+      bestDist = dist
+      bestIdx = pt.idx
+    }
+  }
+  activeIdx.value = bestIdx
+  isHovering.value = false
+}
+
 function formatDiffLeader(diff: number): string {
   if (diff === 0)
     return 'Равенство'
@@ -260,7 +276,7 @@ function formatDiffLeader(diff: number): string {
 
 <template>
   <UiPanel
-    title="Гравюра перевеса по душам"
+    title="Перевес по душам"
     caption="ТАЙМЛАЙН"
     heading-id="match-timeline-heading"
   >
@@ -553,13 +569,22 @@ function formatDiffLeader(diff: number): string {
             :key="`${ev.kind}-${ev.timeS}-${idx}`"
             class="timeline-events__item"
           >
-            <UiBadge
-              :variant="ev.kind === 'rejuvenator_steal' ? 'stamp' : 'tag'"
-              :tone="ev.kind === 'rejuvenator_steal' ? 'danger' : ev.kind === 'mid_boss' ? 'accent' : 'neutral'"
-              size="sm"
+            <button
+              type="button"
+              class="timeline-events__chip"
+              :class="[
+                ev.team === 0 ? 'timeline-events__chip--amber' : ev.team === 1 ? 'timeline-events__chip--sapphire' : '',
+                {
+                  'timeline-events__chip--danger': ev.kind === 'rejuvenator_steal',
+                  'timeline-events__chip--accent': ev.kind === 'mid_boss',
+                },
+              ]"
+              @click="focusEventTime(ev.timeS)"
             >
-              {{ formatDuration(ev.timeS) }} · {{ ev.label }}
-            </UiBadge>
+              <span class="timeline-events__dot" aria-hidden="true" />
+              <span class="timeline-events__time">{{ formatDuration(ev.timeS) }}</span>
+              <span class="timeline-events__label">{{ ev.label }}</span>
+            </button>
           </li>
         </ul>
       </template>
@@ -807,7 +832,7 @@ function formatDiffLeader(diff: number): string {
   &__axis {
     fill: var(--color-text-muted);
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: var(--text-sm);
 
     @include bp-sm {
       font-size: var(--text-2xs);
@@ -958,6 +983,62 @@ function formatDiffLeader(diff: number): string {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2xs);
+
+  &__chip {
+    @include tabular-nums;
+
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: 4px var(--space-xs);
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+    font-size: var(--text-2xs);
+    color: var(--color-text-secondary);
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast);
+
+    @include focus-ring;
+
+    &:hover {
+      background: var(--color-bg-hover);
+      border-color: var(--color-border-default);
+      color: var(--color-text-primary);
+    }
+
+    &--accent {
+      border-color: var(--color-weapon-border);
+    }
+
+    &--danger {
+      border-color: var(--color-status-danger-border);
+      color: var(--color-danger-text);
+    }
+  }
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+    flex-shrink: 0;
+  }
+
+  &__chip--amber &__dot {
+    background: var(--color-team-amber);
+  }
+
+  &__chip--sapphire &__dot {
+    background: var(--color-team-sapphire);
+  }
+
+  &__time {
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
 }
 
 .economy-view {
@@ -995,12 +1076,7 @@ function formatDiffLeader(diff: number): string {
   }
 
   &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
+    @include type-card-title;
   }
 
   &__sides {

@@ -25,7 +25,7 @@ const eventFilter = ref<string>('all')
 
 const tabOptions = [
   { value: 'events', label: 'Хроника' },
-  { value: 'stats', label: 'Ведомость' },
+  { value: 'stats', label: 'Показатели' },
   { value: 'networth', label: 'Души' },
 ]
 
@@ -587,10 +587,7 @@ const liveTeamTotals = computed(() => {
 
   &__verb {
     color: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    font-size: var(--text-xs);
   }
 
   &__asset-well {
@@ -667,11 +664,15 @@ const liveTeamTotals = computed(() => {
   th {
     @include eyebrow-label;
 
+    position: sticky;
+    top: 0;
+    z-index: 1;
     text-align: left;
     background: var(--color-bg-surface);
     border-bottom: 1px solid var(--color-border-subtle);
   }
 
+  th.replay-stats-table__num,
   &__num {
     @include tabular-nums;
 

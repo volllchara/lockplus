@@ -372,23 +372,14 @@ const formattedPickRate = computed(() => {
   }
 
   &__name {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    line-height: 1.2;
-    color: var(--color-text-primary);
+    @include type-card-title;
+
     min-width: 0;
   }
 
   &__pop-title {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
+    @include type-card-title;
+
     margin-bottom: var(--space-2xs);
   }
 

@@ -357,11 +357,10 @@ const rankSampleSub = computed(() => {
 
   &__hero {
     font-family: var(--font-display);
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    line-height: 1.05;
+    letter-spacing: 0.015em;
+    line-height: 1.15;
     color: var(--color-text-primary);
   }
 

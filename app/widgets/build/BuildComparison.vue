@@ -375,11 +375,7 @@ const actualGroups = computed(() =>
   }
 
   &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    @include type-section-title;
   }
 
   &__columns {
@@ -532,12 +528,7 @@ const actualGroups = computed(() =>
   }
 
   &__name {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
+    @include type-card-title;
   }
 
   &__meta {

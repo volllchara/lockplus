@@ -5,7 +5,7 @@ import type {
   PlayerPerformanceRating,
 } from '~~/shared/types/deadlock'
 import type { MeterSegment } from '~/components/ui/Meter.vue'
-import { AlertTriangle, ArrowRight, Award, Flame, ShieldAlert, TrendingUp } from '@lucide/vue'
+import { AlertTriangle, ArrowRight, Award, ShieldAlert, TrendingUp } from '@lucide/vue'
 import {
   formatDuration,
   formatDurationShort,
@@ -69,22 +69,14 @@ function focusForCause(category: MatchOverviewSummary['rootCausesByTeam'][0][num
   })
 }
 
-function focusTurningPoint() {
-  const tp = props.overview.turningPoint
-  if (tp) {
-    emit('focusWindow', {
-      startTimeS: tp.startTimeS,
-      endTimeS: tp.endTimeS,
-      view: 'timeline',
-    })
-    return
-  }
-  const maxS = props.overview.timeline.at(-1)?.timeS ?? 1800
-  emit('focusWindow', {
-    startTimeS: Math.round(maxS * 0.4),
-    endTimeS: Math.round(maxS * 0.7),
-    view: 'timeline',
-  })
+function canFocusCause(category: MatchOverviewSummary['rootCausesByTeam'][0][number]['category']): boolean {
+  if (category === 'turning_point')
+    return Boolean(props.overview.turningPoint)
+  if (category === 'laning')
+    return !props.overview.isBrawlMode && props.overview.lanes.length > 0
+  if (category === 'mid_boss')
+    return props.overview.events.some(e => e.kind === 'mid_boss' || e.kind === 'rejuvenator_steal')
+  return false
 }
 
 const losingTeam = computed<0 | 1>(() => (props.winningTeam === 0
@@ -130,22 +122,9 @@ const ratingByAccount = computed(() => {
   return map
 })
 
-const actOneSummary = computed(() => {
+const laningSummary = computed(() => {
   if (props.overview.isBrawlMode || props.overview.lanes.length === 0) {
-    const t0 = props.overview.teams[0]
-    const t1 = props.overview.teams[1]
-    const dmgLeader: 0 | 1 = t0.playerDamage >= t1.playerDamage
-      ? 0
-      : 1
-    const dmgDiff = Math.abs(t0.playerDamage - t1.playerDamage)
-    return {
-      isBrawl: true,
-      kicker: 'АКТ I · ТЕМП БОЯ И УРОН',
-      headline: `${formatTeamName(dmgLeader)} диктует темп (+${formatSouls(dmgDiff)} урона)`,
-      subline: `Hard CC: ${t0.hardCcSeconds} с против ${t1.hardCcSeconds} с · Таверна: ${formatDurationShort(t0.totalDeadTimeS)} vs ${formatDurationShort(t1.totalDeadTimeS)}`,
-      lanes: [] as typeof props.overview.lanes,
-      firstGuardianText: null as string | null,
-    }
+    return null
   }
 
   let team0Wins = 0
@@ -182,10 +161,8 @@ const actOneSummary = computed(() => {
     : `${formatTeamName(leaderTeam)} +${formatSoulsExact(Math.abs(totalDiff))} к 9:00`
 
   return {
-    isBrawl: false,
-    kicker: 'АКТ I · 00:00 - 09:00 · РИТУАЛ ЛИНИЙ',
     headline,
-    subline: `Счет линий: ${formatTeamName(0)} ${team0Wins} : ${team1Wins} ${formatTeamName(1)}`,
+    subline: `Линии: ${formatTeamName(0)} ${team0Wins} : ${team1Wins} ${formatTeamName(1)}`,
     lanes: props.overview.lanes,
     firstGuardianText: earliestGuardian
       ? `Первый Guardian: ${formatTeamName(earliestGuardian.team)} (${earliestGuardian.laneName}, ${formatDuration(earliestGuardian.timeS)})`
@@ -301,12 +278,11 @@ const comparisonBars = computed(() => {
 
 <template>
   <UiPanel
-    title="Хроника матча в 3 актах и ключевые факторы"
+    title="Итоги и ключевые факторы"
     :subtitle="overview.scenarioDetail"
     caption="СВОДКА МАТЧА"
     heading-id="match-verdict-heading"
     tone="accent"
-    halftone
   >
     <template #actions>
       <UiBadge variant="stamp" tone="accent" size="md">
@@ -323,131 +299,74 @@ const comparisonBars = computed(() => {
       </UiBadge>
     </template>
 
-    <!-- Upper Tier: 3-Act Comic Storyboard -->
-    <div class="verdict-acts">
-      <!-- Act I: Laning / Brawl Tempo -->
-      <article class="act-frame">
-        <span class="act-frame__caption">{{ actOneSummary.kicker }}</span>
-        <h3 class="act-frame__headline">
-          {{ actOneSummary.headline }}
-        </h3>
-        <p class="act-frame__sub">
-          {{ actOneSummary.subline }}
-        </p>
-
-        <ul v-if="actOneSummary.lanes.length > 0" class="act-lanes">
-          <li v-for="lane in actOneSummary.lanes" :key="lane.laneIndex" class="act-lanes__row">
-            <span class="act-lanes__name">{{ lane.laneName }}</span>
-            <span
-              class="act-lanes__diff"
-              :class="lane.winner === 0 ? 'act-lanes__diff--amber' : lane.winner === 1 ? 'act-lanes__diff--sapphire' : ''"
-            >
-              {{ lane.winner === null ? 'Ровно' : `${formatTeamName(lane.winner)} +${formatSouls(Math.abs(lane.netWorthDiffAt9m))}` }}
-            </span>
-          </li>
-        </ul>
-
-        <p v-if="actOneSummary.firstGuardianText" class="act-frame__foot-note">
-          {{ actOneSummary.firstGuardianText }}
-        </p>
-      </article>
-
-      <!-- Act II: Climax / Turning Point -->
-      <article class="act-frame act-frame--climax">
-        <span class="act-frame__caption act-frame__caption--brass">
-          <Flame :size="12" :stroke-width="2.2" aria-hidden="true" />
-          АКТ II · ПЕРЕЛОМ РИТУАЛА
-        </span>
-
-        <h3 class="act-frame__headline">
-          {{ overview.turningPoint ? `${overview.turningPoint.startMinute}-${overview.turningPoint.endMinute} мин · ${overview.scenarioLabel}` : overview.scenarioLabel }}
-        </h3>
-
-        <p class="act-frame__detail">
-          {{ overview.turningPoint?.summary || overview.scenarioDetail }}
-        </p>
-
-        <div class="act-frame__actions">
-          <UiButton variant="secondary" size="sm" @click="focusTurningPoint">
-            <span>Отметить на гравюре и реплее</span>
-            <ArrowRight :size="13" :stroke-width="2.2" aria-hidden="true" />
-          </UiButton>
-        </div>
-      </article>
-
-      <!-- Act III: Patron's Verdict (MVP / SVP / Low Impact) -->
-      <article class="act-frame act-frame--verdict">
-        <span class="act-frame__caption">АКТ III · ВЕРДИКТ ПАТРОНА</span>
-
-        <div v-if="highlightCards.length > 0" class="verdict-figures">
-          <div
-            v-for="card in highlightCards"
-            :key="card.key"
-            class="figure-card"
-            :class="`figure-card--${card.tone}`"
+    <!-- Upper Tier: Balanced Row of Key Players (MVP / SVP / Low Impact) -->
+    <div v-if="highlightCards.length > 0" class="verdict-figures">
+      <div
+        v-for="card in highlightCards"
+        :key="card.key"
+        class="figure-card"
+        :class="`figure-card--${card.tone}`"
+      >
+        <div class="figure-card__head">
+          <UiBadge variant="stamp" :tone="card.tone" size="sm">
+            <ShieldAlert v-if="card.tag === 'ruiner'" :size="11" :stroke-width="2.2" aria-hidden="true" />
+            <Award v-else :size="11" :stroke-width="2.2" aria-hidden="true" />
+            {{ card.label }}
+          </UiBadge>
+          <UiBadge
+            class="figure-card__grade"
+            variant="stamp"
+            :tone="gradeToBadgeTone(card.rating.grade)"
+            size="sm"
+            tilted
           >
-            <div class="figure-card__head">
-              <UiBadge variant="stamp" :tone="card.tone" size="sm">
-                <ShieldAlert v-if="card.tag === 'ruiner'" :size="11" :stroke-width="2.2" aria-hidden="true" />
-                <Award v-else :size="11" :stroke-width="2.2" aria-hidden="true" />
-                {{ card.label }}
-              </UiBadge>
-              <UiBadge
-                class="figure-card__grade"
-                variant="stamp"
-                :tone="gradeToBadgeTone(card.rating.grade)"
-                size="sm"
-                tilted
-              >
-                {{ card.rating.grade }}
-              </UiBadge>
-            </div>
-
-            <button
-              type="button"
-              class="figure-card__hero-btn"
-              @click="emit('selectPlayer', card.player.accountId)"
-            >
-              <span class="figure-card__portrait">
-                <img
-                  v-if="card.player.hero.cardImage || card.player.hero.smallImage"
-                  :src="card.player.hero.cardImage || card.player.hero.smallImage"
-                  alt=""
-                  aria-hidden="true"
-                  width="44"
-                  height="54"
-                >
-              </span>
-              <span class="figure-card__identity">
-                <strong class="figure-card__hero">{{ card.player.hero.name }}</strong>
-                <span class="figure-card__meta">
-                  {{ card.player.personaName }} · {{ card.player.kills }}/{{ card.player.deaths }}/{{ card.player.assists }}
-                </span>
-                <span class="figure-card__role">{{ formatRoleLabel(card.rating.roleProfile) }}</span>
-              </span>
-            </button>
-
-            <div v-if="card.reasons.length > 0" class="figure-card__reasons">
-              <p v-if="card.tag === 'ruiner'" class="figure-card__reasons-title">
-                Ключевые просадки:
-              </p>
-              <ul class="figure-card__list">
-                <li v-for="reason in card.reasons" :key="reason">
-                  {{ reason }}
-                </li>
-              </ul>
-            </div>
-          </div>
+            {{ card.rating.grade }}
+          </UiBadge>
         </div>
-      </article>
+
+        <button
+          type="button"
+          class="figure-card__hero-btn"
+          @click="emit('selectPlayer', card.player.accountId)"
+        >
+          <span class="figure-card__portrait">
+            <img
+              v-if="card.player.hero.cardImage || card.player.hero.smallImage"
+              :src="card.player.hero.cardImage || card.player.hero.smallImage"
+              alt=""
+              aria-hidden="true"
+              width="44"
+              height="54"
+            >
+          </span>
+          <span class="figure-card__identity">
+            <strong class="figure-card__hero">{{ card.player.hero.name }}</strong>
+            <span class="figure-card__meta">
+              {{ card.player.personaName }} · {{ card.player.kills }}/{{ card.player.deaths }}/{{ card.player.assists }}
+            </span>
+            <span class="figure-card__role">{{ formatRoleLabel(card.rating.roleProfile) }}</span>
+          </span>
+        </button>
+
+        <div v-if="card.reasons.length > 0" class="figure-card__reasons">
+          <p v-if="card.tag === 'ruiner'" class="figure-card__reasons-title">
+            Ключевые просадки:
+          </p>
+          <ul class="figure-card__list">
+            <li v-for="reason in card.reasons" :key="reason">
+              {{ reason }}
+            </li>
+          </ul>
+        </div>
+      </div>
     </div>
 
-    <!-- Lower Tier: Root Causes Ledger + Faction Macro Duel -->
+    <!-- Lower Tier: Root Causes + Team Comparison & Laning -->
     <div class="verdict-body">
       <section class="verdict-causes" aria-labelledby="verdict-causes-heading">
         <header class="verdict-causes__head">
           <h3 id="verdict-causes-heading" class="verdict-causes__title">
-            {{ activeTeamIndex === winningTeam ? `За счет чего победила ${formatTeamName(activeTeamIndex)}` : `Чего не хватило ${formatTeamName(activeTeamIndex)} для победы` }}
+            {{ activeTeamIndex === winningTeam ? `За счёт чего победила ${formatTeamName(activeTeamIndex)}` : `Чего не хватило ${formatTeamName(activeTeamIndex)} для победы` }}
           </h3>
           <UiSegmented
             v-model="perspectiveTeam"
@@ -476,13 +395,13 @@ const comparisonBars = computed(() => {
             <p class="verdict-cause__detail">
               {{ cause.detail }}
             </p>
-            <div class="verdict-cause__foot">
+            <div v-if="canFocusCause(cause.category)" class="verdict-cause__foot">
               <UiButton
                 variant="ghost"
                 size="sm"
                 @click="focusForCause(cause.category)"
               >
-                Показать на графике и реплее
+                Показать на графике
                 <ArrowRight :size="13" :stroke-width="2" aria-hidden="true" />
               </UiButton>
             </div>
@@ -493,7 +412,7 @@ const comparisonBars = computed(() => {
       <section class="verdict-compare" aria-labelledby="verdict-compare-heading">
         <header class="verdict-compare__head">
           <h3 id="verdict-compare-heading" class="verdict-compare__title">
-            Макро-дуэль фракций
+            Сравнение команд
           </h3>
           <div class="verdict-compare__teams">
             <span class="verdict-compare__team verdict-compare__team--amber">
@@ -542,95 +461,77 @@ const comparisonBars = computed(() => {
             />
           </li>
         </ul>
+
+        <div v-if="laningSummary" class="verdict-laning">
+          <div class="verdict-laning__head">
+            <span class="verdict-laning__label">Лайнинг (0-9 мин)</span>
+            <strong class="verdict-laning__headline">{{ laningSummary.headline }}</strong>
+          </div>
+          <ul class="verdict-laning__list">
+            <li v-for="lane in laningSummary.lanes" :key="lane.laneIndex" class="verdict-laning__row">
+              <span class="verdict-laning__name">{{ lane.laneName }}</span>
+              <span
+                class="verdict-laning__diff"
+                :class="lane.winner === 0 ? 'verdict-laning__diff--amber' : lane.winner === 1 ? 'verdict-laning__diff--sapphire' : ''"
+              >
+                {{ lane.winner === null ? 'Ровно' : `${formatTeamName(lane.winner)} +${formatSouls(Math.abs(lane.netWorthDiffAt9m))}` }}
+              </span>
+            </li>
+          </ul>
+          <p v-if="laningSummary.firstGuardianText" class="verdict-laning__foot">
+            {{ laningSummary.firstGuardianText }}
+          </p>
+        </div>
       </section>
     </div>
   </UiPanel>
 </template>
 
 <style lang="scss" scoped>
-.verdict-acts {
+.verdict-figures {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-md);
-  align-items: start;
+  gap: var(--space-sm);
+  align-items: stretch;
 
-  @include bp-lg {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.25fr);
+  @include bp-md {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   }
 }
 
-.act-frame {
-  position: relative;
+.verdict-laning {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  padding: var(--space-md);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-sm);
+  margin-top: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-border-subtle);
 
-  &--climax {
-    background-color: var(--color-bg-elevated);
-    border-color: var(--color-border-strong);
-    border-top: 3px solid var(--color-border-brass);
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2xs) var(--space-xs);
   }
 
-  &__caption {
-    @include caption-plate;
-
-    align-self: flex-start;
-
-    &--brass {
-      background: var(--color-stamp-gold-bg);
-      color: var(--color-stamp-gold-fg);
-    }
+  &__label {
+    @include eyebrow-label;
   }
 
   &__headline {
-    font-family: var(--font-display);
-    font-size: var(--text-base);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    line-height: 1.2;
-    text-transform: uppercase;
+    @include tabular-nums;
+
+    font-size: var(--text-xs);
+    font-weight: 600;
     color: var(--color-text-primary);
   }
 
-  &__sub {
-    @include tabular-nums;
-
-    font-size: var(--text-2xs);
-    color: var(--color-text-muted);
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
   }
-
-  &__detail {
-    font-size: var(--text-xs);
-    line-height: 1.5;
-    color: var(--color-text-secondary);
-    flex: 1;
-  }
-
-  &__actions {
-    margin-top: auto;
-    padding-top: var(--space-xs);
-  }
-
-  &__foot-note {
-    @include tabular-nums;
-
-    margin-top: auto;
-    padding-top: var(--space-xs);
-    border-top: 1px dashed var(--color-border-default);
-    font-size: var(--text-2xs);
-    color: var(--color-text-secondary);
-  }
-}
-
-.act-lanes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
-  margin-top: var(--space-2xs);
 
   &__row {
     @include tabular-nums;
@@ -641,7 +542,6 @@ const comparisonBars = computed(() => {
     gap: var(--space-xs);
     padding: var(--space-3xs) var(--space-xs);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
     border-radius: var(--radius-xs);
     font-size: var(--text-2xs);
   }
@@ -663,21 +563,22 @@ const comparisonBars = computed(() => {
       color: var(--color-team-sapphire-text);
     }
   }
-}
 
-.verdict-figures {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
+  &__foot {
+    @include tabular-nums;
+
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
+  }
 }
 
 .figure-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-default);
+  padding: var(--space-sm);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-subtle);
   border-left-width: 4px;
   border-radius: var(--radius-xs);
 
@@ -752,13 +653,7 @@ const comparisonBars = computed(() => {
   }
 
   &__hero {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
-
+    @include type-card-title;
     @include truncate;
   }
 
@@ -826,11 +721,9 @@ const comparisonBars = computed(() => {
   }
 
   &__title {
-    font-family: var(--font-display);
     font-size: var(--text-base);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 600;
+    line-height: 1.3;
     color: var(--color-text-primary);
   }
 
@@ -906,11 +799,9 @@ const comparisonBars = computed(() => {
   }
 
   &__title {
-    font-family: var(--font-display);
     font-size: var(--text-base);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 600;
+    line-height: 1.3;
     color: var(--color-text-primary);
   }
 

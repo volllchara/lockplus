@@ -107,12 +107,7 @@ withDefaults(
   }
 
   &__name {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
+    @include type-card-title;
   }
 
   &__kda {
