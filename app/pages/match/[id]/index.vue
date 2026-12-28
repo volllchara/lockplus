@@ -299,16 +299,25 @@ const groupMode = ref<'stage' | 'order'>('stage')
 
 const activeTab = computed<AnalysisTabKey>({
   get: () => {
-    const raw = String(route.query.tab ?? 'build')
-    if (raw === 'coaching' && analysis.value?.coaching)
-      return 'coaching'
+    const raw = route.query.tab
+      ? String(route.query.tab)
+      : null
+    if (raw === 'build')
+      return 'build'
     if (raw === 'threats')
       return 'threats'
-    return 'build'
+    if (raw === 'coaching' && analysis.value?.coaching)
+      return 'coaching'
+    return analysis.value?.coaching
+      ? 'coaching'
+      : 'build'
   },
   set: (tab: AnalysisTabKey) => {
+    const defaultTab: AnalysisTabKey = analysis.value?.coaching
+      ? 'coaching'
+      : 'build'
     const nextQuery = { ...route.query }
-    if (tab === 'build')
+    if (tab === defaultTab)
       delete nextQuery.tab
     else
       nextQuery.tab = tab
@@ -317,9 +326,7 @@ const activeTab = computed<AnalysisTabKey>({
 })
 
 const analysisTabs = computed(() => {
-  const tabs: Array<{ value: AnalysisTabKey, label: string, badge?: number }> = [
-    { value: 'build', label: 'Билд и закупка' },
-  ]
+  const tabs: Array<{ value: AnalysisTabKey, label: string, badge?: number }> = []
   if (analysis.value?.coaching) {
     tabs.push({
       value: 'coaching',
@@ -327,11 +334,14 @@ const analysisTabs = computed(() => {
       badge: analysis.value.coaching.topActions.length || undefined,
     })
   }
-  tabs.push({
-    value: 'threats',
-    label: 'Угрозы и враги',
-    badge: analysis.value?.insights.length || undefined,
-  })
+  tabs.push(
+    {
+      value: 'threats',
+      label: 'Угрозы и враги',
+      badge: analysis.value?.insights.length || undefined,
+    },
+    { value: 'build', label: 'Билд и закупка' },
+  )
   return tabs
 })
 
@@ -348,7 +358,6 @@ useHead(() => ({
     <header class="match-bar">
       <div class="match-bar__top">
         <div class="match-bar__title-group">
-          <span class="match-bar__kicker">АРХИВНОЕ ДОСЬЕ</span>
           <h1 class="match-bar__title">
             ДЕЛО #{{ roster?.matchId ?? matchIdParam }}
           </h1>
@@ -483,7 +492,7 @@ useHead(() => ({
         <UiState
           kind="info"
           title="Выберите героя выше"
-          description="Откроется подробный разбор матча: оптимальный билд, 6-осевой коучинг, инвесты 4.8k и профиль угроз."
+          description="Откроется подробный разбор матча: коучинг, оптимальный билд, инвесты 4.8k и профиль угроз."
         >
           <template #icon>
             <Sparkles :size="18" :stroke-width="2" />
@@ -672,12 +681,6 @@ useHead(() => ({
     min-width: 0;
   }
 
-  &__kicker {
-    @include eyebrow-label;
-
-    color: var(--color-brass-text);
-  }
-
   &__title {
     @include tabular-nums;
 
@@ -739,7 +742,7 @@ useHead(() => ({
     align-items: flex-end;
     gap: var(--space-sm) var(--space-lg);
     padding-top: var(--space-sm);
-    border-top: 4px double var(--color-border-default);
+    border-top: 1px solid var(--color-border-subtle);
     color: var(--color-text-primary);
   }
 
@@ -792,17 +795,6 @@ useHead(() => ({
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
-
-    @include bp-lg {
-      position: sticky;
-      top: var(--space-md);
-      z-index: var(--z-sticky);
-      max-height: calc(100dvh - 2 * var(--space-md));
-      overflow-y: auto;
-      scrollbar-width: thin;
-      padding-right: 4px;
-      padding-bottom: var(--space-xs);
-    }
   }
 
   &__main {

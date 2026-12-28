@@ -1074,7 +1074,7 @@ function formatDiffLeader(diff: number): string {
     @include eyebrow-label;
 
     padding-bottom: var(--space-2xs);
-    border-bottom: 4px double var(--color-border-default);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   &__col--sapphire,

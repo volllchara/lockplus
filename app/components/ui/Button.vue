@@ -64,6 +64,7 @@ const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   gap: var(--space-2xs);
   font-weight: 600;
   line-height: 1.2;

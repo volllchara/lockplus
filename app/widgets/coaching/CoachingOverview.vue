@@ -188,8 +188,8 @@ watch(scoreCards, () => {
     <!-- Top-3 Prioritized Action Plan -->
     <UiPanel
       title="Что сделать лучше в следующем матче"
-      subtitle="Топ приоритетных точек роста по всем 6 осям игры"
-      caption="ПЛАН РОСТА · 6 ОСЕЙ"
+      subtitle="Главные точки роста по итогам матча"
+      caption="ПЛАН РОСТА"
       heading-id="coaching-actions-heading"
       tone="accent"
     >
@@ -209,7 +209,7 @@ watch(scoreCards, () => {
       ref="scoresListEl"
       class="coaching-scores"
       :class="{ 'coaching-scores--brawl': coaching.isBrawlMode }"
-      aria-label="Оценки по 6 измерениям матча"
+      aria-label="Оценки по аспектам матча"
     >
       <li
         v-for="card in scoreCards"
@@ -231,7 +231,7 @@ watch(scoreCards, () => {
       <UiPanel
         v-if="!coaching.isBrawlMode"
         title="Лайнинг (0-9 мин)"
-        caption="ОСЬ I · ЛИНИЯ"
+        caption="ЛИНИЯ"
         heading-id="coaching-laning-heading"
       >
         <template #actions>
@@ -307,7 +307,7 @@ watch(scoreCards, () => {
       <UiPanel
         :class="{ 'coaching-grid__wide': coaching.isBrawlMode }"
         title="Способности и Imbue"
-        caption="ОСЬ II · СПОСОБНОСТИ"
+        caption="СПОСОБНОСТИ"
         heading-id="coaching-abilities-heading"
       >
         <template #actions>
@@ -391,7 +391,7 @@ watch(scoreCards, () => {
       <UiPanel
         class="coaching-grid__wide"
         title="Бой и объективы"
-        caption="ОСЬ III · БОЙ"
+        caption="БОЙ"
         heading-id="coaching-combat-heading"
       >
         <template #actions>
@@ -481,7 +481,7 @@ watch(scoreCards, () => {
       <UiPanel
         class="coaching-grid__wide"
         title="Экономика и темп"
-        caption="ОСЬ IV · ЭКОНОМИКА"
+        caption="ЭКОНОМИКА"
         heading-id="coaching-economy-heading"
       >
         <template #actions>
@@ -560,7 +560,7 @@ watch(scoreCards, () => {
       <UiPanel
         class="coaching-grid__wide"
         title="Позиционирование и смерти"
-        caption="ОСЬ V · ПОЗИЦИЯ"
+        caption="ПОЗИЦИЯ"
         heading-id="coaching-pos-heading"
       >
         <template #actions>

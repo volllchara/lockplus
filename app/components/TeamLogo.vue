@@ -99,6 +99,12 @@ const maskStyle = computed(() => {
 
   &--sapphire {
     color: var(--color-team-sapphire-text);
+
+    .team-logo__mark {
+      aspect-ratio: 2387 / 692;
+      mask-size: 114.58% 125.72%;
+      mask-position: 52.87% 50%;
+    }
   }
 
   &--xs {

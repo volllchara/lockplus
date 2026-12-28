@@ -805,7 +805,7 @@ const comparisonBars = computed(() => {
   grid-template-columns: 1fr;
   gap: var(--space-lg);
   padding-top: var(--space-sm);
-  border-top: 4px double var(--color-border-default);
+  border-top: 1px solid var(--color-border-subtle);
 
   @include bp-lg {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);

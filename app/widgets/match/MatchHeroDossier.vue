@@ -145,35 +145,35 @@ const rankSampleSub = computed(() => {
             {{ analysis.player.personaName }}
           </p>
 
-          <div class="match-hero-dossier__badges">
-            <UiBadge
-              variant="stamp"
-              :tone="analysis.player.won ? 'good' : 'danger'"
-            >
-              {{ analysis.player.won ? 'Победа' : 'Поражение' }}
-            </UiBadge>
-            <UiBadge
-              v-if="primaryVerdict"
-              variant="stamp"
-              :tone="verdictToBadgeTone(primaryVerdict)"
-            >
-              {{ formatVerdictLabel(primaryVerdict, rating?.abandonMatchTimeS) }}
-            </UiBadge>
-            <UiBadge
-              v-if="analysis.offMetaFlair?.kind === 'chef'"
-              variant="tag"
-              tone="neutral"
-              :title="analysis.offMetaFlair.detail"
-            >
-              <ChefHat :size="12" :stroke-width="2" aria-hidden="true" />
-              {{ analysis.offMetaFlair.label }}
-            </UiBadge>
-          </div>
-
           <div class="match-hero-dossier__faction">
             <TeamLogo :team="analysis.player.team" size="xs" />
           </div>
         </div>
+      </div>
+
+      <div class="match-hero-dossier__badges">
+        <UiBadge
+          variant="stamp"
+          :tone="analysis.player.won ? 'good' : 'danger'"
+        >
+          {{ analysis.player.won ? 'Победа' : 'Поражение' }}
+        </UiBadge>
+        <UiBadge
+          v-if="primaryVerdict"
+          variant="stamp"
+          :tone="verdictToBadgeTone(primaryVerdict)"
+        >
+          {{ formatVerdictLabel(primaryVerdict, rating?.abandonMatchTimeS) }}
+        </UiBadge>
+        <UiBadge
+          v-if="analysis.offMetaFlair?.kind === 'chef'"
+          variant="tag"
+          tone="neutral"
+          :title="analysis.offMetaFlair.detail"
+        >
+          <ChefHat :size="12" :stroke-width="2" aria-hidden="true" />
+          {{ analysis.offMetaFlair.label }}
+        </UiBadge>
       </div>
 
       <!-- Comic Callout Bubble for Archetype / Verdict Summary -->
@@ -377,11 +377,10 @@ const rankSampleSub = computed(() => {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs);
-    margin-top: var(--space-3xs);
   }
 
   &__faction {
-    margin-top: var(--space-3xs);
+    margin-top: var(--space-2xs);
   }
 
   &__bubble {
@@ -392,7 +391,7 @@ const rankSampleSub = computed(() => {
     line-height: 1.45;
     color: var(--color-text-secondary);
     background: var(--color-bg-elevated);
-    border: 1px solid var(--color-border-default);
+    border: 1px solid var(--color-border-subtle);
     border-radius: var(--radius-xs);
 
     &::before {
@@ -403,8 +402,8 @@ const rankSampleSub = computed(() => {
       width: 10px;
       height: 10px;
       background: var(--color-bg-elevated);
-      border-left: 1px solid var(--color-border-default);
-      border-top: 1px solid var(--color-border-default);
+      border-left: 1px solid var(--color-border-subtle);
+      border-top: 1px solid var(--color-border-subtle);
       transform: rotate(45deg);
     }
   }
@@ -415,7 +414,6 @@ const rankSampleSub = computed(() => {
     gap: var(--space-xs);
     padding: var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-default);
     border-left: 3px solid var(--color-border-brass);
     border-radius: var(--radius-xs);
   }
@@ -447,7 +445,7 @@ const rankSampleSub = computed(() => {
     line-height: 1.3;
     color: var(--color-text-muted);
     padding-bottom: var(--space-2xs);
-    border-bottom: 1px dashed var(--color-border-default);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   &__pillars {
@@ -487,7 +485,6 @@ const rankSampleSub = computed(() => {
     gap: var(--space-xs);
     padding: var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-default);
     border-radius: var(--radius-xs);
   }
 
@@ -497,7 +494,7 @@ const rankSampleSub = computed(() => {
     justify-content: space-between;
     gap: var(--space-xs);
     padding-bottom: var(--space-2xs);
-    border-bottom: 4px double var(--color-border-default);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   &__build-lbl {
@@ -546,7 +543,7 @@ const rankSampleSub = computed(() => {
     flex-direction: column;
     gap: var(--space-xs);
     padding-top: var(--space-xs);
-    border-top: 1px dashed var(--color-border-default);
+    border-top: 1px solid var(--color-border-subtle);
   }
 }
 </style>

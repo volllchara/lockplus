@@ -41,7 +41,7 @@ function barPct(souls: number): number {
     :heading-id="headingId"
   >
     <template #actions>
-      <span class="build-investments__legend">Засечки: 4 800 · 16 000 · 28 800</span>
+      <span class="build-investments__legend">Пороги: 4 800 · 16 000 · 28 800</span>
     </template>
 
     <ul class="build-investments__grid">

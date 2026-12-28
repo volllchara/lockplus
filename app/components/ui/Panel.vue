@@ -89,7 +89,7 @@ withDefaults(
   &--ruled {
     background: transparent;
     border: 0;
-    border-top: 4px double var(--color-border-default);
+    border-top: 1px solid var(--color-border-subtle);
     border-radius: 0;
     box-shadow: none;
   }
@@ -177,7 +177,7 @@ withDefaults(
     justify-content: space-between;
     gap: var(--space-xs) var(--space-md);
     padding-bottom: var(--space-xs);
-    border-bottom: 4px double var(--color-border-default);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   &__titles {

@@ -34,7 +34,7 @@ const sortKey = ref<string>('score')
 const sortDir = ref<'desc' | 'asc'>('desc')
 
 const groupOptions = computed(() => [
-  { value: 'rating', label: 'Рейтинг (6 осей)' },
+  { value: 'rating', label: 'Рейтинг' },
   { value: 'combat', label: 'Бой и CC' },
   {
     value: 'economy',
@@ -498,7 +498,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
   &__th {
     padding: var(--space-xs) var(--space-sm);
     text-align: left;
-    border-bottom: 4px double var(--color-border-default);
+    border-bottom: 1px solid var(--color-border-subtle);
     background: var(--color-bg-surface);
     white-space: nowrap;
 

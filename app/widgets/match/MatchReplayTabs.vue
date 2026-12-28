@@ -669,7 +669,7 @@ const liveTeamTotals = computed(() => {
 
     text-align: left;
     background: var(--color-bg-surface);
-    border-bottom: 4px double var(--color-border-default);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   &__num {

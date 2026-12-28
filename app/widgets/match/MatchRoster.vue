@@ -617,7 +617,7 @@ function handleSelect(accountId: number) {
     gap: var(--space-sm);
     margin-bottom: var(--space-sm);
     padding-bottom: var(--space-sm);
-    border-bottom: 4px double var(--color-border-default);
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   &__name {
