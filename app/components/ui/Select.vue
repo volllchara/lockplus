@@ -212,7 +212,8 @@ watch([isOpen, activeIndex], ([open]) => {
         role="combobox"
         class="ui-select__control"
         :disabled="disabled"
-        :aria-labelledby="label ? `${labelId} ${selectId}` : undefined"
+        :aria-labelledby="label ? labelId : undefined"
+        :aria-label="!label ? (placeholder || 'Выбор значения') : undefined"
         :aria-expanded="isOpen"
         aria-haspopup="listbox"
         :aria-controls="isOpen ? listboxId : undefined"
@@ -225,7 +226,7 @@ watch([isOpen, activeIndex], ([open]) => {
           class="ui-select__chevron"
           :class="{ 'ui-select__chevron--open': isOpen }"
           :size="14"
-          :stroke-width="2"
+          :stroke-width="2.2"
           aria-hidden="true"
         />
       </button>
@@ -314,12 +315,13 @@ watch([isOpen, activeIndex], ([open]) => {
     height: var(--control-md);
     padding: 0 var(--space-sm);
     font-size: var(--text-xs);
-    font-weight: 500;
+    font-weight: 600;
     text-align: left;
     color: var(--color-text-primary);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-control);
+    border: var(--border-control);
     border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-ink-xs);
     cursor: pointer;
     transition:
       border-color var(--transition-fast),
@@ -329,11 +331,11 @@ watch([isOpen, activeIndex], ([open]) => {
 
     &:hover:not(:disabled) {
       background: var(--color-bg-elevated);
-      border-color: var(--color-border-strong);
     }
 
     &:disabled {
       cursor: not-allowed;
+      box-shadow: none;
     }
   }
 
@@ -359,7 +361,7 @@ watch([isOpen, activeIndex], ([open]) => {
 
     &--open {
       transform: rotate(180deg);
-      color: var(--color-weapon-light);
+      color: var(--color-brass-text);
     }
   }
 
@@ -372,9 +374,9 @@ watch([isOpen, activeIndex], ([open]) => {
     max-height: 260px;
     overflow-y: auto;
     padding: var(--space-2xs);
-    background: var(--color-bg-elevated);
-    border: 1px solid var(--color-border-strong);
-    border-top: 2px solid var(--color-weapon);
+    background: var(--color-bg-surface);
+    border: var(--border-ink);
+    border-top: 3px solid var(--color-border-brass);
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-popover);
 
@@ -405,7 +407,7 @@ watch([isOpen, activeIndex], ([open]) => {
     }
 
     &--selected {
-      color: var(--color-weapon-light);
+      color: var(--color-brass-text);
       font-weight: 600;
     }
   }
@@ -418,7 +420,7 @@ watch([isOpen, activeIndex], ([open]) => {
 
   &__check {
     flex-shrink: 0;
-    color: var(--color-weapon-light);
+    color: var(--color-brass-text);
   }
 }
 </style>

@@ -101,8 +101,9 @@ const errorId = computed(() => `${inputId.value}-error`)
     min-width: 0;
     height: var(--control-md);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-control);
+    border: var(--border-control);
     border-radius: var(--radius-sm);
+    box-shadow: inset 0 2px 3px rgb(0 0 0 / 22%);
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 
     &:hover {
@@ -110,7 +111,7 @@ const errorId = computed(() => `${inputId.value}-error`)
     }
 
     &:focus-within {
-      border-color: var(--color-weapon);
+      border-color: var(--color-border-brass);
       outline: 2px solid transparent;
       outline-offset: 2px;
       box-shadow: var(--shadow-focus);
@@ -168,7 +169,8 @@ const errorId = computed(() => `${inputId.value}-error`)
 
   &__error {
     font-size: var(--text-xs);
-    color: var(--color-status-danger-light);
+    font-weight: 500;
+    color: var(--color-danger-text);
   }
 }
 </style>

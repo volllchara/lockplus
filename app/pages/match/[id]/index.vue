@@ -337,74 +337,80 @@ const analysisTabs = computed(() => {
 
 useHead(() => ({
   title: roster.value
-    ? `Матч #${roster.value.matchId} - LOCK+`
+    ? `Дело #${roster.value.matchId} - LOCK+`
     : 'Анализ матча - LOCK+',
 }))
 </script>
 
 <template>
   <div class="container match-page">
-    <!-- Compact Match Header -->
+    <!-- Case Passport Header -->
     <header class="match-bar">
-      <div class="match-bar__info">
-        <div class="match-bar__top">
+      <div class="match-bar__top">
+        <div class="match-bar__title-group">
+          <span class="match-bar__kicker">АРХИВНОЕ ДОСЬЕ</span>
           <h1 class="match-bar__title">
-            Матч #{{ roster?.matchId ?? matchIdParam }}
+            ДЕЛО #{{ roster?.matchId ?? matchIdParam }}
           </h1>
-          <UiBadge v-if="roster?.matchRank" tone="neutral" size="md">
+        </div>
+
+        <div v-if="roster?.matchRank" class="match-bar__rank-seal">
+          <span v-if="roster.matchRank.imageUrl" class="match-bar__rank-medallion">
             <img
-              v-if="roster.matchRank.imageUrl"
               :src="roster.matchRank.imageUrl"
               alt=""
               aria-hidden="true"
-              width="15"
-              height="15"
+              width="20"
+              height="20"
             >
-            {{ roster.matchRank.label }}
-          </UiBadge>
+          </span>
+          <span class="match-bar__rank-copy">
+            <span class="match-bar__rank-eyebrow">СРЕДНИЙ РАНГ</span>
+            <strong class="match-bar__rank-label">{{ roster.matchRank.label }}</strong>
+          </span>
         </div>
-
-        <dl v-if="roster" class="match-bar__meta">
-          <div class="match-bar__meta-item">
-            <dt>Режим</dt>
-            <dd>{{ formatMatchMode(roster.gameMode, roster.matchMode) }}</dd>
-          </div>
-          <div v-if="matchStartIso" class="match-bar__meta-item">
-            <dt>Сыгран</dt>
-            <dd>
-              <time :datetime="matchStartIso">
-                {{ formatMatchDateTime(roster.startTime) }}
-              </time>
-            </dd>
-          </div>
-          <div class="match-bar__meta-item">
-            <dt>Длительность</dt>
-            <dd>
-              <Clock :size="13" :stroke-width="2" aria-hidden="true" />
-              <time :datetime="`PT${roster.durationS}S`">
-                {{ formatDuration(roster.durationS) }}
-              </time>
-            </dd>
-          </div>
-          <div class="match-bar__meta-item">
-            <dt>Победитель</dt>
-            <dd
-              class="match-bar__winner"
-              :class="roster.winningTeam === 0 ? 'match-bar__winner--amber' : 'match-bar__winner--sapphire'"
-            >
-              <TeamLogo :team="roster.winningTeam" size="sm" />
-            </dd>
-          </div>
-        </dl>
       </div>
+
+      <dl v-if="roster" class="match-bar__meta">
+        <div class="match-bar__meta-item">
+          <dt>Режим</dt>
+          <dd>{{ formatMatchMode(roster.gameMode, roster.matchMode) }}</dd>
+        </div>
+        <div v-if="matchStartIso" class="match-bar__meta-item">
+          <dt>Сыгран</dt>
+          <dd>
+            <time :datetime="matchStartIso">
+              {{ formatMatchDateTime(roster.startTime) }}
+            </time>
+          </dd>
+        </div>
+        <div class="match-bar__meta-item">
+          <dt>Длительность</dt>
+          <dd>
+            <Clock :size="13" :stroke-width="2.1" aria-hidden="true" />
+            <time :datetime="`PT${roster.durationS}S`">
+              {{ formatDuration(roster.durationS) }}
+            </time>
+          </dd>
+        </div>
+        <div class="match-bar__meta-item">
+          <dt>Победитель</dt>
+          <dd
+            class="match-bar__winner"
+            :class="roster.winningTeam === 0 ? 'match-bar__winner--amber' : 'match-bar__winner--sapphire'"
+          >
+            <TeamLogo :team="roster.winningTeam" size="sm" />
+          </dd>
+        </div>
+      </dl>
     </header>
 
-    <!-- Loading Roster State -->
+    <!-- Loading Roster State (geometry-matched skeleton -> 0 CLS) -->
     <UiState
       v-if="rosterLoading"
       kind="loading"
-      title="Загружаем состав матча..."
-      :skeleton-lines="4"
+      skeleton-variant="overview"
+      title="Загружаем досье матча и раскладку по 3 актам..."
     />
 
     <!-- Roster Error State -->
@@ -422,16 +428,8 @@ useHead(() => ({
       </template>
     </UiState>
 
-    <!-- Step 1: No player selected -> Full Match Overview Dashboard -->
+    <!-- Step 1: No player selected -> Full 3-Act Chronicle & Match Overview -->
     <template v-else-if="roster && !selectedAccountId">
-      <MatchRoster
-        :players="roster.players"
-        :winning-team="roster.winningTeam"
-        :selected-account-id="selectedAccountId"
-        :ratings="roster.overview?.ratings"
-        @select="selectPlayer"
-      />
-
       <template v-if="roster.overview">
         <MatchVerdictPanel
           :overview="roster.overview"
@@ -447,6 +445,14 @@ useHead(() => ({
             :focused-window="focusedWindow"
           />
         </div>
+
+        <MatchRoster
+          :players="roster.players"
+          :winning-team="roster.winningTeam"
+          :selected-account-id="selectedAccountId"
+          :ratings="roster.overview.ratings"
+          @select="selectPlayer"
+        />
 
         <MatchReplayPanel
           :interactions="replayData"
@@ -466,19 +472,27 @@ useHead(() => ({
         />
       </template>
 
-      <UiState
-        v-else
-        kind="info"
-        title="Выберите героя выше"
-        description="Откроется подробный разбор матча: оптимальный билд, 6-осевой коучинг, инвесты 4.8k и профиль угроз."
-      >
-        <template #icon>
-          <Sparkles :size="18" :stroke-width="2" />
-        </template>
-      </UiState>
+      <template v-else>
+        <MatchRoster
+          :players="roster.players"
+          :winning-team="roster.winningTeam"
+          :selected-account-id="selectedAccountId"
+          @select="selectPlayer"
+        />
+
+        <UiState
+          kind="info"
+          title="Выберите героя выше"
+          description="Откроется подробный разбор матча: оптимальный билд, 6-осевой коучинг, инвесты 4.8k и профиль угроз."
+        >
+          <template #icon>
+            <Sparkles :size="18" :stroke-width="2" />
+          </template>
+        </UiState>
+      </template>
     </template>
 
-    <!-- Step 2: Player selected -> 2-Column Tactical Workspace -->
+    <!-- Step 2: Player selected -> 2-Column Dossier & Folder Tabs Workspace -->
     <div
       v-else-if="roster"
       class="workspace"
@@ -526,14 +540,14 @@ useHead(() => ({
 
       <div class="workspace__main">
         <UiState
-          v-if="analysisLoading"
+          v-if="analysisLoading && !analysis"
           kind="loading"
-          title="Собираем разбор матча: билд, коучинг и профиль угроз..."
-          :skeleton-lines="6"
+          skeleton-variant="workspace"
+          title="Собираем разбор героя: лавка Curiosity Shop, коучинг и профиль угроз..."
         />
 
         <UiState
-          v-else-if="analysisError"
+          v-else-if="analysisError && !analysis"
           kind="error"
           title="Ошибка анализа"
           :description="analysisError"
@@ -546,60 +560,80 @@ useHead(() => ({
           </template>
         </UiState>
 
-        <div v-else-if="analysis" class="workspace__stack">
-          <UiSegmented
-            v-model="activeTab"
-            :options="analysisTabs"
-            id-prefix="match-analysis"
-            legend="Разделы разбора матча"
-            variant="tabs"
-            size="md"
-          />
-
-          <div
-            v-if="activeTab === 'build'"
-            id="match-analysis-panel-build"
-            class="tab-panel"
-            role="tabpanel"
-            aria-labelledby="match-analysis-tab-build"
+        <div
+          v-else-if="analysis"
+          class="workspace__stack"
+          :class="{ 'workspace__stack--busy': analysisLoading }"
+        >
+          <UiState
+            v-if="analysisError"
+            kind="error"
+            title="Не удалось обновить анализ"
+            :description="analysisError"
           >
-            <BuildComparison
-              :actual-build="analysis.actualBuild"
-              :recommended-build="analysis.recommendedBuild"
-              :purchase-order="analysis.purchaseOrder"
-              :missed-high-impact-items="analysis.missedHighImpactItems"
-              :initial-group-mode="groupMode"
-              @update:group-mode="groupMode = $event"
+            <template #actions>
+              <UiButton variant="secondary" size="sm" @click="retryAnalysis">
+                <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
+                Повторить
+              </UiButton>
+            </template>
+          </UiState>
+
+          <div class="folder-deck">
+            <UiSegmented
+              v-model="activeTab"
+              :options="analysisTabs"
+              id-prefix="match-analysis"
+              legend="Разделы разбора матча"
+              variant="tabs"
+              size="md"
             />
 
-            <BuildInvestments :investments="analysis.investments" />
-          </div>
+            <div
+              v-if="activeTab === 'build'"
+              id="match-analysis-panel-build"
+              class="tab-panel"
+              role="tabpanel"
+              aria-labelledby="match-analysis-tab-build"
+            >
+              <BuildComparison
+                :actual-build="analysis.actualBuild"
+                :recommended-build="analysis.recommendedBuild"
+                :purchase-order="analysis.purchaseOrder"
+                :missed-high-impact-items="analysis.missedHighImpactItems"
+                :initial-group-mode="groupMode"
+                @update:group-mode="groupMode = $event"
+              />
 
-          <div
-            v-else-if="activeTab === 'coaching' && analysis.coaching"
-            id="match-analysis-panel-coaching"
-            class="tab-panel"
-            role="tabpanel"
-            aria-labelledby="match-analysis-tab-coaching"
-          >
-            <CoachingOverview
-              :coaching="analysis.coaching"
-              :hero-name="analysis.player.hero.name"
-            />
-          </div>
+              <BuildInvestments :investments="analysis.investments" />
+            </div>
 
-          <div
-            v-else
-            id="match-analysis-panel-threats"
-            class="tab-panel"
-            role="tabpanel"
-            aria-labelledby="match-analysis-tab-threats"
-          >
-            <ThreatProfile :threat="analysis.threatProfile" />
+            <div
+              v-else-if="activeTab === 'coaching' && analysis.coaching"
+              id="match-analysis-panel-coaching"
+              class="tab-panel"
+              role="tabpanel"
+              aria-labelledby="match-analysis-tab-coaching"
+            >
+              <CoachingOverview
+                :coaching="analysis.coaching"
+                :hero-name="analysis.player.hero.name"
+              />
+            </div>
 
-            <ThreatInsights :insights="analysis.insights" />
+            <div
+              v-else
+              id="match-analysis-panel-threats"
+              class="tab-panel"
+              role="tabpanel"
+              aria-labelledby="match-analysis-tab-threats"
+            >
+              <ThreatProfile :threat="analysis.threatProfile" />
 
-            <ThreatEnemyItems :enemies="analysis.enemies" />
+              <ThreatInsights :insights="analysis.insights" />
+
+              <ThreatEnemyItems :enemies="analysis.enemies" />
+            </div>
           </div>
         </div>
       </div>
@@ -615,31 +649,88 @@ useHead(() => ({
 }
 
 .match-bar {
+  @include comic-panel(var(--shadow-ink-md));
+
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
-  padding-bottom: var(--space-md);
-  border-bottom: 1px solid var(--color-border-default);
-
-  &__info {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2xs);
-    min-width: 0;
-  }
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+  border-top: 3px solid var(--color-border-brass);
 
   &__top {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-xs);
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+
+  &__title-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    min-width: 0;
+  }
+
+  &__kicker {
+    @include eyebrow-label;
+
+    color: var(--color-brass-text);
   }
 
   &__title {
+    @include tabular-nums;
+
     font-family: var(--font-display);
     font-size: var(--text-xl);
-    letter-spacing: 0.04em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    line-height: 1.05;
     text-transform: uppercase;
+  }
+
+  &__rank-seal {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-2xs) var(--space-sm) var(--space-2xs) var(--space-2xs);
+    background: var(--color-bg-elevated);
+    border: var(--border-ink);
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-ink-xs);
+  }
+
+  &__rank-medallion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: var(--radius-xs);
+    flex-shrink: 0;
+  }
+
+  &__rank-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  &__rank-eyebrow {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    line-height: 1.1;
+    color: var(--color-text-muted);
+    letter-spacing: 0.06em;
+  }
+
+  &__rank-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--color-text-primary);
   }
 
   &__meta {
@@ -647,7 +738,8 @@ useHead(() => ({
     flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--space-sm) var(--space-lg);
-    margin-top: var(--space-2xs);
+    padding-top: var(--space-sm);
+    border-top: 4px double var(--color-border-default);
     color: var(--color-text-primary);
   }
 
@@ -666,7 +758,7 @@ useHead(() => ({
       gap: var(--space-2xs);
       min-height: 28px;
       font-size: var(--text-sm);
-      font-weight: 500;
+      font-weight: 600;
 
       @include tabular-nums;
     }
@@ -675,14 +767,13 @@ useHead(() => ({
   &__winner {
     gap: var(--space-xs);
     font-family: var(--font-sans);
-    font-weight: 600;
 
     &--amber {
-      color: var(--color-team-amber);
+      color: var(--color-team-amber-text);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire);
+      color: var(--color-team-sapphire-text);
     }
   }
 }
@@ -694,7 +785,7 @@ useHead(() => ({
   align-items: start;
 
   @include bp-lg {
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: 312px minmax(0, 1fr);
   }
 
   &__rail {
@@ -706,6 +797,11 @@ useHead(() => ({
       position: sticky;
       top: var(--space-md);
       z-index: var(--z-sticky);
+      max-height: calc(100dvh - 2 * var(--space-md));
+      overflow-y: auto;
+      scrollbar-width: thin;
+      padding-right: 4px;
+      padding-bottom: var(--space-xs);
     }
   }
 
@@ -719,12 +815,24 @@ useHead(() => ({
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
+    transition: opacity var(--transition-fast);
+
+    &--busy {
+      opacity: 0.62;
+      pointer-events: none;
+    }
   }
+}
+
+.folder-deck {
+  display: flex;
+  flex-direction: column;
 }
 
 .tab-panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
+  padding-top: var(--space-md);
 }
 </style>

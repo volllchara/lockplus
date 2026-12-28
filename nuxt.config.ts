@@ -30,7 +30,14 @@ export default defineNuxtConfig({
           content:
             'Анализ матчей Deadlock по Match ID: профиль угроз, статистика предметов против вражеского пика и рекомендации оптимального билда.',
         },
-        { name: 'theme-color', content: '#0f0e0c' },
+        { name: 'theme-color', content: '#0b0a08' },
+      ],
+      script: [
+        {
+          tagPosition: 'head',
+          innerHTML:
+            '(()=>{try{var t=localStorage.getItem("lockplus-theme");var v=t==="broadsheet"?"broadsheet":"noir";document.documentElement.dataset.theme=v;var m=document.querySelector(\'meta[name="theme-color"]\');if(m)m.setAttribute("content",v==="broadsheet"?"#cbbca1":"#0b0a08")}catch{document.documentElement.dataset.theme="noir"}})()',
+        },
       ],
       link: [
         {

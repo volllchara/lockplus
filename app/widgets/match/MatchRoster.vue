@@ -122,8 +122,8 @@ function handleSelect(accountId: number) {
     <div v-if="compact || (selectedAccountId !== null && !isExpanded)" class="match-roster-bar">
       <div class="match-roster-bar__head">
         <span id="match-roster-heading" class="match-roster-bar__label">
-          <Users :size="13" :stroke-width="2" aria-hidden="true" />
-          Герои матча
+          <Users :size="13" :stroke-width="2.1" aria-hidden="true" />
+          Герои дела
         </span>
         <UiButton
           v-if="!compact"
@@ -157,16 +157,17 @@ function handleSelect(accountId: number) {
                 :title="`${entry.player.hero.name} (${entry.player.personaName}) · ${entry.player.kills}/${entry.player.deaths}/${entry.player.assists}${entry.rating ? ` · ${entry.rating.grade} (${entry.rating.score})` : ''}`"
                 @click="handleSelect(entry.player.accountId)"
               >
-                <img
-                  v-if="entry.player.hero.smallImage || entry.player.hero.cardImage"
-                  class="match-roster-pill__img"
-                  :style="entry.player.hero.accentColor ? { '--hero-accent': entry.player.hero.accentColor } : undefined"
-                  :src="entry.player.hero.smallImage || entry.player.hero.cardImage"
-                  alt=""
-                  aria-hidden="true"
-                  width="24"
-                  height="24"
-                >
+                <span class="match-roster-pill__portrait">
+                  <img
+                    v-if="entry.player.hero.cardImage || entry.player.hero.smallImage"
+                    class="match-roster-pill__img"
+                    :src="entry.player.hero.cardImage || entry.player.hero.smallImage"
+                    alt=""
+                    aria-hidden="true"
+                    width="24"
+                    height="28"
+                  >
+                </span>
                 <span class="match-roster-pill__name">{{ entry.player.hero.name }}</span>
                 <span
                   v-if="entry.rating && entry.gradeTone"
@@ -192,9 +193,12 @@ function handleSelect(accountId: number) {
     <!-- Full 2-faction dossier roster -->
     <template v-else>
       <header class="match-roster__header">
-        <h2 id="match-roster-heading" class="match-roster__title">
-          {{ selectedAccountId === null ? 'Состав и оценки матча' : 'Состав матча' }}
-        </h2>
+        <div class="match-roster__titles">
+          <span class="match-roster__eyebrow">ФИГУРАНТЫ ДЕЛА · КЛИКНИТЕ ДЛЯ ДОСЬЕ</span>
+          <h2 id="match-roster-heading" class="match-roster__title">
+            {{ selectedAccountId === null ? 'Состав и оценки матча' : 'Состав матча' }}
+          </h2>
+        </div>
         <UiButton
           v-if="selectedAccountId !== null"
           variant="ghost"
@@ -220,7 +224,10 @@ function handleSelect(accountId: number) {
               <TeamLogo :team="team.id" size="md" decorative />
               <span class="sr-only">{{ team.name }}</span>
             </h3>
-            <UiBadge :tone="winningTeam === team.id ? 'good' : 'neutral'">
+            <UiBadge
+              :variant="winningTeam === team.id ? 'stamp' : 'tag'"
+              :tone="winningTeam === team.id ? 'accent' : 'neutral'"
+            >
               {{ winningTeam === team.id ? 'Победа' : 'Поражение' }}
             </UiBadge>
           </header>
@@ -241,17 +248,14 @@ function handleSelect(accountId: number) {
                 :aria-pressed="selectedAccountId === entry.player.accountId"
                 @click="handleSelect(entry.player.accountId)"
               >
-                <span
-                  class="match-roster-player__portrait"
-                  :style="entry.player.hero.accentColor ? { '--hero-accent': entry.player.hero.accentColor } : undefined"
-                >
+                <span class="match-roster-player__portrait">
                   <img
-                    v-if="entry.player.hero.smallImage || entry.player.hero.cardImage"
-                    :src="entry.player.hero.smallImage || entry.player.hero.cardImage"
+                    v-if="entry.player.hero.cardImage || entry.player.hero.smallImage"
+                    :src="entry.player.hero.cardImage || entry.player.hero.smallImage"
                     alt=""
                     aria-hidden="true"
                     width="40"
-                    height="40"
+                    height="48"
                     loading="lazy"
                   >
                   <span v-else class="match-roster-player__fallback" aria-hidden="true">
@@ -264,6 +268,7 @@ function handleSelect(accountId: number) {
                     <span class="match-roster-player__hero">{{ entry.player.hero.name }}</span>
                     <UiBadge
                       v-if="entry.verdict"
+                      variant="stamp"
                       :tone="verdictToBadgeTone(entry.verdict)"
                       size="sm"
                       :title="entry.verdict === 'svp' ? 'SVP - лучший игрок проигравшей команды' : undefined"
@@ -272,7 +277,8 @@ function handleSelect(accountId: number) {
                     </UiBadge>
                     <UiBadge
                       v-if="entry.rating?.offMetaFlair?.kind === 'chef'"
-                      :tone="entry.player.team === 0 ? 'warn' : 'spirit'"
+                      variant="tag"
+                      tone="neutral"
                       size="sm"
                       :title="entry.rating.offMetaFlair.detail"
                     >
@@ -281,6 +287,7 @@ function handleSelect(accountId: number) {
                     </UiBadge>
                     <UiBadge
                       v-if="selectedAccountId === entry.player.accountId"
+                      variant="stamp"
                       tone="soul"
                     >
                       {{ loadingAccountId === entry.player.accountId ? 'Анализ...' : 'Выбран' }}
@@ -330,6 +337,7 @@ function handleSelect(accountId: number) {
                   <template #trigger>
                     <UiBadge
                       class="match-roster-grade-badge"
+                      variant="stamp"
                       :tone="entry.gradeTone"
                       size="md"
                     >
@@ -400,15 +408,26 @@ function handleSelect(accountId: number) {
 
   &__header {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: var(--space-sm);
+  }
+
+  &__titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__eyebrow {
+    @include eyebrow-label;
   }
 
   &__title {
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    letter-spacing: 0.04em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--color-text-primary);
   }
@@ -425,7 +444,7 @@ function handleSelect(accountId: number) {
 }
 
 .match-roster-bar {
-  @include dossier-surface;
+  @include comic-panel(var(--shadow-ink-md));
 
   padding: var(--space-sm);
   display: flex;
@@ -437,6 +456,8 @@ function handleSelect(accountId: number) {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs);
+    padding-bottom: var(--space-2xs);
+    border-bottom: 1px dashed var(--color-border-default);
   }
 
   &__label {
@@ -458,7 +479,7 @@ function handleSelect(accountId: number) {
     flex-direction: column;
     gap: var(--space-xs);
     padding-left: var(--space-xs);
-    border-left: 2px solid var(--color-border-default);
+    border-left: 3px solid var(--color-border-default);
 
     &--amber {
       border-left-color: var(--color-team-amber);
@@ -486,47 +507,54 @@ function handleSelect(accountId: number) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  min-height: 30px;
-  padding: var(--space-3xs) var(--space-xs) var(--space-3xs) var(--space-2xs);
+  min-height: 34px;
+  padding: 2px var(--space-xs) 2px 3px;
   font-size: var(--text-2xs);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--color-text-secondary);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-ink-xs);
   transition:
     background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform var(--transition-fast);
 
   @include focus-ring;
 
   &:hover {
     color: var(--color-text-primary);
     background: var(--color-bg-hover);
-    border-color: var(--color-border-default);
   }
 
   &--selected {
-    color: var(--color-text-primary);
-    background: var(--color-soul-soft);
-    border-color: var(--color-soul-border);
-    font-weight: 600;
+    color: var(--color-caption-fg);
+    background: var(--color-caption-bg);
+    border-color: var(--color-border-ink);
   }
 
-  &__img {
+  &__portrait {
+    display: block;
     width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    object-fit: cover;
-    object-position: center top;
-    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
+    height: 28px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: 1px;
+    overflow: hidden;
     flex-shrink: 0;
   }
 
+  &__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 12%;
+  }
+
   &__name {
-    max-width: 96px;
-    line-height: 1.3;
+    max-width: 92px;
+    line-height: 1.2;
 
     @include truncate;
   }
@@ -535,14 +563,14 @@ function handleSelect(accountId: number) {
     @include tabular-nums;
 
     font-size: var(--text-2xs);
-    font-weight: 700;
+    font-weight: 600;
 
     &--soul {
-      color: var(--color-soul);
+      color: var(--color-soul-text);
     }
 
     &--good {
-      color: var(--color-status-good-light);
+      color: var(--color-good-text);
     }
 
     &--neutral {
@@ -550,22 +578,26 @@ function handleSelect(accountId: number) {
     }
 
     &--warn {
-      color: var(--color-status-warn-light);
+      color: var(--color-brass-text);
     }
 
     &--danger {
-      color: var(--color-status-danger-light);
+      color: var(--color-danger-text);
     }
   }
 
+  &--selected .match-roster-pill__grade {
+    color: inherit;
+  }
+
   &__spinner {
-    color: var(--color-soul);
+    color: var(--color-border-brass);
     animation: spin 1s linear infinite;
   }
 }
 
 .match-roster-team {
-  @include dossier-surface;
+  @include comic-panel(var(--shadow-ink-md));
 
   padding: var(--space-md);
   border-top-width: 3px;
@@ -585,7 +617,7 @@ function handleSelect(accountId: number) {
     gap: var(--space-sm);
     margin-bottom: var(--space-sm);
     padding-bottom: var(--space-sm);
-    border-bottom: 1px solid var(--color-border-subtle);
+    border-bottom: 4px double var(--color-border-default);
   }
 
   &__name {
@@ -598,7 +630,7 @@ function handleSelect(accountId: number) {
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-xs);
   }
 }
 
@@ -608,7 +640,7 @@ function handleSelect(accountId: number) {
   gap: var(--space-xs);
   padding-right: var(--space-xs);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-xs);
   transition:
     background-color var(--transition-fast),
@@ -616,17 +648,14 @@ function handleSelect(accountId: number) {
 
   &:hover {
     background: var(--color-bg-hover);
-    border-color: var(--color-border-default);
+    border-color: var(--color-border-strong);
   }
 
   &--selected {
-    background: var(--color-soul-soft);
-    border-color: var(--color-soul-border);
+    border-left: 3px solid var(--color-border-brass);
   }
 
   &--ruiner {
-    background: color-mix(in srgb, var(--color-status-danger-soft) 45%, var(--color-bg-elevated));
-    border-color: var(--color-status-danger-border);
     border-left: 3px solid var(--color-status-danger);
   }
 
@@ -637,7 +666,7 @@ function handleSelect(accountId: number) {
 
 .match-roster-player {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-sm);
   flex: 1 1 auto;
@@ -653,17 +682,20 @@ function handleSelect(accountId: number) {
   &__portrait {
     display: grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 48px;
+    aspect-ratio: 5 / 6;
     overflow: hidden;
-    border-radius: 50%;
-    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
+    background: var(--color-art-well);
+    border: var(--border-ink-thin);
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-ink-xs);
 
     img {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: center top;
+      object-position: center 12%;
     }
   }
 
@@ -676,7 +708,7 @@ function handleSelect(accountId: number) {
   &__identity {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3xs);
+    gap: 2px;
     min-width: 0;
   }
 
@@ -689,8 +721,11 @@ function handleSelect(accountId: number) {
   }
 
   &__hero {
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-weight: 700;
     font-size: var(--text-sm);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
 
     @include truncate;
@@ -705,8 +740,8 @@ function handleSelect(accountId: number) {
 
   &__ruin-note {
     font-size: var(--text-2xs);
-    font-weight: 500;
-    color: var(--color-status-danger-light);
+    font-weight: 600;
+    color: var(--color-danger-text);
 
     @include truncate;
   }
@@ -715,13 +750,14 @@ function handleSelect(accountId: number) {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: var(--space-3xs);
+    gap: 2px;
   }
 
   &__kda {
     @include tabular-nums;
 
     font-size: var(--text-xs);
+    font-weight: 600;
     color: var(--color-text-secondary);
   }
 
@@ -734,13 +770,13 @@ function handleSelect(accountId: number) {
 
     font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--color-soul);
+    color: var(--color-soul-text);
   }
 }
 
 .match-roster-grade-badge {
-  width: 36px;
-  padding-inline: 0;
+  min-width: 38px;
+  padding-inline: var(--space-2xs);
 }
 
 .match-roster-grade {
@@ -760,7 +796,7 @@ function handleSelect(accountId: number) {
     justify-content: space-between;
     gap: var(--space-xs);
     padding-bottom: var(--space-2xs);
-    border-bottom: 1px solid var(--color-border-subtle);
+    border-bottom: 1px dashed var(--color-border-default);
     color: var(--color-text-primary);
   }
 
@@ -785,8 +821,8 @@ function handleSelect(accountId: number) {
 
   &__ruin {
     padding-top: var(--space-2xs);
-    border-top: 1px solid var(--color-status-danger-border);
-    color: var(--color-status-danger-light);
+    border-top: 1px dashed var(--color-status-danger);
+    color: var(--color-danger-text);
   }
 
   &__ruin-title {
@@ -807,17 +843,17 @@ function handleSelect(accountId: number) {
     flex-direction: column;
     gap: var(--space-3xs);
     padding-top: var(--space-2xs);
-    border-top: 1px solid var(--color-border-subtle);
+    border-top: 1px dashed var(--color-border-default);
     font-size: var(--text-2xs);
   }
 
   &__factor--pos span {
-    color: var(--color-status-good-light);
+    color: var(--color-good-text);
     font-weight: 600;
   }
 
   &__factor--neg span {
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
     font-weight: 600;
   }
 }

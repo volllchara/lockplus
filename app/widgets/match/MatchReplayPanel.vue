@@ -261,16 +261,16 @@ function onScrubberInput(event: Event) {
 <template>
   <UiPanel
     v-if="interactions || loading || error"
-    title="Реплей матча и хронология событий"
-    eyebrow="Match Replay"
+    title="Тактический стол реплея и хронология событий"
+    caption="MATCH REPLAY"
     heading-id="match-replay-heading"
     padding="md"
   >
     <UiState
       v-if="loading && !interactions"
       kind="loading"
-      title="Загружаем реплей и события матча..."
-      :skeleton-lines="4"
+      skeleton-variant="replay"
+      title="Строим траектории карты и ленту событий матча..."
     />
 
     <UiState
@@ -309,13 +309,13 @@ function onScrubberInput(event: Event) {
         >
           <span class="strip-tile__avatar-wrap">
             <img
-              v-if="p.hero.smallImage || p.hero.cardImage"
+              v-if="p.hero.cardImage || p.hero.smallImage"
               class="strip-tile__avatar"
-              :src="p.hero.smallImage || p.hero.cardImage"
+              :src="p.hero.cardImage || p.hero.smallImage"
               alt=""
               aria-hidden="true"
               width="28"
-              height="28"
+              height="34"
               loading="lazy"
             >
             <Skull
@@ -448,11 +448,12 @@ function onScrubberInput(event: Event) {
   align-items: center;
   gap: var(--space-3xs);
   padding: var(--space-2xs) var(--space-3xs);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
-  border-top-width: 2px;
+  background: var(--color-bg-elevated);
+  border: var(--border-ink-thin);
+  border-top-width: 3px;
   border-bottom-width: 3px;
   border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-ink-xs);
   color: var(--color-text-secondary);
   transition:
     background-color var(--transition-fast),
@@ -479,7 +480,7 @@ function onScrubberInput(event: Event) {
   }
 
   &--lane-blue {
-    border-bottom-color: var(--color-team-sapphire-bright);
+    border-bottom-color: var(--color-team-sapphire);
   }
 
   &--lane-green {
@@ -491,9 +492,9 @@ function onScrubberInput(event: Event) {
   }
 
   &--active {
-    background: var(--color-soul-soft);
-    border-color: var(--color-soul);
-    color: var(--color-text-primary);
+    background: var(--color-caption-bg);
+    color: var(--color-caption-fg);
+    border-color: var(--color-border-ink);
   }
 
   &--dead {
@@ -503,28 +504,35 @@ function onScrubberInput(event: Event) {
   &__avatar-wrap {
     position: relative;
     display: inline-flex;
+    width: 28px;
+    height: 34px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: 1px;
+    overflow: hidden;
   }
 
   &__avatar {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    object-position: center top;
+    object-position: center 12%;
   }
 
   &__skull {
     position: absolute;
-    right: -3px;
-    bottom: -2px;
-    color: var(--color-status-danger-light);
-    background: var(--color-bg-canvas);
-    border-radius: 50%;
+    right: 1px;
+    bottom: 1px;
+    color: var(--color-stamp-crimson-fg);
+    background: var(--color-stamp-crimson-bg);
+    border-radius: var(--radius-xs);
+    padding: 1px;
   }
 
   &__name {
     max-width: 100%;
     font-size: var(--text-2xs);
+    font-weight: 600;
 
     @include truncate;
   }
@@ -546,6 +554,10 @@ function onScrubberInput(event: Event) {
   position: relative;
   min-width: 0;
 
+  @include bp-lg {
+    min-height: 440px;
+  }
+
   &__inner {
     display: flex;
     flex-direction: column;
@@ -564,15 +576,16 @@ function onScrubberInput(event: Event) {
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-sm);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-xs);
+  background: var(--color-bg-elevated);
+  border: var(--border-ink);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-ink-xs);
 
   &__row {
     display: grid;
-    grid-template-columns: 84px 1fr 84px;
+    grid-template-columns: 74px minmax(0, 1fr) 74px;
     align-items: end;
-    gap: var(--space-xs);
+    gap: var(--space-2xs);
 
     @include bp-sm {
       grid-template-columns: 92px 1fr 92px;
@@ -584,7 +597,11 @@ function onScrubberInput(event: Event) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--space-xs);
+    gap: var(--space-2xs);
+
+    @include bp-sm {
+      gap: var(--space-xs);
+    }
   }
 
   &__slider-row {
@@ -598,7 +615,7 @@ function onScrubberInput(event: Event) {
 
   &__clock {
     font-size: var(--text-sm);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--color-text-primary);
   }
 
@@ -610,7 +627,7 @@ function onScrubberInput(event: Event) {
 
   &__range {
     width: 100%;
-    accent-color: var(--color-weapon);
+    accent-color: var(--color-border-brass);
     border-radius: var(--radius-xs);
     cursor: pointer;
 

@@ -154,14 +154,19 @@ function pointAriaLabel(pt: DeathMapPoint): string {
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-xs);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  border: var(--border-ink);
   border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-ink-xs);
 
   &__stage {
     position: relative;
     width: 100%;
     aspect-ratio: 1 / 1;
+    background: var(--color-art-well);
+    border: var(--border-ink-thin);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
   }
 
   &__img {
@@ -170,8 +175,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     width: 100%;
     height: 100%;
     object-fit: contain;
-    opacity: 0.42;
-    filter: invert(0.85);
+    opacity: 0.85;
     pointer-events: none;
   }
 
@@ -183,21 +187,21 @@ function pointAriaLabel(pt: DeathMapPoint): string {
   }
 
   &__obj {
-    opacity: 0.45;
-    stroke: var(--color-bg-canvas);
+    opacity: 0.55;
+    stroke: var(--color-art-well);
     stroke-width: 0.8;
 
     &--team0 {
-      fill: var(--color-team-amber-bright);
+      fill: #f0a12d;
     }
 
     &--team1 {
-      fill: var(--color-team-sapphire-bright);
+      fill: #88b0ff;
     }
   }
 
   &__midboss {
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
     font-weight: 600;
   }
 
@@ -206,45 +210,45 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     outline: none;
 
     &:focus-visible {
-      outline: 2px solid var(--color-weapon);
+      outline: 2px solid #e09224;
       outline-offset: 2px;
     }
 
     &:hover .coaching-death-map__dot,
     &:focus-visible .coaching-death-map__dot {
-      stroke: var(--color-text-primary);
+      stroke: #f3e7d1;
       stroke-width: 2.2;
     }
   }
 
   &__burst {
     fill: none;
-    stroke: var(--color-status-danger);
-    stroke-width: 1.5;
+    stroke: #ff6961;
+    stroke-width: 1.6;
     stroke-dasharray: 2 2;
   }
 
   &__selected {
     fill: none;
-    stroke: var(--color-text-primary);
-    stroke-width: 1.6;
+    stroke: #f3e7d1;
+    stroke-width: 1.8;
   }
 
   &__dot {
-    stroke: var(--color-bg-canvas);
+    stroke: var(--color-art-well);
     stroke-width: 1.5;
     transition: stroke var(--transition-fast);
 
     &--lane {
-      fill: var(--color-weapon);
+      fill: #e69b2a;
     }
 
     &--mid {
-      fill: var(--color-spirit);
+      fill: #b87df2;
     }
 
     &--late {
-      fill: var(--color-status-danger);
+      fill: #ff6961;
     }
   }
 
@@ -266,43 +270,44 @@ function pointAriaLabel(pt: DeathMapPoint): string {
   &__swatch {
     width: 7px;
     height: 7px;
-    border-radius: var(--radius-xs);
+    border: 1px solid var(--color-border-ink);
+    border-radius: 1px;
     display: inline-block;
 
     &--lane {
-      background: var(--color-weapon);
+      background: #e69b2a;
     }
 
     &--mid {
-      background: var(--color-spirit);
+      background: #b87df2;
     }
 
     &--late {
-      background: var(--color-status-danger);
+      background: #ff6961;
     }
 
     &--burst {
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      border: 1.5px dashed var(--color-status-danger);
+      border: 1.5px dashed #ff6961;
       background: transparent;
     }
   }
 
   &__burst-tag {
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
     font-weight: 600;
   }
 
   &__detail {
     @include tabular-nums;
+    @include dashed-tear-line(top);
 
     display: flex;
     flex-direction: column;
     gap: var(--space-3xs);
     padding-top: var(--space-xs);
-    border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-2xs);
     line-height: 1.4;
     color: var(--color-text-secondary);

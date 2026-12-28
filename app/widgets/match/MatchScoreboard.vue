@@ -313,8 +313,8 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 
 <template>
   <UiPanel
-    title="Подробная таблица всех 12 игроков"
-    eyebrow="Scoreboard"
+    title="Сводная ведомость всех 12 игроков"
+    caption="SCOREBOARD"
     heading-id="match-scoreboard-heading"
   >
     <template #actions>
@@ -336,7 +336,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
         <thead>
           <tr>
             <th scope="col" class="scoreboard-table__th scoreboard-table__th--hero">
-              Герой и команда
+              Герой и фракция
             </th>
             <th scope="col" class="scoreboard-table__th" :aria-sort="ariaSortFor('score')">
               <button type="button" class="scoreboard-sort" @click="toggleSort('score')">
@@ -384,17 +384,17 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                 class="scoreboard-hero-btn"
                 @click="emit('selectPlayer', row.player.accountId)"
               >
-                <img
-                  v-if="row.player.hero.smallImage || row.player.hero.cardImage"
-                  class="scoreboard-hero-btn__img"
-                  :style="row.player.hero.accentColor ? { '--hero-accent': row.player.hero.accentColor } : undefined"
-                  :src="row.player.hero.smallImage || row.player.hero.cardImage"
-                  alt=""
-                  aria-hidden="true"
-                  width="30"
-                  height="30"
-                  loading="lazy"
-                >
+                <span class="scoreboard-hero-btn__portrait">
+                  <img
+                    v-if="row.player.hero.cardImage || row.player.hero.smallImage"
+                    :src="row.player.hero.cardImage || row.player.hero.smallImage"
+                    alt=""
+                    aria-hidden="true"
+                    width="32"
+                    height="38"
+                    loading="lazy"
+                  >
+                </span>
                 <span class="scoreboard-hero-btn__info">
                   <span class="scoreboard-hero-btn__name">{{ row.player.hero.name }}</span>
                   <span class="scoreboard-hero-btn__sub">
@@ -415,6 +415,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                   <template #trigger>
                     <UiBadge
                       class="scoreboard-grade-badge"
+                      variant="stamp"
                       :tone="gradeToBadgeTone(row.rating.grade)"
                       size="sm"
                     >
@@ -440,6 +441,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 
                 <UiBadge
                   v-if="row.primaryVerdict"
+                  variant="stamp"
                   :tone="verdictToBadgeTone(row.primaryVerdict)"
                   size="sm"
                 >
@@ -447,7 +449,8 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                 </UiBadge>
                 <UiBadge
                   v-if="row.rating.offMetaFlair?.kind === 'chef'"
-                  :tone="row.player.team === 0 ? 'warn' : 'spirit'"
+                  variant="tag"
+                  tone="neutral"
                   size="sm"
                   :title="row.rating.offMetaFlair.detail"
                 >
@@ -479,29 +482,30 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 .scoreboard-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-xs);
-  background: var(--color-bg-inset);
+  padding: 2px 6px 6px 2px;
 
   @include focus-ring;
 }
 
 .scoreboard-table {
   width: 100%;
-  min-width: 680px;
+  min-width: 700px;
   border-collapse: collapse;
+  background: var(--color-bg-inset);
+  border: var(--border-ink);
+  box-shadow: var(--shadow-ink-xs);
 
   &__th {
     padding: var(--space-xs) var(--space-sm);
     text-align: left;
-    border-bottom: 1px solid var(--color-border-default);
+    border-bottom: 4px double var(--color-border-default);
     background: var(--color-bg-surface);
     white-space: nowrap;
 
     &--hero {
       @include eyebrow-label;
 
-      min-width: 200px;
+      min-width: 210px;
     }
 
     &--num {
@@ -536,7 +540,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 }
 
 .scoreboard-row {
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-bottom: 1px dashed var(--color-border-subtle);
   transition: background-color var(--transition-fast);
 
   &:last-child {
@@ -555,8 +559,8 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
     border-left: 3px solid var(--color-team-sapphire);
   }
 
-  &--ruiner {
-    background: color-mix(in srgb, var(--color-status-danger-soft) 35%, transparent);
+  &--ruiner td:last-child {
+    border-right: 3px solid var(--color-status-danger);
   }
 }
 
@@ -579,7 +583,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  max-width: 240px;
+  max-width: 250px;
   padding: var(--space-3xs);
   margin: calc(var(--space-3xs) * -1);
   text-align: left;
@@ -590,17 +594,26 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
   @include focus-ring;
 
   &:hover .scoreboard-hero-btn__name {
-    color: var(--color-weapon-light);
+    color: var(--color-brass-text);
   }
 
-  &__img {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    object-fit: cover;
-    object-position: center top;
-    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
+  &__portrait {
+    display: block;
+    width: 32px;
+    height: 38px;
+    background: var(--color-art-well);
+    border: var(--border-ink-thin);
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-ink-xs);
+    overflow: hidden;
     flex-shrink: 0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 12%;
+    }
   }
 
   &__info {
@@ -610,8 +623,11 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
   }
 
   &__name {
+    font-family: var(--font-display);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
     transition: color var(--transition-fast);
 
@@ -633,10 +649,8 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 }
 
 .scoreboard-grade-badge {
-  width: 36px;
-  padding-inline: 0;
-  font-family: var(--font-display);
-  letter-spacing: 0.04em;
+  min-width: 36px;
+  padding-inline: var(--space-2xs);
 }
 
 .scoreboard-popover {
@@ -651,14 +665,14 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
     padding-bottom: var(--space-2xs);
-    border-bottom: 1px solid var(--color-border-subtle);
+    border-bottom: 1px dashed var(--color-border-default);
   }
 
   &__ruin {
     display: flex;
     flex-direction: column;
     gap: var(--space-3xs);
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
     padding-left: var(--space-md);
     list-style: disc;
   }

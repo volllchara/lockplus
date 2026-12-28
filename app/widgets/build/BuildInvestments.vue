@@ -35,9 +35,13 @@ function barPct(souls: number): number {
 </script>
 
 <template>
-  <UiPanel title="Инвесты по веткам" :heading-id="headingId">
+  <UiPanel
+    title="Манометры инвестов по веткам"
+    caption="ПОРОГИ 4.8K / 16K"
+    :heading-id="headingId"
+  >
     <template #actions>
-      <span class="build-investments__legend">Пороги: 4.8k · 16k · 28.8k</span>
+      <span class="build-investments__legend">Засечки: 4 800 · 16 000 · 28 800</span>
     </template>
 
     <ul class="build-investments__grid">
@@ -77,6 +81,7 @@ function barPct(souls: number): number {
             :tone="track.key"
             :markers="SPIKE_MARKERS"
             height="sm"
+            striped
             :aria-label="`Оптимальный инвест ${formatSlotLabel(track.key)}: ${investments.recommended[track.key].souls} душ`"
           />
         </div>
@@ -108,13 +113,15 @@ function barPct(souls: number): number {
         <footer class="build-investments-track__foot">
           <UiBadge
             v-if="investments.actual[track.key].inDeadZoneBefore4800"
+            variant="stamp"
             tone="danger"
           >
             -{{ formatSoulsExact(INVESTMENT_SPIKE_4800 - investments.actual[track.key].souls) }} до 4.8k
           </UiBadge>
           <UiBadge
             v-else-if="investments.actual[track.key].hitSpike4800"
-            tone="soul"
+            variant="tag"
+            tone="good"
           >
             4.8k закрыт
           </UiBadge>
@@ -129,7 +136,7 @@ function barPct(souls: number): number {
 .build-investments__legend {
   @include tabular-nums;
 
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
   color: var(--color-text-muted);
 }
 
@@ -149,8 +156,8 @@ function barPct(souls: number): number {
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-top-width: 2px;
+  border: 1px solid var(--color-border-default);
+  border-top-width: 4px;
   border-radius: var(--radius-xs);
 
   @include category-accent(border-top-color);
@@ -172,6 +179,8 @@ function barPct(souls: number): number {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs);
+    padding-bottom: var(--space-2xs);
+    border-bottom: 1px dashed var(--color-border-default);
   }
 
   &__name {
@@ -180,6 +189,7 @@ function barPct(souls: number): number {
     gap: var(--space-2xs);
     font-family: var(--font-display);
     font-size: var(--text-sm);
+    font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
   }
@@ -192,16 +202,18 @@ function barPct(souls: number): number {
   }
 
   &__foot {
+    @include dashed-tear-line(top);
+
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs);
     padding-top: var(--space-xs);
-    border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-2xs);
   }
 
   &__unit {
+    font-family: var(--font-mono);
     color: var(--color-text-muted);
   }
 }
@@ -239,7 +251,7 @@ function barPct(souls: number): number {
   }
 
   &__bonus {
-    font-weight: 700;
+    font-weight: 600;
 
     &--actual {
       color: var(--color-text-secondary);

@@ -83,21 +83,22 @@ const maskStyle = computed(() => {
     mask-repeat: no-repeat;
     mask-position: left center;
     mask-size: contain;
+    filter: drop-shadow(1px 1px 0 var(--color-border-ink));
   }
 
   &__fallback {
     font-family: var(--font-display);
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
 
   &--amber {
-    color: var(--color-team-amber);
+    color: var(--color-team-amber-text);
   }
 
   &--sapphire {
-    color: var(--color-team-sapphire);
+    color: var(--color-team-sapphire-text);
   }
 
   &--xs {

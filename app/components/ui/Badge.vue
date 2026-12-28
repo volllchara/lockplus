@@ -2,13 +2,17 @@
 withDefaults(
   defineProps<{
     tone?: 'neutral' | 'accent' | 'good' | 'warn' | 'danger' | 'weapon' | 'vitality' | 'spirit' | 'soul'
+    variant?: 'tag' | 'stamp'
     size?: 'sm' | 'md'
     pill?: boolean
+    tilted?: boolean
   }>(),
   {
     tone: 'neutral',
+    variant: 'tag',
     size: 'sm',
     pill: false,
+    tilted: false,
   },
 )
 </script>
@@ -17,9 +21,13 @@ withDefaults(
   <span
     class="ui-badge"
     :class="[
+      `ui-badge--${variant}`,
       `ui-badge--${tone}`,
       `ui-badge--${size}`,
-      { 'ui-badge--pill': pill },
+      {
+        'ui-badge--pill': pill,
+        'ui-badge--tilted': tilted,
+      },
     ]"
   >
     <slot />
@@ -33,11 +41,10 @@ withDefaults(
   justify-content: center;
   gap: var(--space-2xs);
   font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
   white-space: nowrap;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--color-border-subtle);
 
   &--sm {
     min-height: 22px;
@@ -55,53 +62,83 @@ withDefaults(
     border-radius: var(--radius-pill);
   }
 
-  &--neutral {
+  &--tilted {
+    transform: rotate(-2.5deg);
+  }
+
+  // Printed monochrome tag (75% neutral ink aesthetic)
+  &--tag {
     color: var(--color-text-secondary);
     background: var(--color-bg-elevated);
-    border-color: var(--color-border-default);
+    border: 1px solid var(--color-border-default);
+
+    &.ui-badge--accent,
+    &.ui-badge--warn,
+    &.ui-badge--weapon {
+      color: var(--color-brass-text);
+      border-left: 3px solid var(--color-weapon);
+    }
+
+    &.ui-badge--good,
+    &.ui-badge--vitality {
+      color: var(--color-good-text);
+      border-left: 3px solid var(--color-vitality);
+    }
+
+    &.ui-badge--danger {
+      color: var(--color-danger-text);
+      border-left: 3px solid var(--color-status-danger);
+    }
+
+    &.ui-badge--spirit {
+      color: var(--color-spirit-light);
+      border-left: 3px solid var(--color-spirit);
+    }
+
+    &.ui-badge--soul {
+      color: var(--color-soul-text);
+      border-left: 3px solid var(--color-soul);
+    }
   }
 
-  &--accent,
-  &--weapon {
-    color: var(--color-weapon-light);
-    background: var(--color-weapon-soft);
-    border-color: var(--color-weapon-border);
-  }
+  // Wax / Ink Stamp (5% focal stamps: MVP, SVP, S+..F, Low Impact)
+  &--stamp {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: var(--border-ink);
+    box-shadow: var(--shadow-ink-xs);
+    color: var(--color-stamp-neutral-fg);
+    background: var(--color-stamp-neutral-bg);
 
-  &--warn {
-    color: var(--color-status-warn-light);
-    background: var(--color-status-warn-soft);
-    border-color: var(--color-status-warn-border);
-  }
+    &.ui-badge--accent,
+    &.ui-badge--warn,
+    &.ui-badge--weapon {
+      color: var(--color-stamp-gold-fg);
+      background: var(--color-stamp-gold-bg);
+    }
 
-  &--good {
-    color: var(--color-status-good-light);
-    background: var(--color-status-good-soft);
-    border-color: var(--color-status-good-border);
-  }
+    &.ui-badge--good,
+    &.ui-badge--vitality {
+      color: var(--color-stamp-good-fg);
+      background: var(--color-stamp-good-bg);
+    }
 
-  &--vitality {
-    color: var(--color-vitality-light);
-    background: var(--color-vitality-soft);
-    border-color: var(--color-vitality-border);
-  }
+    &.ui-badge--danger {
+      color: var(--color-stamp-crimson-fg);
+      background: var(--color-stamp-crimson-bg);
+    }
 
-  &--danger {
-    color: var(--color-status-danger-light);
-    background: var(--color-status-danger-soft);
-    border-color: var(--color-status-danger-border);
-  }
+    &.ui-badge--spirit {
+      color: var(--hood-spirit-fg);
+      background: var(--color-spirit);
+    }
 
-  &--spirit {
-    color: var(--color-spirit-light);
-    background: var(--color-spirit-soft);
-    border-color: var(--color-spirit-border);
-  }
-
-  &--soul {
-    color: var(--color-soul);
-    background: var(--color-soul-soft);
-    border-color: var(--color-soul-border);
+    &.ui-badge--soul {
+      color: var(--color-caption-fg);
+      background: var(--color-caption-bg);
+    }
   }
 }
 </style>

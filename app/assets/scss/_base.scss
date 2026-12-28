@@ -1,6 +1,6 @@
 html {
   color-scheme: dark;
-  background-color: var(--color-bg-canvas);
+  background-color: var(--color-bg-desk);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: 100%;
@@ -9,13 +9,29 @@ html {
   text-rendering: optimizelegibility;
 }
 
+html[data-theme='broadsheet'] {
+  color-scheme: light;
+}
+
 body {
+  position: relative;
   margin: 0;
   min-height: 100dvh;
-  background-color: var(--color-bg-canvas);
+  background-color: var(--color-bg-desk);
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-grain);
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
 }
 
 ::selection {
-  background: var(--color-weapon);
+  background: var(--color-border-brass);
   color: var(--color-text-inverse);
 }

@@ -185,3 +185,38 @@ Deadlock API (`https://api.deadlock-api.com`) enforces ClickHouse read-bytes and
 
 - Positive: Every user gets an independent Deadlock API / ClickHouse IP quota; zero backend hosting cost; instant local replay and player switching from in-memory cached match/catalog; browser HTTP cache automatically persists catalog and match responses across reloads.
 - Trade-offs / Risks: No SSR HTML / dynamic social crawler meta tags for `/match/[id]`; strict adblockers or corporate firewalls blocking `api.deadlock-api.com` will affect direct browser fetches (mitigated with clear error messages); initial match load downloads match metadata JSON directly to the browser.
+
+---
+
+## ADR-0006: Dual-Theme Tactile Graphic Novel & 1949 Broadsheet Design System ("The Cursed Apple Chronicle & Grimoire")
+
+- **Date**: 2026-12-28
+- **Status**: proposed
+- **Scope**: `nuxt.config.ts`, `app/composables/useTheme.ts`, `app/assets/scss/*`, `app/layouts/default.vue`, `app/components/**`, `app/pages/**`, `app/widgets/**`, `docs/design-system.md`
+- **Supersedes**: none
+
+### Context
+
+Previous `LOCK+` styling relied on generic dark SaaS cards (`1px` translucent borders, `14%` pastel fills, circular avatars, and competing accent colors across a single screen), lacked a light reading mode, and carried four UI/A11y audit findings (`UiPopover` focus escape on `Tab` and top-edge clipping, `UiSelect` self-referencing `aria-labelledby`, `MatchTimelineChart` event-marker pointer dead zones, and `MatchReplayPanel` right-column min-height collapse).
+
+### Decision
+
+1. **Dual-Theme Single-DOM Token Architecture (`noir` + `broadsheet`)**:
+   - The UI MUST support two editions via `<html data-theme="noir | broadsheet">` (`noir` default) sharing identical DOM, layout dimensions, `2px` ink contours, hard stepped shadows (`2px..6px`), and typography, switching strictly through CSS Custom Properties in `app/assets/scss/_tokens.scss` and `app/composables/useTheme.ts` (without Pinia).
+   - A synchronous pre-paint inline script in `nuxt.config.ts` (`app.head.script`, `tagPosition: 'head'`) MUST initialize `dataset.theme` and `meta[name="theme-color"]` from `localStorage` before `<body>` renders to guarantee Zero-FOUC.
+2. **Color Discipline (`75 / 20 / 5`) & Dark Art Wells**:
+   - Monochrome ink/paper base MUST account for ~75% of surfaces and tags; scene-specific color MUST stay isolated (Amber vs Sapphire duotone on Match Overview; Curiosity Shop Weapon/Vitality/Spirit hoods and gauges on Player Detail); solid wax/ink stamps (`UiBadge variant="stamp"`) MUST be reserved for focal verdicts and primary CTAs.
+   - Item artwork, rank medallions, hero portraits, and tactical maps (`MatchReplayMap`, `CoachingDeathMap`) MUST render inside `--color-art-well: #12100d` in both themes so game assets maintain consistent legibility.
+3. **Zero-CLS Geometry & Audit Fixes**:
+   - All media containers, SVG charts (`aspect-ratio`), skeletons (`overview` / `workspace` / `replay`), out-of-bounds comic captions (`--space-caption-clearance`), and hero dossier cutouts MUST reserve fixed geometry so theme toggles, hovers, lazy replay loads, and player/rank switches cause zero layout shift.
+   - Close all four UI/A11y audit defects in `UiPopover.vue` (`Tab` focus return + `maxHeight` clamping), `UiSelect.vue` (`aria-labelledby` / `aria-label`), `MatchTimelineChart.vue` (`pointer-events: none` on event markers), and `MatchReplayPanel.vue` (`min-height: 440px` safeguard on `bp-lg`).
+
+### Alternatives Considered
+
+- **Option A (Dark-only polish)**: smaller diff, but leaves users without a high-contrast daytime reading mode and does not enforce true semantic token discipline across surfaces.
+- **Option B (Recommended - Dual-Theme Tactile Graphic Novel + Broadsheet via CSS tokens)**: delivers strong Deadlock world identity, exposes contrast bugs immediately across two polarities, preserves 100% of `shared/analyzer/*` and `app/services/deadlock/*`, and adds zero runtime dependencies.
+
+### Consequences
+
+- Positive: Distinctive, accessible, WCAG 2.2 AA-compliant dual-theme UI with Zero-FOUC, Zero-CLS geometry, Curiosity Shop artifact cards, 3-act match chronicle, and engraved SVG charts.
+- Trade-offs / Risks: Any future component MUST consume semantic tokens (`--color-*-text`, `--color-art-well`, `--border-ink`) instead of raw colors or light-mode-hostile translucent fills so neither `noir` nor `broadsheet` regresses.

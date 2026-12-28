@@ -77,7 +77,11 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 </script>
 
 <template>
-  <UiPanel title="Профиль угроз" :heading-id="headingId">
+  <UiPanel
+    title="Профиль угроз"
+    caption="ЭКСПЕРТИЗА УРОНА"
+    :heading-id="headingId"
+  >
     <!-- Incoming damage bar -->
     <div class="threat-damage">
       <div class="threat-damage__head">
@@ -95,6 +99,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       <UiMeter
         :segments="totalDamageSegments"
         height="md"
+        striped
         :aria-label="`Входящий урон: Bullet ${threat.incomingDamage.bulletPct}%, Spirit ${threat.incomingDamage.spiritPct}%, Melee ${threat.incomingDamage.meleePct}%`"
       />
 
@@ -152,6 +157,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
         <UiMeter
           :segments="phase.segments"
           height="xs"
+          striped
           :aria-label="`${phase.label}: Bullet ${phase.data.bulletPct}%, Spirit ${phase.data.spiritPct}%, Melee ${phase.data.meleePct}%`"
         />
         <div class="threat-phase__pcts">
@@ -162,7 +168,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       </div>
     </div>
 
-    <!-- 4 Threat Metric Cards -->
+    <!-- 4 Stamped Threat Metric Cards -->
     <dl class="threat-grid">
       <div class="threat-metric" :class="`threat-metric--${threat.severities.spiritThreat}`">
         <dt class="threat-metric__label">
@@ -173,7 +179,10 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.incomingDamage.spiritPct }}%
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityToBadgeTone(threat.severities.spiritThreat)">
+          <UiBadge
+            :variant="threat.severities.spiritThreat === 'high' ? 'stamp' : 'tag'"
+            :tone="severityToBadgeTone(threat.severities.spiritThreat)"
+          >
             {{ formatSeverityLabel(threat.severities.spiritThreat) }}
           </UiBadge>
           <span v-if="threat.incomingDamage.mitigated" class="threat-metric__hint">
@@ -191,7 +200,10 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.incomingDamage.bulletPct }}%
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityToBadgeTone(threat.severities.bulletThreat)">
+          <UiBadge
+            :variant="threat.severities.bulletThreat === 'high' ? 'stamp' : 'tag'"
+            :tone="severityToBadgeTone(threat.severities.bulletThreat)"
+          >
             {{ formatSeverityLabel(threat.severities.bulletThreat) }}
           </UiBadge>
           <span v-if="threat.incomingDamage.mitigated" class="threat-metric__hint">
@@ -209,7 +221,10 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.enemyHealingPerMin.toLocaleString('ru-RU') }}<span>/мин</span>
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityToBadgeTone(threat.severities.healThreat)">
+          <UiBadge
+            :variant="threat.severities.healThreat === 'high' ? 'stamp' : 'tag'"
+            :tone="severityToBadgeTone(threat.severities.healThreat)"
+          >
             {{ formatSeverityLabel(threat.severities.healThreat) }}
           </UiBadge>
           <span class="threat-metric__hint">
@@ -236,7 +251,10 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           {{ threat.enemyCcSeconds.hardCc }}<span> с</span>
         </dd>
         <dd class="threat-metric__meta">
-          <UiBadge :tone="severityToBadgeTone(threat.severities.ccThreat)">
+          <UiBadge
+            :variant="threat.severities.ccThreat === 'high' ? 'stamp' : 'tag'"
+            :tone="severityToBadgeTone(threat.severities.ccThreat)"
+          >
             {{ formatSeverityLabel(threat.severities.ccThreat) }}
           </UiBadge>
           <span class="threat-metric__hint">
@@ -266,7 +284,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
             <span class="threat-sources__name">{{ src.label }}</span>
           </div>
           <div class="threat-sources__nums">
-            <UiBadge tone="neutral">
+            <UiBadge variant="tag" tone="neutral">
               {{ sourceTypeLabel(src.damageType) }}
             </UiBadge>
             <strong class="threat-sources__dmg">{{ src.damage.toLocaleString('ru-RU') }}</strong>
@@ -351,6 +369,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     @include tabular-nums;
 
     font-size: var(--text-xs);
+    font-weight: 600;
     color: var(--color-text-muted);
   }
 
@@ -368,7 +387,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     color: var(--color-text-secondary);
 
     &--lethal {
-      color: var(--color-status-danger-light);
+      color: var(--color-danger-text);
     }
 
     dt {
@@ -407,7 +426,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   gap: var(--space-2xs);
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-xs);
 
   &__head {
@@ -455,8 +474,8 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-top-width: 2px;
+  border: 1px solid var(--color-border-default);
+  border-top-width: 4px;
   border-radius: var(--radius-xs);
 
   &--high {
@@ -464,7 +483,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   }
 
   &--medium {
-    border-top-color: var(--color-weapon);
+    border-top-color: var(--color-border-brass);
   }
 
   &--low {
@@ -485,6 +504,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 
     font-family: var(--font-display);
     font-size: var(--text-xl);
+    font-weight: 700;
     line-height: 1.05;
     color: var(--color-text-primary);
 
@@ -515,7 +535,8 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     @include tabular-nums;
 
     font-size: var(--text-2xs);
-    color: var(--color-soul);
+    font-weight: 600;
+    color: var(--color-soul-text);
   }
 }
 
@@ -540,14 +561,21 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 
   &__item {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2xs);
     padding: var(--space-xs) var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
-    border-left-width: 2px;
+    border: 1px solid var(--color-border-default);
+    border-left-width: 4px;
     border-radius: var(--radius-xs);
+
+    @container (min-width: 480px) {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
 
     &--bullet {
       border-left-color: var(--color-weapon);
@@ -569,6 +597,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   }
 
   &__hero {
+    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
   }
@@ -597,7 +626,8 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 
   &__lethal {
     font-size: var(--text-2xs);
-    color: var(--color-status-danger-light);
+    font-weight: 600;
+    color: var(--color-danger-text);
   }
 }
 
@@ -606,7 +636,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm) var(--space-md);
   padding-top: var(--space-sm);
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 4px double var(--color-border-default);
 
   @container (min-width: 780px) {
     grid-template-columns: repeat(4, minmax(0, 1fr));

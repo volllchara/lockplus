@@ -6,9 +6,11 @@ const props = withDefaults(
   defineProps<{
     name: keyof DeadlockSemanticIcons
     size?: number
+    onHood?: boolean
   }>(),
   {
     size: 16,
+    onHood: false,
   },
 )
 
@@ -52,7 +54,7 @@ function handleError() {
   <img
     v-if="src"
     class="category-icon"
-    :class="`category-icon--${name}`"
+    :class="[`category-icon--${name}`, { 'category-icon--hood': onHood }]"
     :src="src"
     :width="size"
     :height="size"
@@ -73,7 +75,21 @@ function handleError() {
   &--weapon,
   &--vitality,
   &--spirit {
-    filter: brightness(1.55) saturate(1.25);
+    filter: brightness(1.45) saturate(1.2);
   }
+
+  &--hood {
+    filter: drop-shadow(0 1px 0 rgb(0 0 0 / 35%)) contrast(1.15);
+  }
+}
+
+:global(html[data-theme='broadsheet']) .category-icon--weapon,
+:global(html[data-theme='broadsheet']) .category-icon--vitality,
+:global(html[data-theme='broadsheet']) .category-icon--spirit {
+  filter: brightness(0.75) contrast(1.25) saturate(1.3);
+}
+
+:global(html[data-theme='broadsheet']) .category-icon--hood {
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 35%)) contrast(1.15);
 }
 </style>

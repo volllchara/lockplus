@@ -73,6 +73,13 @@ withDefaults(
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs);
+    padding-bottom: var(--space-3xs);
+    border-bottom: 1px dashed var(--color-border-subtle);
+
+    &:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
 
     .ui-stat__value {
       justify-content: flex-end;
@@ -86,7 +93,7 @@ withDefaults(
     gap: var(--space-2xs);
     padding: var(--space-xs) var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: 1px solid var(--color-border-default);
     border-radius: var(--radius-xs);
   }
 
@@ -94,10 +101,12 @@ withDefaults(
     display: inline-flex;
     align-items: center;
     gap: var(--space-3xs);
+    font-family: var(--font-mono);
     font-size: var(--text-2xs);
+    font-weight: 500;
     line-height: 1.3;
     color: var(--color-text-muted);
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
   }
 
   &__hint-text {
@@ -135,19 +144,19 @@ withDefaults(
   }
 
   &--soul .ui-stat__value {
-    color: var(--color-soul);
+    color: var(--color-soul-text);
   }
 
   &--good .ui-stat__value {
-    color: var(--color-vitality-light);
+    color: var(--color-good-text);
   }
 
   &--warn .ui-stat__value {
-    color: var(--color-weapon-light);
+    color: var(--color-brass-text);
   }
 
   &--danger .ui-stat__value {
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
   }
 }
 </style>

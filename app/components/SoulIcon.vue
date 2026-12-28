@@ -48,7 +48,7 @@ const maskStyle = computed(() => {
 .soul-icon {
   display: inline-block;
   flex-shrink: 0;
-  background-color: var(--color-soul);
+  background-color: var(--color-soul-text);
   mask-repeat: no-repeat;
   mask-position: center;
   mask-size: contain;

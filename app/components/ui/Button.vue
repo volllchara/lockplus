@@ -71,23 +71,15 @@ const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
   letter-spacing: 0.03em;
   white-space: nowrap;
   border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast),
-    transform var(--transition-fast);
+  border: var(--border-ink);
 
   @include focus-ring;
-
-  &:active:not(:disabled, .ui-btn--disabled) {
-    transform: translateY(1px);
-  }
 
   &:disabled,
   &--disabled {
     opacity: 0.5;
     cursor: not-allowed;
+    box-shadow: none;
   }
 
   &--loading:disabled,
@@ -124,24 +116,30 @@ const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
   }
 
   &--primary {
-    color: var(--color-text-inverse);
-    background: var(--color-weapon);
-    border-color: var(--color-weapon-light);
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-stamp-gold-fg);
+    background: var(--color-stamp-gold-bg);
+    border-color: var(--color-border-ink);
+
+    @include tactile-press(var(--shadow-ink-sm), var(--shadow-ink-md));
 
     &:hover:not(:disabled, .ui-btn--disabled) {
-      background: var(--color-weapon-light);
-      border-color: var(--color-weapon-light);
+      background: var(--color-stamp-gold-hover);
     }
   }
 
   &--secondary {
     color: var(--color-text-primary);
     background: var(--color-bg-elevated);
-    border-color: var(--color-border-default);
+    border: var(--border-control);
+
+    @include tactile-press(var(--shadow-ink-xs), var(--shadow-ink-sm));
 
     &:hover:not(:disabled, .ui-btn--disabled) {
       background: var(--color-bg-hover);
-      border-color: var(--color-border-strong);
     }
   }
 
@@ -149,11 +147,17 @@ const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
     color: var(--color-text-secondary);
     background: transparent;
     border-color: transparent;
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast),
+      box-shadow var(--transition-fast);
 
     &:hover:not(:disabled, .ui-btn--disabled) {
       color: var(--color-text-primary);
       background: var(--color-bg-elevated);
-      border-color: var(--color-border-subtle);
+      border-color: var(--color-border-ink);
+      box-shadow: var(--shadow-ink-xs);
     }
   }
 }

@@ -42,12 +42,6 @@ const PILLAR_ORDER: readonly PlayerRatingPillarKey[] = [
 
 const primaryVerdict = computed(() => resolvePrimaryVerdict(props.rating ?? undefined))
 
-const chefTone = computed<'warn' | 'spirit'>(() =>
-  props.analysis.player.team === 0
-    ? 'warn'
-    : 'spirit',
-)
-
 const activePillars = computed(() => {
   if (!props.rating)
     return []
@@ -59,6 +53,14 @@ const activePillars = computed(() => {
     }))
     .filter((entry): entry is { key: PlayerRatingPillarKey, label: string, score: number } => entry.score !== null)
 })
+
+function pillarTone(score: number): 'vitality' | 'weapon' | 'danger' {
+  if (score >= 70)
+    return 'vitality'
+  if (score >= 48)
+    return 'weapon'
+  return 'danger'
+}
 
 const archetypeSummary = computed(() => {
   const flair = props.analysis.offMetaFlair
@@ -109,14 +111,16 @@ const rankSampleSub = computed(() => {
     :aria-labelledby="headingId"
     :aria-busy="loading ? 'true' : undefined"
   >
-    <div v-if="analysis.player.hero.backgroundImage" class="match-hero-dossier__backdrop" aria-hidden="true">
-      <img
-        class="match-hero-dossier__bg"
-        :src="analysis.player.hero.backgroundImage"
-        alt=""
-        loading="lazy"
-        decoding="async"
+    <!-- Corner Wax/Ink Grade Stamp (reserved padding-right prevents layout wrap) -->
+    <div v-if="rating" class="match-hero-dossier__corner-stamp">
+      <UiBadge
+        variant="stamp"
+        :tone="gradeToBadgeTone(rating.grade)"
+        size="md"
+        tilted
       >
+        <span class="match-hero-dossier__grade">{{ rating.grade }}</span>
+      </UiBadge>
     </div>
 
     <div class="match-hero-dossier__inner">
@@ -127,8 +131,8 @@ const rankSampleSub = computed(() => {
             :src="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
             alt=""
             aria-hidden="true"
-            width="64"
-            height="80"
+            width="84"
+            height="106"
           >
         </figure>
 
@@ -142,59 +146,64 @@ const rankSampleSub = computed(() => {
           </p>
 
           <div class="match-hero-dossier__badges">
-            <UiBadge :tone="analysis.player.won ? 'good' : 'danger'">
+            <UiBadge
+              variant="stamp"
+              :tone="analysis.player.won ? 'good' : 'danger'"
+            >
               {{ analysis.player.won ? 'Победа' : 'Поражение' }}
             </UiBadge>
             <UiBadge
               v-if="primaryVerdict"
+              variant="stamp"
               :tone="verdictToBadgeTone(primaryVerdict)"
             >
               {{ formatVerdictLabel(primaryVerdict, rating?.abandonMatchTimeS) }}
             </UiBadge>
             <UiBadge
               v-if="analysis.offMetaFlair?.kind === 'chef'"
-              :tone="chefTone"
+              variant="tag"
+              tone="neutral"
               :title="analysis.offMetaFlair.detail"
             >
               <ChefHat :size="12" :stroke-width="2" aria-hidden="true" />
               {{ analysis.offMetaFlair.label }}
             </UiBadge>
-            <TeamLogo :team="analysis.player.team" size="sm" />
+          </div>
+
+          <div class="match-hero-dossier__faction">
+            <TeamLogo :team="analysis.player.team" size="xs" />
           </div>
         </div>
       </div>
 
-      <!-- Primary block: Match Performance Rating (bridges Overview -> Player Detail) -->
+      <!-- Comic Callout Bubble for Archetype / Verdict Summary -->
+      <p class="match-hero-dossier__bubble">
+        {{ archetypeSummary }}
+      </p>
+
+      <!-- 6-Pillar Rating Breakdown with Striped Engraved Gauges -->
       <section v-if="rating" class="match-hero-dossier__rating-block" aria-label="Оценка матча">
         <div class="match-hero-dossier__rating-head">
-          <UiBadge :tone="gradeToBadgeTone(rating.grade)" size="md">
-            <span class="match-hero-dossier__grade">{{ rating.grade }}</span>
-          </UiBadge>
-          <div class="match-hero-dossier__rating-meta">
-            <div class="match-hero-dossier__rating-top">
-              <span class="match-hero-dossier__rating-score">{{ rating.score }} / 99</span>
-              <span class="match-hero-dossier__rating-lbl">Оценка матча</span>
-            </div>
-            <span class="match-hero-dossier__rating-role">
-              {{ formatRoleLabel(rating.roleProfile) }}
-              · {{ rating.teamMedianDelta >= 0 ? '+' : '' }}{{ rating.teamMedianDelta }} от медианы
-            </span>
-          </div>
+          <span class="match-hero-dossier__rating-lbl">Оценка матча</span>
+          <strong class="match-hero-dossier__rating-score">{{ rating.score }} / 99</strong>
         </div>
+        <p class="match-hero-dossier__rating-role">
+          {{ formatRoleLabel(rating.roleProfile) }}
+          · {{ rating.teamMedianDelta >= 0 ? '+' : '' }}{{ rating.teamMedianDelta }} от медианы
+        </p>
 
         <ul v-if="activePillars.length > 0" class="match-hero-dossier__pillars">
           <li v-for="p in activePillars" :key="p.key" class="match-hero-dossier__pillar">
-            <span>{{ p.label }}</span>
-            <strong>{{ p.score }}</strong>
+            <div class="match-hero-dossier__pillar-row">
+              <span>{{ p.label }}</span>
+              <strong>{{ p.score }}</strong>
+            </div>
+            <UiMeter :value="p.score" :tone="pillarTone(p.score)" height="xs" striped />
           </li>
         </ul>
       </section>
 
-      <p class="match-hero-dossier__archetype">
-        {{ archetypeSummary }}
-      </p>
-
-      <!-- Secondary compact block: Build Efficiency -->
+      <!-- Ledger Block: Build Efficiency & EHP -->
       <section class="match-hero-dossier__build-block" aria-label="Эффективность билда">
         <div class="match-hero-dossier__build-head">
           <span class="match-hero-dossier__build-lbl">Эффективность билда</span>
@@ -248,14 +257,15 @@ const rankSampleSub = computed(() => {
           :sub="rankSampleSub"
           boxed
         >
-          <img
-            v-if="analysis.statsFilterRank.imageUrl"
-            :src="analysis.statsFilterRank.imageUrl"
-            alt=""
-            aria-hidden="true"
-            width="14"
-            height="14"
-          >
+          <span v-if="analysis.statsFilterRank.imageUrl" class="match-hero-dossier__rank-well">
+            <img
+              :src="analysis.statsFilterRank.imageUrl"
+              alt=""
+              aria-hidden="true"
+              width="14"
+              height="14"
+            >
+          </span>
           {{ analysis.statsFilterRank.label }}+
         </UiStat>
       </dl>
@@ -271,9 +281,9 @@ const rankSampleSub = computed(() => {
 .match-hero-dossier {
   position: relative;
 
-  @include dossier-surface;
+  @include comic-panel(var(--shadow-ink-md));
 
-  border-top: 3px solid var(--color-weapon);
+  border-top: 3px solid var(--color-border-brass);
   transition: opacity var(--transition-base);
 
   &--loading {
@@ -288,20 +298,20 @@ const rankSampleSub = computed(() => {
     border-top-color: var(--color-team-sapphire);
   }
 
-  &__backdrop {
+  &__corner-stamp {
     position: absolute;
-    inset: 0;
-    overflow: hidden;
-    border-radius: inherit;
-    pointer-events: none;
+    top: var(--space-sm);
+    right: var(--space-sm);
+    z-index: 2;
   }
 
-  &__bg {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0.1;
-    filter: saturate(0.6);
+  &__grade {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1;
+    min-width: 28px;
+    text-align: center;
   }
 
   &__inner {
@@ -310,43 +320,44 @@ const rankSampleSub = computed(() => {
     flex-direction: column;
     gap: var(--space-sm);
     padding: var(--space-md);
-    border-radius: inherit;
-    background: linear-gradient(180deg, var(--color-scrim-mid), var(--color-scrim-strong));
   }
 
   &__identity {
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    align-items: start;
     gap: var(--space-sm);
+    padding-right: 58px;
     min-width: 0;
   }
 
   &__portrait {
-    flex-shrink: 0;
-    width: 64px;
-    height: 80px;
+    width: 84px;
+    height: 106px;
     overflow: hidden;
+    background: var(--color-art-well);
+    border: var(--border-ink);
     border-radius: var(--radius-xs);
-    border: 1px solid var(--color-border-brass);
-    background: var(--color-bg-inset);
+    box-shadow: var(--shadow-ink-xs);
 
     img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      object-position: center 12%;
     }
   }
 
   &__titles {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-3xs);
     min-width: 0;
   }
 
   &__hero {
     font-family: var(--font-display);
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -369,6 +380,35 @@ const rankSampleSub = computed(() => {
     margin-top: var(--space-3xs);
   }
 
+  &__faction {
+    margin-top: var(--space-3xs);
+  }
+
+  &__bubble {
+    position: relative;
+    margin: 2px 0 0;
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-xs);
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: -6px;
+      left: 34px;
+      width: 10px;
+      height: 10px;
+      background: var(--color-bg-elevated);
+      border-left: 1px solid var(--color-border-default);
+      border-top: 1px solid var(--color-border-default);
+      transform: rotate(45deg);
+    }
+  }
+
   &__rating-block {
     display: flex;
     flex-direction: column;
@@ -376,79 +416,64 @@ const rankSampleSub = computed(() => {
     padding: var(--space-sm);
     background: var(--color-bg-inset);
     border: 1px solid var(--color-border-default);
-    border-left: 2px solid var(--color-soul);
+    border-left: 3px solid var(--color-border-brass);
     border-radius: var(--radius-xs);
   }
 
   &__rating-head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-xs);
-    padding-bottom: var(--space-xs);
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-
-  &__grade {
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  &__rating-meta {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    gap: var(--space-3xs);
-    min-width: 0;
-  }
-
-  &__rating-top {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-xs);
   }
 
+  &__rating-lbl {
+    @include eyebrow-label;
+  }
+
   &__rating-score {
     @include tabular-nums;
 
-    font-size: var(--text-sm);
+    font-family: var(--font-display);
+    font-size: var(--text-base);
     font-weight: 700;
     color: var(--color-text-primary);
   }
 
   &__rating-role {
+    @include tabular-nums;
+
     font-size: var(--text-2xs);
     line-height: 1.3;
     color: var(--color-text-muted);
-  }
-
-  &__rating-lbl {
-    @include eyebrow-label;
-
-    flex-shrink: 0;
-    text-align: right;
+    padding-bottom: var(--space-2xs);
+    border-bottom: 1px dashed var(--color-border-default);
   }
 
   &__pillars {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3xs) var(--space-sm);
+    gap: var(--space-xs) var(--space-sm);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   &__pillar {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  &__pillar-row {
     @include tabular-nums;
 
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2xs);
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
+    gap: var(--space-3xs);
+    font-size: var(--text-2xs);
+    color: var(--color-text-secondary);
 
     strong {
       font-weight: 600;
@@ -456,34 +481,23 @@ const rankSampleSub = computed(() => {
     }
   }
 
-  &__archetype {
-    margin: 0;
-    padding: var(--space-xs) var(--space-sm);
-    font-size: var(--text-xs);
-    line-height: 1.45;
-    color: var(--color-text-secondary);
-    background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
-    border-radius: var(--radius-xs);
-  }
-
   &__build-block {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
-    padding: var(--space-xs) var(--space-sm);
+    padding: var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: 1px solid var(--color-border-default);
     border-radius: var(--radius-xs);
   }
 
   &__build-head {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-xs);
     padding-bottom: var(--space-2xs);
-    border-bottom: 1px solid var(--color-border-subtle);
+    border-bottom: 4px double var(--color-border-default);
   }
 
   &__build-lbl {
@@ -493,9 +507,10 @@ const rankSampleSub = computed(() => {
   &__build-val {
     @include tabular-nums;
 
-    font-size: var(--text-sm);
+    font-family: var(--font-display);
+    font-size: var(--text-base);
     font-weight: 700;
-    color: var(--color-text-primary);
+    color: var(--color-brass-text);
   }
 
   &__breakdown {
@@ -514,12 +529,24 @@ const rankSampleSub = computed(() => {
     }
   }
 
+  &__rank-well {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: var(--radius-xs);
+    flex-shrink: 0;
+  }
+
   &__controls {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
     padding-top: var(--space-xs);
-    border-top: 1px solid var(--color-border-subtle);
+    border-top: 1px dashed var(--color-border-default);
   }
 }
 </style>

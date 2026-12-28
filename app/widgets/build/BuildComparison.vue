@@ -122,9 +122,12 @@ const actualGroups = computed(() =>
 <template>
   <section class="build-comparison" :aria-labelledby="headingId">
     <header class="build-comparison__header">
-      <h2 :id="headingId" class="build-comparison__title">
-        Сравнение билда
-      </h2>
+      <div class="build-comparison__titles">
+        <span class="build-comparison__eyebrow">CURIOSITY SHOP · АРСЕНАЛ</span>
+        <h2 :id="headingId" class="build-comparison__title">
+          Сравнение билда
+        </h2>
+      </div>
 
       <UiSegmented
         v-if="groupModeOptions.length > 1"
@@ -136,11 +139,12 @@ const actualGroups = computed(() =>
       />
     </header>
 
-    <!-- Missed high-impact strip -->
+    <!-- Missed high-impact shelf -->
     <UiPanel
       v-if="missedHighImpactItems.length > 0"
       as="aside"
       title="Топ пропущенных предметов"
+      caption="ДОБРАТЬ В ПЕРВУЮ ОЧЕРЕДЬ"
       heading-id="build-missed-heading"
       heading-tag="h3"
       tone="accent"
@@ -200,21 +204,21 @@ const actualGroups = computed(() =>
                 :src="step.item.shopImage || step.item.image"
                 alt=""
                 aria-hidden="true"
-                width="36"
-                height="36"
+                width="38"
+                height="38"
                 loading="lazy"
                 decoding="async"
               >
-              <CategoryIcon v-else :name="step.item.slotType" :size="18" />
+              <CategoryIcon v-else :name="step.item.slotType" :size="18" on-hood />
             </div>
 
             <div class="build-order-step__body">
               <div class="build-order-step__head">
                 <strong class="build-order-step__name">{{ step.item.name }}</strong>
-                <UiBadge :tone="step.actionBadge.tone">
+                <UiBadge variant="tag" :tone="step.actionBadge.tone">
                   {{ step.actionBadge.label }}
                 </UiBadge>
-                <UiBadge v-if="step.wasBought" tone="good">
+                <UiBadge v-if="step.wasBought" variant="tag" tone="good">
                   Куплен{{ step.boughtAtS !== null ? ` · ${formatDuration(step.boughtAtS)}` : '' }}
                 </UiBadge>
               </div>
@@ -229,7 +233,7 @@ const actualGroups = computed(() =>
                   Из: {{ step.upgradesFrom.name }}
                 </span>
                 <span v-else-if="step.upgradesInto" class="build-order-step__chain">
-                  → {{ step.upgradesInto }}
+                  -> {{ step.upgradesInto }}
                 </span>
                 <span v-if="step.replacesTempItem" class="build-order-step__replace">
                   Продать: {{ step.replacesTempItem }}
@@ -245,10 +249,11 @@ const actualGroups = computed(() =>
       </UiPanel>
     </section>
 
-    <!-- Side-by-side comparison -->
+    <!-- Side-by-side Curiosity Shop Shelves -->
     <div v-else class="build-comparison__columns">
       <UiPanel
         :title="`Рекомендуемый (${recommendedBuild.length})`"
+        caption="ОПТИМАЛЬНЫЙ БИЛД"
         heading-id="optimal-col-heading"
         heading-tag="h3"
         tone="soul"
@@ -299,6 +304,7 @@ const actualGroups = computed(() =>
 
       <UiPanel
         :title="`Твой билд (${actualBuild.length})`"
+        caption="ФАКТИЧЕСКИЙ СЛОТ-ЛИСТ"
         heading-id="actual-col-heading"
         heading-tag="h3"
       >
@@ -353,15 +359,26 @@ const actualGroups = computed(() =>
   &__header {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: var(--space-sm);
+  }
+
+  &__titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__eyebrow {
+    @include eyebrow-label;
   }
 
   &__title {
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    letter-spacing: 0.04em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
 
@@ -379,7 +396,7 @@ const actualGroups = computed(() =>
 .build-missed {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
 
   @container (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -398,9 +415,13 @@ const actualGroups = computed(() =>
 
   @include tabular-nums;
 
+  padding: 2px var(--space-xs);
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--color-soul);
+  color: var(--color-soul-text);
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xs);
 }
 
 .build-empty {
@@ -425,12 +446,14 @@ const actualGroups = computed(() =>
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
+    padding-bottom: var(--space-3xs);
+    border-bottom: 1px dashed var(--color-border-default);
   }
 
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
   }
 }
 
@@ -442,7 +465,7 @@ const actualGroups = computed(() =>
   &__list {
     display: grid;
     grid-template-columns: 1fr;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
 
     @container (min-width: 660px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -452,44 +475,45 @@ const actualGroups = computed(() =>
 
 .build-order-step {
   display: grid;
-  grid-template-columns: 28px 38px minmax(0, 1fr);
+  grid-template-columns: 28px 40px minmax(0, 1fr);
   gap: var(--space-xs);
   align-items: center;
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-left-width: 3px;
+  border: 1px solid var(--color-border-default);
+  border-left-width: 4px;
   border-radius: var(--radius-xs);
 
   @include category-accent(border-left-color);
 
   &--bought {
-    background: var(--color-vitality-soft);
+    border-right: 3px solid var(--color-vitality);
   }
 
   &__num {
     @include tabular-nums;
 
-    font-size: var(--text-xs);
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
     font-weight: 700;
-    color: var(--color-text-muted);
+    color: var(--color-brass-text);
     text-align: center;
   }
 
   &__art-wrap {
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     border-radius: var(--radius-xs);
-    background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    background: var(--color-art-well);
+    border: var(--border-ink-thin);
     overflow: hidden;
   }
 
   &__art {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     object-fit: cover;
   }
 
@@ -497,7 +521,7 @@ const actualGroups = computed(() =>
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-3xs);
   }
 
   &__head {
@@ -508,7 +532,11 @@ const actualGroups = computed(() =>
   }
 
   &__name {
+    font-family: var(--font-display);
     font-size: var(--text-sm);
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
   }
 
@@ -517,7 +545,7 @@ const actualGroups = computed(() =>
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-xs);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
     color: var(--color-text-muted);
 
     @include tabular-nums;
@@ -528,15 +556,17 @@ const actualGroups = computed(() =>
     align-items: center;
     gap: var(--space-3xs);
     font-weight: 600;
-    color: var(--color-soul);
+    color: var(--color-soul-text);
   }
 
   &__chain {
     color: var(--color-text-secondary);
+    font-weight: 600;
   }
 
   &__replace {
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
+    font-weight: 600;
   }
 
   &__reason {

@@ -16,6 +16,7 @@ const props = withDefaults(
 )
 
 const isOpen = ref(false)
+const placement = ref<'below' | 'above'>('below')
 const rootEl = ref<HTMLElement | null>(null)
 const triggerEl = ref<HTMLButtonElement | null>(null)
 const contentEl = ref<HTMLElement | null>(null)
@@ -27,27 +28,40 @@ function updatePlacement() {
     return
   const rect = triggerEl.value.getBoundingClientRect()
   const margin = 12
-  const gap = 8
+  const gap = 10
   const desiredWidth = props.wide
     ? 320
-    : 260
+    : 264
   const width = Math.min(desiredWidth, window.innerWidth - margin * 2)
   const rawLeft = props.align === 'right'
     ? rect.right - width
     : rect.left
   const left = Math.max(margin, Math.min(rawLeft, window.innerWidth - width - margin))
-  const openBelow = rect.top < 220
+
+  const spaceBelow = window.innerHeight - rect.bottom - margin - gap
+  const spaceAbove = rect.top - margin - gap
+  const openBelow = spaceBelow >= 240 || spaceBelow >= spaceAbove
+  const availableSpace = openBelow ? spaceBelow : spaceAbove
+  const maxHeight = Math.max(140, Math.floor(availableSpace))
+  const triggerCenter = rect.left + rect.width / 2
+  const tailOffset = Math.max(16, Math.min(width - 16, Math.round(triggerCenter - left)))
+
+  placement.value = openBelow ? 'below' : 'above'
 
   panelStyle.value = openBelow
     ? {
-        top: `${Math.round(rect.bottom + gap)}px`,
-        left: `${Math.round(left)}px`,
-        width: `${Math.round(width)}px`,
+        'top': `${Math.round(rect.bottom + gap)}px`,
+        'left': `${Math.round(left)}px`,
+        'width': `${Math.round(width)}px`,
+        'maxHeight': `${maxHeight}px`,
+        '--popover-tail-x': `${tailOffset}px`,
       }
     : {
-        bottom: `${Math.round(window.innerHeight - rect.top + gap)}px`,
-        left: `${Math.round(left)}px`,
-        width: `${Math.round(width)}px`,
+        'bottom': `${Math.round(window.innerHeight - rect.top + gap)}px`,
+        'left': `${Math.round(left)}px`,
+        'width': `${Math.round(width)}px`,
+        'maxHeight': `${maxHeight}px`,
+        '--popover-tail-x': `${tailOffset}px`,
       }
 }
 
@@ -84,8 +98,18 @@ function onDocumentClick(event: MouseEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && isOpen.value) {
+  if (!isOpen.value)
+    return
+
+  if (event.key === 'Escape') {
+    event.preventDefault()
     event.stopPropagation()
+    close(true)
+    return
+  }
+
+  if (event.key === 'Tab') {
+    event.preventDefault()
     close(true)
   }
 }
@@ -150,13 +174,16 @@ watch(isOpen, (open) => {
         :id="panelId"
         ref="contentEl"
         class="ui-popover__content"
+        :class="`ui-popover__content--${placement}`"
         :style="panelStyle"
         role="dialog"
         tabindex="-1"
         :aria-label="props.label"
         @focusout="onFocusOut"
       >
-        <slot />
+        <div class="ui-popover__scroll">
+          <slot />
+        </div>
       </div>
     </Teleport>
   </div>
@@ -175,7 +202,7 @@ watch(isOpen, (open) => {
     padding: 0;
     color: var(--color-text-muted);
     background: transparent;
-    border: 1px solid transparent;
+    border: 1.5px solid transparent;
     border-radius: var(--radius-xs);
     transition:
       color var(--transition-fast),
@@ -203,27 +230,55 @@ watch(isOpen, (open) => {
     &:hover,
     &[aria-expanded='true'] {
       color: var(--color-text-primary);
-      background: var(--color-bg-inset);
-      border-color: var(--color-border-default);
+      background: var(--color-bg-elevated);
+      border-color: var(--color-border-ink);
     }
   }
 
   &__content {
     position: fixed;
     z-index: var(--z-popover);
-    max-height: calc(100dvh - 24px);
-    overflow-y: auto;
-    padding: var(--space-xs) var(--space-sm);
+    display: flex;
+    flex-direction: column;
     font-size: var(--text-xs);
     line-height: 1.45;
     color: var(--color-text-secondary);
-    background: var(--color-bg-canvas);
-    border: 1px solid var(--color-border-strong);
-    border-top: 2px solid var(--color-weapon);
+    background: var(--color-bg-surface);
+    border: var(--border-ink);
+    border-top: 3px solid var(--color-border-brass);
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-popover);
 
     @include focus-ring;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: calc(var(--popover-tail-x, 24px) - 5px);
+      width: 10px;
+      height: 10px;
+      background: var(--color-bg-surface);
+      border-left: var(--border-ink);
+      border-top: var(--border-ink);
+      pointer-events: none;
+    }
+
+    &--below::before {
+      top: -6px;
+      border-left: 2px solid var(--color-border-brass);
+      border-top: 2px solid var(--color-border-brass);
+      transform: rotate(45deg);
+    }
+
+    &--above::before {
+      bottom: -6px;
+      transform: rotate(225deg);
+    }
+  }
+
+  &__scroll {
+    overflow-y: auto;
+    padding: var(--space-sm);
   }
 }
 </style>

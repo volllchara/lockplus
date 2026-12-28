@@ -74,7 +74,6 @@ const chart = computed(() => {
   const linePoints = mapped.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
   const areaPoints = `${mapped[0]!.x.toFixed(1)},${zeroY.toFixed(1)} ${linePoints} ${mapped.at(-1)!.x.toFixed(1)},${zeroY.toFixed(1)}`
 
-  // 5 Y-axis reference anchors (+max, +max/2, 0, -max/2, -max)
   const halfMax = Math.round(maxAbs / 2)
   const yTicks = [
     { y: padTop, label: `+${formatSouls(maxAbs)}`, isZero: false },
@@ -84,7 +83,6 @@ const chart = computed(() => {
     { y: padTop + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
   ]
 
-  // Regular 5-minute X-axis reference ticks + end minute
   const xTicks: Array<{ minute: number, x: number, label: string }> = []
   for (let m = 0; m <= maxMin; m += 5) {
     xTicks.push({
@@ -297,6 +295,26 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
                 :height="chart.padTop + chart.innerH - chart.zeroY"
               />
             </clipPath>
+            <pattern
+              :id="`${clipId}-hatch-pos`"
+              width="8"
+              height="8"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <rect width="8" height="8" class="coaching-delta-chart__hatch-bg-pos" />
+              <line x1="0" y1="0" x2="0" y2="8" class="coaching-delta-chart__hatch-line-pos" />
+            </pattern>
+            <pattern
+              :id="`${clipId}-hatch-neg`"
+              width="8"
+              height="8"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(-45)"
+            >
+              <rect width="8" height="8" class="coaching-delta-chart__hatch-bg-neg" />
+              <line x1="0" y1="0" x2="0" y2="8" class="coaching-delta-chart__hatch-line-neg" />
+            </pattern>
           </defs>
 
           <!-- Phase headers -->
@@ -362,19 +380,24 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
             :y2="chart.padTop + chart.innerH"
           />
 
-          <!-- Positive & negative shaded delta zones -->
+          <!-- Hatched positive & negative engraving zones -->
           <polygon
-            class="coaching-delta-chart__area coaching-delta-chart__area--pos"
             :points="chart.areaPoints"
+            :fill="`url(#${clipId}-hatch-pos)`"
             :clip-path="`url(#${clipId}-pos)`"
           />
           <polygon
-            class="coaching-delta-chart__area coaching-delta-chart__area--neg"
             :points="chart.areaPoints"
+            :fill="`url(#${clipId}-hatch-neg)`"
             :clip-path="`url(#${clipId}-neg)`"
           />
 
-          <!-- Positive & negative line strokes -->
+          <!-- Double ink curve -->
+          <polyline
+            class="coaching-delta-chart__line-ink"
+            fill="none"
+            :points="chart.linePoints"
+          />
           <polyline
             class="coaching-delta-chart__line coaching-delta-chart__line--pos"
             fill="none"
@@ -437,7 +460,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
           />
         </svg>
 
-        <!-- Floating Cursor Tooltip -->
+        <!-- Floating Comic Callout Tooltip -->
         <div
           v-if="activePoint && isHovering"
           class="coaching-tooltip"
@@ -460,7 +483,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     </div>
 
     <div v-if="goldSources.length > 0" class="coaching-gold-breakdown">
-      <UiMeter :segments="goldMeterSegments" height="sm" aria-label="Источники душ" />
+      <UiMeter :segments="goldMeterSegments" height="sm" striped aria-label="Источники душ" />
       <ul class="coaching-gold-breakdown__legend">
         <li v-for="seg in goldSources" :key="seg.key" class="coaching-gold-breakdown__item">
           <span class="coaching-gold-breakdown__dot" :class="`coaching-gold-breakdown__dot--${seg.tone}`" aria-hidden="true" />
@@ -491,23 +514,23 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-3xs);
+    min-height: 36px;
     padding: var(--space-xs) var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-ink-thin);
     border-radius: var(--radius-xs);
     font-size: var(--text-2xs);
 
     @container (min-width: 560px) {
       flex-direction: row;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: var(--space-sm);
     }
   }
 
   &__title {
-    color: var(--color-text-muted);
-    font-weight: 500;
+    @include eyebrow-label;
   }
 
   &__readout {
@@ -516,7 +539,8 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     display: inline-flex;
     align-items: baseline;
     gap: var(--space-2xs);
-    min-height: 1.4em;
+    min-height: 22px;
+    line-height: 22px;
     font-size: var(--text-xs);
     white-space: nowrap;
     overflow: hidden;
@@ -529,14 +553,14 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   }
 
   &__delta {
-    font-weight: 700;
+    font-weight: 600;
 
     &--pos {
-      color: var(--color-soul);
+      color: var(--color-soul-text);
     }
 
     &--neg {
-      color: var(--color-status-danger-light);
+      color: var(--color-danger-text);
     }
   }
 
@@ -551,16 +575,37 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
   &__svg {
     width: 100%;
+    aspect-ratio: 760 / 220;
     height: auto;
     display: block;
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-ink);
     border-radius: var(--radius-xs);
+  }
+
+  &__hatch-bg-pos {
+    fill: var(--color-soul-soft);
+  }
+
+  &__hatch-line-pos {
+    stroke: var(--color-soul);
+    stroke-width: 1.4;
+    stroke-opacity: 0.45;
+  }
+
+  &__hatch-bg-neg {
+    fill: var(--color-status-danger-soft);
+  }
+
+  &__hatch-line-neg {
+    stroke: var(--color-status-danger);
+    stroke-width: 1.4;
+    stroke-opacity: 0.45;
   }
 
   &__phase-label {
     fill: var(--color-text-muted);
-    font-family: var(--font-sans);
+    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -579,6 +624,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
     &--zero {
       stroke: var(--color-border-strong);
+      stroke-width: 1.5;
       stroke-dasharray: 4 3;
     }
   }
@@ -592,23 +638,24 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   &__axis {
     fill: var(--color-text-muted);
     font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    font-size: 14px;
+
+    @include bp-sm {
+      font-size: var(--text-2xs);
+    }
   }
 
-  &__area {
-    &--pos {
-      fill: var(--color-soul-soft);
-    }
-
-    &--neg {
-      fill: var(--color-status-danger-soft);
-    }
+  &__line-ink {
+    stroke: var(--color-border-ink);
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   &__line {
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 2.3;
+    stroke-width: 2.4;
 
     &--pos {
       stroke: var(--color-soul);
@@ -620,8 +667,8 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   }
 
   &__cursor {
-    stroke: var(--color-text-secondary);
-    stroke-width: 1.2;
+    stroke: var(--color-text-primary);
+    stroke-width: 1.4;
     pointer-events: none;
   }
 
@@ -633,7 +680,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   }
 
   &__dot {
-    stroke: var(--color-bg-canvas);
+    stroke: var(--color-border-ink);
     stroke-width: 2;
     pointer-events: none;
 
@@ -653,8 +700,8 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     outline: none;
 
     &:focus-visible {
-      stroke: var(--color-weapon);
-      stroke-width: 1.5;
+      stroke: var(--color-border-brass);
+      stroke-width: 2;
       stroke-dasharray: 4 3;
     }
   }
@@ -669,9 +716,9 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   transform: translateX(var(--space-sm));
   min-width: 184px;
   padding: var(--space-xs) var(--space-sm);
-  background: var(--color-bg-canvas);
-  border: 1px solid var(--color-border-strong);
-  border-top: 2px solid var(--color-soul);
+  background: var(--color-bg-surface);
+  border: var(--border-ink);
+  border-top: 3px solid var(--color-border-brass);
   border-radius: var(--radius-xs);
   box-shadow: var(--shadow-popover);
   pointer-events: none;
@@ -693,12 +740,12 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   }
 
   &__pos {
-    color: var(--color-soul);
+    color: var(--color-soul-text);
     font-weight: 700;
   }
 
   &__neg {
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
     font-weight: 700;
   }
 
@@ -735,14 +782,16 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     gap: var(--space-2xs);
 
     &--loss {
-      color: var(--color-status-danger-light);
+      color: var(--color-danger-text);
+      font-weight: 600;
     }
   }
 
   &__dot {
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-xs);
+    width: 8px;
+    height: 8px;
+    border: 1px solid var(--color-border-ink);
+    border-radius: 1px;
 
     &--soul {
       background: var(--color-soul);
@@ -761,7 +810,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     }
 
     &--sapphire {
-      background: var(--color-team-sapphire-bright);
+      background: var(--color-team-sapphire);
     }
   }
 }

@@ -84,7 +84,7 @@ async function handleSubmit() {
       class="match-search-form__label"
       :for="inputId"
     >
-      ID матча Deadlock
+      Номер дела (Match ID Deadlock)
     </label>
 
     <div class="match-search-form__row">
@@ -101,7 +101,7 @@ async function handleSubmit() {
         tabular
       >
         <template #leading>
-          <Search :size="15" :stroke-width="2" />
+          <Search :size="15" :stroke-width="2.1" />
         </template>
       </UiInput>
 
@@ -112,8 +112,8 @@ async function handleSubmit() {
         :size="compact ? 'md' : 'lg'"
         :loading="isBusy"
       >
-        <span>{{ isBusy ? 'Загрузка...' : compact ? 'Открыть' : 'Разобрать' }}</span>
-        <ArrowRight v-if="!isBusy" :size="15" :stroke-width="2" aria-hidden="true" />
+        <span>{{ isBusy ? 'Загрузка...' : compact ? 'Открыть' : 'Разобрать дело' }}</span>
+        <ArrowRight v-if="!isBusy" :size="15" :stroke-width="2.2" aria-hidden="true" />
       </UiButton>
     </div>
   </form>

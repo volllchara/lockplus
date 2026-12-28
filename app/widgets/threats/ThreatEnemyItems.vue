@@ -9,27 +9,32 @@ withDefaults(
   }>(),
   {
     headingId: 'threat-enemy-items-heading',
-    title: 'Предметы врагов',
+    title: 'Улики вражеского пика',
   },
 )
 </script>
 
 <template>
-  <UiPanel v-if="enemies.length > 0" :title="title" :heading-id="headingId">
+  <UiPanel
+    v-if="enemies.length > 0"
+    :title="title"
+    caption="ПРЕДМЕТЫ ВРАГОВ"
+    :heading-id="headingId"
+  >
     <ul class="threat-enemy-items">
       <li v-for="enemy in enemies" :key="enemy.accountId" class="threat-enemy-row">
         <div class="threat-enemy-row__hero">
-          <img
-            v-if="enemy.hero.smallImage || enemy.hero.cardImage"
-            class="threat-enemy-row__portrait"
-            :style="enemy.hero.accentColor ? { '--hero-accent': enemy.hero.accentColor } : undefined"
-            :src="enemy.hero.smallImage || enemy.hero.cardImage"
-            alt=""
-            aria-hidden="true"
-            width="36"
-            height="36"
-            loading="lazy"
-          >
+          <span class="threat-enemy-row__portrait">
+            <img
+              v-if="enemy.hero.cardImage || enemy.hero.smallImage"
+              :src="enemy.hero.cardImage || enemy.hero.smallImage"
+              alt=""
+              aria-hidden="true"
+              width="32"
+              height="38"
+              loading="lazy"
+            >
+          </span>
           <div class="threat-enemy-row__meta">
             <p class="threat-enemy-row__name">
               {{ enemy.hero.name }}
@@ -67,23 +72,34 @@ withDefaults(
   gap: var(--space-xs);
   padding: var(--space-sm);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xs);
 
   &__hero {
     display: flex;
     align-items: center;
     gap: var(--space-xs);
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px dashed var(--color-border-default);
   }
 
   &__portrait {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    object-fit: cover;
-    object-position: center top;
-    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
+    display: block;
+    width: 32px;
+    height: 38px;
+    background: var(--color-art-well);
+    border: var(--border-ink-thin);
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-ink-xs);
+    overflow: hidden;
     flex-shrink: 0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 12%;
+    }
   }
 
   &__meta {
@@ -91,8 +107,11 @@ withDefaults(
   }
 
   &__name {
+    font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
   }
 

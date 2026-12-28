@@ -93,7 +93,6 @@ const chart = computed(() => {
   const linePoints = mapped.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
   const areaPoints = `${mapped[0]!.x.toFixed(1)},${zeroY.toFixed(1)} ${linePoints} ${mapped.at(-1)!.x.toFixed(1)},${zeroY.toFixed(1)}`
 
-  // 5 Y-axis reference anchors (+max, +max/2, 0, -max/2, -max)
   const halfMax = Math.round(maxAbs / 2)
   const yTicks = [
     { y: padTop, label: `+${formatSouls(maxAbs)}`, isZero: false },
@@ -103,7 +102,6 @@ const chart = computed(() => {
     { y: padTop + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
   ]
 
-  // Regular 5-minute X-axis grid anchors + end minute
   const maxMin = Math.round(maxTimeS / 60)
   const xTicks: Array<{ minute: number, x: number, label: string }> = []
   for (let m = 0; m <= maxMin; m += 5) {
@@ -262,8 +260,8 @@ function formatDiffLeader(diff: number): string {
 
 <template>
   <UiPanel
-    title="Динамика преимущества по душам"
-    eyebrow="Таймлайн"
+    title="Гравюра перевеса по душам"
+    caption="ТАЙМЛАЙН"
     heading-id="match-timeline-heading"
   >
     <template #actions>
@@ -275,7 +273,7 @@ function formatDiffLeader(diff: number): string {
       />
     </template>
 
-    <!-- View 1: Interactive ΔNW(t) SVG Timeline with full-plot hover & floating tooltip -->
+    <!-- View 1: Engraved ΔNW(t) SVG Timeline with diagonal comic hatching & double ink stroke -->
     <div v-if="viewMode === 'timeline'" class="timeline-chart">
       <p v-if="!chart" class="timeline-chart__empty">
         Недостаточно временных точек для построения графика преимущества по душам.
@@ -330,6 +328,26 @@ function formatDiffLeader(diff: number): string {
                   :height="chart.padTop + chart.innerH - chart.zeroY"
                 />
               </clipPath>
+              <pattern
+                :id="`${clipId}-hatch-amber`"
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width="8" height="8" class="timeline-chart__hatch-bg-amber" />
+                <line x1="0" y1="0" x2="0" y2="8" class="timeline-chart__hatch-line-amber" />
+              </pattern>
+              <pattern
+                :id="`${clipId}-hatch-sapphire`"
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(-45)"
+              >
+                <rect width="8" height="8" class="timeline-chart__hatch-bg-sapphire" />
+                <line x1="0" y1="0" x2="0" y2="8" class="timeline-chart__hatch-line-sapphire" />
+              </pattern>
             </defs>
 
             <!-- Phase band headers -->
@@ -406,19 +424,24 @@ function formatDiffLeader(diff: number): string {
               :y2="chart.padTop + chart.innerH"
             />
 
-            <!-- Shaded lead areas -->
+            <!-- Hatched engraving lead areas -->
             <polygon
-              class="timeline-chart__area timeline-chart__area--amber"
               :points="chart.areaPoints"
+              :fill="`url(#${clipId}-hatch-amber)`"
               :clip-path="`url(#${clipId}-amber)`"
             />
             <polygon
-              class="timeline-chart__area timeline-chart__area--sapphire"
               :points="chart.areaPoints"
+              :fill="`url(#${clipId}-hatch-sapphire)`"
               :clip-path="`url(#${clipId}-sapphire)`"
             />
 
-            <!-- Lead strokes -->
+            <!-- Double-ink curve: thick ink under-stroke + colored core -->
+            <polyline
+              class="timeline-chart__line-ink"
+              fill="none"
+              :points="chart.linePoints"
+            />
             <polyline
               class="timeline-chart__line timeline-chart__line--amber"
               fill="none"
@@ -483,9 +506,8 @@ function formatDiffLeader(diff: number): string {
               @keydown="onChartKeydown"
             />
 
-            <!-- Objective & Mid-Boss markers rendered above scrubber so hover tooltips stay reachable -->
-            <g v-for="ev in chart.eventMarkers" :key="ev.key">
-              <title>{{ ev.label }} · {{ formatDuration(ev.timeS) }}</title>
+            <!-- Objective & Mid-Boss markers (pointer-events: none -> zero scrubber dead zones) -->
+            <g v-for="ev in chart.eventMarkers" :key="ev.key" aria-hidden="true">
               <circle
                 class="timeline-chart__event"
                 :class="[
@@ -499,7 +521,7 @@ function formatDiffLeader(diff: number): string {
             </g>
           </svg>
 
-          <!-- Floating Cursor Tooltip -->
+          <!-- Floating Comic Callout Tooltip -->
           <div
             v-if="activePoint && isHovering"
             class="timeline-tooltip"
@@ -532,7 +554,8 @@ function formatDiffLeader(diff: number): string {
             class="timeline-events__item"
           >
             <UiBadge
-              :tone="ev.kind === 'rejuvenator_steal' ? 'danger' : ev.kind === 'mid_boss' ? 'soul' : 'neutral'"
+              :variant="ev.kind === 'rejuvenator_steal' ? 'stamp' : 'tag'"
+              :tone="ev.kind === 'rejuvenator_steal' ? 'danger' : ev.kind === 'mid_boss' ? 'accent' : 'neutral'"
               size="sm"
             >
               {{ formatDuration(ev.timeS) }} · {{ ev.label }}
@@ -542,7 +565,7 @@ function formatDiffLeader(diff: number): string {
       </template>
     </div>
 
-    <!-- View 2: 3-Lane Breakdown + Gold Source Comparison -->
+    <!-- View 2: 3-Lane Breakdown + Gold Source Ledger -->
     <div v-else class="economy-view">
       <div v-if="overview.lanes.length > 0" class="lanes-grid">
         <article
@@ -555,6 +578,7 @@ function formatDiffLeader(diff: number): string {
               {{ lane.laneName }}
             </h3>
             <UiBadge
+              variant="tag"
               :tone="lane.winner === null ? 'neutral' : lane.winner === 0 ? 'accent' : 'soul'"
               size="sm"
             >
@@ -632,7 +656,7 @@ function formatDiffLeader(diff: number): string {
     font-size: var(--text-xs);
     color: var(--color-text-muted);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-ink-thin);
     border-radius: var(--radius-xs);
     text-align: center;
   }
@@ -643,9 +667,10 @@ function formatDiffLeader(diff: number): string {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs) var(--space-md);
+    min-height: 44px;
     padding: var(--space-xs) var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-ink-thin);
     border-radius: var(--radius-xs);
   }
 
@@ -661,14 +686,14 @@ function formatDiffLeader(diff: number): string {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
-    font-weight: 500;
+    font-weight: 600;
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber-text);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire-text);
     }
   }
 
@@ -678,7 +703,10 @@ function formatDiffLeader(diff: number): string {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-2xs);
+    gap: var(--space-3xs) var(--space-2xs);
+    min-height: 26px;
+    line-height: 1.4;
+    max-width: 100%;
     font-size: var(--text-xs);
   }
 
@@ -688,14 +716,14 @@ function formatDiffLeader(diff: number): string {
   }
 
   &__delta {
-    font-weight: 700;
+    font-weight: 600;
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber-text);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire-text);
     }
   }
 
@@ -711,17 +739,38 @@ function formatDiffLeader(diff: number): string {
 
   &__svg {
     width: 100%;
+    aspect-ratio: 820 / 250;
     height: auto;
     display: block;
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-ink);
     border-radius: var(--radius-xs);
     cursor: crosshair;
   }
 
+  &__hatch-bg-amber {
+    fill: var(--color-team-amber-soft);
+  }
+
+  &__hatch-line-amber {
+    stroke: var(--color-team-amber);
+    stroke-width: 1.4;
+    stroke-opacity: 0.42;
+  }
+
+  &__hatch-bg-sapphire {
+    fill: var(--color-team-sapphire-soft);
+  }
+
+  &__hatch-line-sapphire {
+    stroke: var(--color-team-sapphire);
+    stroke-width: 1.4;
+    stroke-opacity: 0.42;
+  }
+
   &__phase-label {
     fill: var(--color-text-muted);
-    font-family: var(--font-sans);
+    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -744,6 +793,7 @@ function formatDiffLeader(diff: number): string {
 
     &--zero {
       stroke: var(--color-border-strong);
+      stroke-width: 1.5;
       stroke-dasharray: 4 3;
     }
   }
@@ -757,21 +807,22 @@ function formatDiffLeader(diff: number): string {
   &__axis {
     fill: var(--color-text-muted);
     font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    font-size: 14px;
+
+    @include bp-sm {
+      font-size: var(--text-2xs);
+    }
   }
 
-  &__area {
-    &--amber {
-      fill: var(--color-team-amber-soft);
-    }
-
-    &--sapphire {
-      fill: var(--color-team-sapphire-soft);
-    }
+  &__line-ink {
+    stroke: var(--color-border-ink);
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   &__line {
-    stroke-width: 2.3;
+    stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
 
@@ -780,31 +831,32 @@ function formatDiffLeader(diff: number): string {
     }
 
     &--sapphire {
-      stroke: var(--color-team-sapphire-bright);
+      stroke: var(--color-team-sapphire);
     }
   }
 
   &__event {
-    stroke: var(--color-bg-canvas);
+    pointer-events: none;
+    stroke: var(--color-border-ink);
     stroke-width: 1.5;
 
     &--amber {
-      fill: var(--color-team-amber-bright);
+      fill: var(--color-team-amber);
     }
 
     &--sapphire {
-      fill: var(--color-team-sapphire-bright);
+      fill: var(--color-team-sapphire);
     }
 
     &--major {
-      stroke: var(--color-soul);
+      stroke: var(--color-border-brass);
       stroke-width: 2;
     }
   }
 
   &__cursor {
-    stroke: var(--color-text-secondary);
-    stroke-width: 1.2;
+    stroke: var(--color-text-primary);
+    stroke-width: 1.4;
     pointer-events: none;
   }
 
@@ -816,16 +868,16 @@ function formatDiffLeader(diff: number): string {
   }
 
   &__dot {
-    stroke: var(--color-bg-canvas);
+    stroke: var(--color-border-ink);
     stroke-width: 2;
     pointer-events: none;
 
     &--amber {
-      fill: var(--color-team-amber-bright);
+      fill: var(--color-team-amber);
     }
 
     &--sapphire {
-      fill: var(--color-team-sapphire-bright);
+      fill: var(--color-team-sapphire);
     }
   }
 
@@ -836,8 +888,8 @@ function formatDiffLeader(diff: number): string {
     outline: none;
 
     &:focus-visible {
-      stroke: var(--color-weapon);
-      stroke-width: 1.5;
+      stroke: var(--color-border-brass);
+      stroke-width: 2;
       stroke-dasharray: 4 3;
     }
   }
@@ -850,12 +902,12 @@ function formatDiffLeader(diff: number): string {
   top: var(--space-sm);
   z-index: var(--z-sticky);
   transform: translateX(var(--space-sm));
-  min-width: 188px;
-  max-width: 240px;
+  min-width: 196px;
+  max-width: 256px;
   padding: var(--space-xs) var(--space-sm);
-  background: var(--color-bg-canvas);
-  border: 1px solid var(--color-border-strong);
-  border-top: 2px solid var(--color-weapon);
+  background: var(--color-bg-surface);
+  border: var(--border-ink);
+  border-top: 3px solid var(--color-border-brass);
   border-radius: var(--radius-xs);
   box-shadow: var(--shadow-popover);
   pointer-events: none;
@@ -883,18 +935,18 @@ function formatDiffLeader(diff: number): string {
   }
 
   &__amber {
-    color: var(--color-team-amber-bright);
+    color: var(--color-team-amber-text);
     font-weight: 600;
   }
 
   &__sapphire {
-    color: var(--color-team-sapphire-bright);
+    color: var(--color-team-sapphire-text);
     font-weight: 600;
   }
 
   &__events {
     padding-top: var(--space-3xs);
-    border-top: 1px solid var(--color-border-subtle);
+    border-top: 1px dashed var(--color-border-default);
     color: var(--color-text-secondary);
     display: flex;
     flex-direction: column;
@@ -929,9 +981,10 @@ function formatDiffLeader(diff: number): string {
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-sm);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-ink-xs);
 
   &__head {
     display: flex;
@@ -944,6 +997,7 @@ function formatDiffLeader(diff: number): string {
   &__title {
     font-family: var(--font-display);
     font-size: var(--text-sm);
+    font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-text-primary);
@@ -977,11 +1031,11 @@ function formatDiffLeader(diff: number): string {
     white-space: nowrap;
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber-text);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire-text);
     }
   }
 
@@ -991,7 +1045,7 @@ function formatDiffLeader(diff: number): string {
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
     padding-top: var(--space-2xs);
-    border-top: 1px solid var(--color-border-subtle);
+    border-top: 1px dashed var(--color-border-default);
   }
 }
 
@@ -1001,7 +1055,7 @@ function formatDiffLeader(diff: number): string {
   gap: var(--space-2xs);
   padding: var(--space-sm);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
   overflow-x: auto;
 
@@ -1020,7 +1074,7 @@ function formatDiffLeader(diff: number): string {
     @include eyebrow-label;
 
     padding-bottom: var(--space-2xs);
-    border-bottom: 1px solid var(--color-border-subtle);
+    border-bottom: 4px double var(--color-border-default);
   }
 
   &__col--sapphire,
@@ -1031,12 +1085,17 @@ function formatDiffLeader(diff: number): string {
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-3xs);
   }
 
   &__row {
     font-size: var(--text-xs);
     padding: var(--space-3xs) 0;
+    border-bottom: 1px dashed var(--color-border-subtle);
+
+    &:last-child {
+      border-bottom: 0;
+    }
   }
 
   &__label {
@@ -1047,11 +1106,11 @@ function formatDiffLeader(diff: number): string {
     font-weight: 600;
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber-text);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire-text);
       text-align: right;
     }
   }
@@ -1062,11 +1121,11 @@ function formatDiffLeader(diff: number): string {
     color: var(--color-text-muted);
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber-text);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire-text);
     }
   }
 }

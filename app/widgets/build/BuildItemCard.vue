@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ItemSummary, RecommendationStatus, SlotRole } from '~~/shared/types/deadlock'
 import { ArrowUpRight, Info } from '@lucide/vue'
-import { formatDuration, formatSoulsExact } from '~/utils/formatters'
+import { formatDuration, formatSlotLabel, formatSoulsExact } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -50,18 +50,18 @@ const statusMeta = computed(() => {
   if (!props.status)
     return null
   if (props.status === 'keep')
-    return { label: 'В билде', tone: 'good' as const }
+    return { label: 'В билде', tone: 'good' as const, variant: 'tag' as const }
   if (props.status === 'replace')
-    return { label: 'Заменить', tone: 'danger' as const }
-  return { label: 'Добрать', tone: 'warn' as const }
+    return { label: 'Заменить', tone: 'danger' as const, variant: 'stamp' as const }
+  return { label: 'Добрать', tone: 'danger' as const, variant: 'stamp' as const }
 })
 
 const roleMeta = computed(() => {
   if (!props.role || props.role === 'core')
     return null
   if (props.role === 'counter')
-    return { label: 'Контр', tone: 'spirit' as const }
-  return { label: '4.8k', tone: 'soul' as const }
+    return { label: 'Контр' }
+  return { label: '4.8k' }
 })
 
 const formattedPickRate = computed(() => {
@@ -81,51 +81,56 @@ const formattedPickRate = computed(() => {
       status ? `build-item-card--status-${status}` : null,
     ]"
   >
-    <div class="build-item-card__art-wrap">
-      <img
-        v-if="item.shopImage || item.image"
-        class="build-item-card__art"
-        :src="item.shopImage || item.image"
-        alt=""
-        aria-hidden="true"
-        width="44"
-        height="44"
-        loading="lazy"
-        decoding="async"
-      >
-      <span v-else class="build-item-card__art-fallback" aria-hidden="true">
-        <CategoryIcon :name="item.slotType" :size="20" />
+    <!-- Curiosity Shop Colored Category Hood -->
+    <header class="build-item-card__hood">
+      <span class="build-item-card__hood-cat">
+        <CategoryIcon :name="item.slotType" :size="13" on-hood />
+        <span>{{ formatSlotLabel(item.slotType) }}</span>
       </span>
 
-      <span class="build-item-card__tier">
-        <span aria-hidden="true">{{ tierRoman }}</span>
-        <span class="sr-only">Тир {{ item.tier }}</span>
+      <span class="build-item-card__hood-right">
+        <span v-if="item.isActive" class="build-item-card__hood-chip" title="Активный предмет">Акт.</span>
+        <span v-if="roleMeta" class="build-item-card__hood-chip">{{ roleMeta.label }}</span>
+        <span class="build-item-card__hood-tier">
+          <span aria-hidden="true">ТИР {{ tierRoman }}</span>
+          <span class="sr-only">Тир {{ item.tier }}</span>
+        </span>
       </span>
-    </div>
+    </header>
 
-    <div class="build-item-card__body">
-      <div class="build-item-card__top">
-        <component :is="headingTag" class="build-item-card__name">
-          {{ item.name }}
-        </component>
+    <!-- Main Artifact Field: Dark Art Well + Calm Monochrome Copy -->
+    <div class="build-item-card__main">
+      <div class="build-item-card__art-wrap">
+        <img
+          v-if="item.shopImage || item.image"
+          class="build-item-card__art"
+          :src="item.shopImage || item.image"
+          alt=""
+          aria-hidden="true"
+          width="48"
+          height="48"
+          loading="lazy"
+          decoding="async"
+        >
+        <span v-else class="build-item-card__art-fallback" aria-hidden="true">
+          <CategoryIcon :name="item.slotType" :size="20" on-hood />
+        </span>
+      </div>
 
-        <div class="build-item-card__right">
-          <UiBadge v-if="item.isActive" tone="neutral" title="Активный предмет">
-            Акт.
-          </UiBadge>
-          <UiBadge v-if="roleMeta" :tone="roleMeta.tone">
-            {{ roleMeta.label }}
-          </UiBadge>
-          <UiBadge v-if="statusMeta" :tone="statusMeta.tone">
-            {{ statusMeta.label }}
-          </UiBadge>
+      <div class="build-item-card__body">
+        <div class="build-item-card__top">
+          <component :is="headingTag" class="build-item-card__name">
+            {{ item.name }}
+          </component>
+
           <UiPopover
             v-if="item.summary"
             class="build-item-card__info"
             :label="`Описание предмета ${item.name}`"
+            size="sm"
           >
             <template #trigger>
-              <Info :size="14" :stroke-width="2" aria-hidden="true" />
+              <Info :size="13" :stroke-width="2" aria-hidden="true" />
             </template>
             <p class="build-item-card__pop-title">
               {{ item.name }}
@@ -135,8 +140,20 @@ const formattedPickRate = computed(() => {
             </p>
           </UiPopover>
         </div>
-      </div>
 
+        <p v-if="upgradesFrom && upgradesFrom.length > 0" class="build-item-card__upgrade">
+          <ArrowUpRight :size="12" :stroke-width="2" aria-hidden="true" />
+          Из: {{ upgradesFrom.join(' + ') }}
+        </p>
+
+        <p v-if="note" class="build-item-card__note">
+          {{ note }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Perforated Price & Verdict Stub -->
+    <footer class="build-item-card__stub">
       <dl class="build-item-card__meta">
         <div class="build-item-card__meta-pair">
           <dt class="sr-only">
@@ -222,71 +239,109 @@ const formattedPickRate = computed(() => {
         </div>
       </dl>
 
-      <p v-if="upgradesFrom && upgradesFrom.length > 0" class="build-item-card__upgrade">
-        <ArrowUpRight :size="12" :stroke-width="2" aria-hidden="true" />
-        Из: {{ upgradesFrom.join(' + ') }}
-      </p>
-
-      <p v-if="note" class="build-item-card__note">
-        {{ note }}
-      </p>
-    </div>
+      <UiBadge
+        v-if="statusMeta"
+        :variant="statusMeta.variant"
+        :tone="statusMeta.tone"
+        size="sm"
+      >
+        {{ statusMeta.label }}
+      </UiBadge>
+    </footer>
   </article>
 </template>
 
 <style lang="scss" scoped>
 .build-item-card {
   position: relative;
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: var(--space-sm);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-left-width: 3px;
+  border: 1.5px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  overflow: hidden;
 
-  @include category-accent(border-left-color);
-
-  &:hover {
-    background: var(--color-bg-hover);
-    border-top-color: var(--color-border-default);
-    border-right-color: var(--color-border-default);
-    border-bottom-color: var(--color-border-default);
+  &--weapon .build-item-card__hood {
+    background: var(--color-weapon);
+    color: var(--hood-weapon-fg);
   }
 
-  &--weapon .build-item-card__art-wrap {
-    background: var(--color-weapon-deep);
-    border-color: var(--color-weapon-border);
+  &--vitality .build-item-card__hood {
+    background: var(--color-vitality);
+    color: var(--hood-vitality-fg);
   }
 
-  &--vitality .build-item-card__art-wrap {
-    background: var(--color-vitality-deep);
-    border-color: var(--color-vitality-border);
-  }
-
-  &--spirit .build-item-card__art-wrap {
-    background: var(--color-spirit-deep);
-    border-color: var(--color-spirit-border);
+  &--spirit .build-item-card__hood {
+    background: var(--color-spirit);
+    color: var(--hood-spirit-fg);
   }
 
   &--status-replace {
-    border-top-color: var(--color-status-danger-border);
-    border-right-color: var(--color-status-danger-border);
-    border-bottom-color: var(--color-status-danger-border);
+    border-color: var(--color-status-danger);
+  }
+
+  &__hood {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding: 3px var(--space-xs);
+    border-bottom: var(--border-ink-thin);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  &__hood-cat {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
+    min-width: 0;
+  }
+
+  &__hood-right {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    flex-shrink: 0;
+  }
+
+  &__hood-chip {
+    padding: 0 5px;
+    border-radius: var(--radius-xs);
+    background: #17120c;
+    color: #f3e7d1;
+    font-size: var(--text-2xs);
+    line-height: 1.3;
+  }
+
+  &__hood-tier {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+
+  &__main {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: var(--space-sm);
+    align-items: start;
+    padding: var(--space-xs) var(--space-sm);
+    flex: 1;
   }
 
   &__art-wrap {
-    position: relative;
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
+    width: 48px;
+    height: 48px;
+    background: var(--color-art-well);
+    border: var(--border-ink-thin);
     border-radius: var(--radius-xs);
-    border: 1px solid var(--color-border-subtle);
+    box-shadow: var(--shadow-ink-xs);
     overflow: hidden;
   }
 
@@ -294,7 +349,7 @@ const formattedPickRate = computed(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    padding: var(--space-3xs);
+    padding: 2px;
   }
 
   &__art-fallback {
@@ -302,53 +357,35 @@ const formattedPickRate = computed(() => {
     place-items: center;
   }
 
-  &__tier {
-    position: absolute;
-    bottom: 0;
-    right: 0;
-    padding: 0 var(--space-2xs);
-    font-family: var(--font-display);
-    font-size: var(--text-2xs);
-    font-weight: 700;
-    line-height: 1.25;
-    color: var(--color-text-primary);
-    background: var(--color-scrim-strong);
-  }
-
   &__body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: 3px;
     min-width: 0;
   }
 
   &__top {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: var(--space-2xs) var(--space-xs);
+    gap: var(--space-2xs);
   }
 
   &__name {
+    font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 600;
-    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    line-height: 1.2;
     color: var(--color-text-primary);
     min-width: 0;
-  }
-
-  &__right {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2xs);
-    flex-shrink: 0;
   }
 
   &__pop-title {
     font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-text-primary);
@@ -360,12 +397,39 @@ const formattedPickRate = computed(() => {
     color: var(--color-text-secondary);
   }
 
+  &__upgrade {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    color: var(--color-brass-text);
+  }
+
+  &__note {
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: var(--color-text-secondary);
+  }
+
+  &__stub {
+    @include dashed-tear-line(top);
+
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2xs) var(--space-xs);
+    padding: var(--space-2xs) var(--space-sm);
+    background: var(--color-bg-inset);
+  }
+
   &__meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3xs) var(--space-xs);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
   }
 
   &__meta-pair {
@@ -381,7 +445,7 @@ const formattedPickRate = computed(() => {
     @include tabular-nums;
 
     font-weight: 600;
-    color: var(--color-soul);
+    color: var(--color-soul-text);
   }
 
   &__wr {
@@ -390,32 +454,19 @@ const formattedPickRate = computed(() => {
     color: var(--color-text-secondary);
 
     &--pos {
-      color: var(--color-soul);
+      color: var(--color-good-text);
       font-weight: 600;
     }
 
     &--neg {
-      color: var(--color-status-danger-light);
+      color: var(--color-danger-text);
+      font-weight: 600;
     }
   }
 
   &__muted {
     @include tabular-nums;
 
-    color: var(--color-text-muted);
-  }
-
-  &__upgrade {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3xs);
-    font-size: var(--text-2xs);
-    color: var(--color-weapon-light);
-  }
-
-  &__note {
-    font-size: var(--text-xs);
-    line-height: 1.4;
     color: var(--color-text-muted);
   }
 }

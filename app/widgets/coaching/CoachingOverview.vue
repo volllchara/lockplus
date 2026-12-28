@@ -18,7 +18,7 @@ const scoreCards = computed(() => {
   const all = [
     {
       key: 'overall',
-      label: 'Общая оценка',
+      label: 'Общая',
       value: s.overall,
       primary: true,
     },
@@ -36,7 +36,7 @@ const scoreCards = computed(() => {
     },
     {
       key: 'combat',
-      label: 'Бой и объекты',
+      label: 'Бой',
       value: s.combat,
       primary: false,
     },
@@ -147,6 +147,7 @@ const economyPaceMeta = computed(() => {
     return { label: 'Фарм ниже нормы', tone: 'warn' as const, hint }
   return { label: 'Сильное отставание по фарму', tone: 'danger' as const, hint }
 })
+
 const scoresListEl = ref<HTMLUListElement | null>(null)
 
 function syncTruncatedLabels() {
@@ -188,14 +189,15 @@ watch(scoreCards, () => {
     <UiPanel
       title="Что сделать лучше в следующем матче"
       subtitle="Топ приоритетных точек роста по всем 6 осям игры"
+      caption="ПЛАН РОСТА · 6 ОСЕЙ"
       heading-id="coaching-actions-heading"
       tone="accent"
     >
       <template #actions>
-        <UiBadge v-if="coaching.isBrawlMode" tone="neutral">
+        <UiBadge v-if="coaching.isBrawlMode" variant="tag" tone="neutral">
           Street Brawl
         </UiBadge>
-        <UiBadge v-if="coaching.playerBaseline" tone="neutral">
+        <UiBadge v-if="coaching.playerBaseline" variant="tag" tone="neutral">
           Твой профиль: {{ coaching.playerBaseline.matchesPlayed }} игр · {{ coaching.playerBaseline.winRatePct }}% WR
         </UiBadge>
       </template>
@@ -219,7 +221,7 @@ watch(scoreCards, () => {
         <span class="coaching-score__value">
           {{ card.value }}<span>/100</span>
         </span>
-        <UiMeter :value="card.value" :tone="scoreMeterTone(card.value)" height="xs" />
+        <UiMeter :value="card.value" :tone="scoreMeterTone(card.value)" height="xs" striped />
       </li>
     </ul>
 
@@ -229,13 +231,17 @@ watch(scoreCards, () => {
       <UiPanel
         v-if="!coaching.isBrawlMode"
         title="Лайнинг (0-9 мин)"
+        caption="ОСЬ I · ЛИНИЯ"
         heading-id="coaching-laning-heading"
       >
         <template #actions>
-          <UiBadge v-if="coaching.laning.laneSwapped" tone="neutral">
+          <UiBadge v-if="coaching.laning.laneSwapped" variant="tag" tone="neutral">
             Свап линии
           </UiBadge>
-          <UiBadge :tone="laningVerdictMeta.tone">
+          <UiBadge
+            :variant="laningVerdictMeta.tone === 'danger' ? 'stamp' : 'tag'"
+            :tone="laningVerdictMeta.tone"
+          >
             {{ laningVerdictMeta.label }}
           </UiBadge>
         </template>
@@ -258,7 +264,7 @@ watch(scoreCards, () => {
               class="coaching-dim-delta"
               :class="coaching.laning.laneDiffAt9m >= 0 ? 'coaching-dim-delta--pos' : 'coaching-dim-delta--neg'"
             >
-              {{ coaching.laning.laneDiffAt9m >= 0 ? '+' : '' }}{{ coaching.laning.laneDiffAt9m.toLocaleString('ru-RU') }}
+              ({{ coaching.laning.laneDiffAt9m >= 0 ? '+' : '' }}{{ coaching.laning.laneDiffAt9m.toLocaleString('ru-RU') }})
             </span>
           </UiStat>
           <UiStat
@@ -301,16 +307,18 @@ watch(scoreCards, () => {
       <UiPanel
         :class="{ 'coaching-grid__wide': coaching.isBrawlMode }"
         title="Способности и Imbue"
+        caption="ОСЬ II · СПОСОБНОСТИ"
         heading-id="coaching-abilities-heading"
       >
         <template #actions>
           <UiBadge
             v-if="coaching.abilities.avgUnspentAp !== null && coaching.abilities.avgUnspentAp >= UNSPENT_AP_WARN"
+            variant="tag"
             tone="warn"
           >
             В запасе ~{{ coaching.abilities.avgUnspentAp }} AP
           </UiBadge>
-          <UiBadge v-else-if="!coaching.usedAbilityStats" tone="neutral">
+          <UiBadge v-else-if="!coaching.usedAbilityStats" variant="tag" tone="neutral">
             Без мета-статистики
           </UiBadge>
         </template>
@@ -325,15 +333,16 @@ watch(scoreCards, () => {
           <ol class="coaching-unlock-strip__list">
             <li v-for="(ab, i) in coaching.abilities.unlockOrder" :key="ab.abilityId" class="coaching-unlock-chip">
               <span class="coaching-unlock-chip__idx">{{ i + 1 }}</span>
-              <img
-                v-if="ab.image"
-                :src="ab.image"
-                alt=""
-                aria-hidden="true"
-                width="18"
-                height="18"
-                loading="lazy"
-              >
+              <span v-if="ab.image" class="coaching-unlock-chip__well">
+                <img
+                  :src="ab.image"
+                  alt=""
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                  loading="lazy"
+                >
+              </span>
               <span>{{ ab.name }}</span>
             </li>
           </ol>
@@ -349,7 +358,7 @@ watch(scoreCards, () => {
             <div class="coaching-ability-row__head">
               <span class="coaching-ability-row__name">
                 {{ row.name }}
-                <UiBadge v-if="row.isPlayerChoice" tone="accent">Твой выбор</UiBadge>
+                <UiBadge v-if="row.isPlayerChoice" variant="tag" tone="accent">Твой выбор</UiBadge>
               </span>
               <span class="coaching-ability-row__meta">
                 <strong>{{ row.winRatePct }}% WR</strong> · {{ row.pickPct }}% пик
@@ -359,6 +368,7 @@ watch(scoreCards, () => {
               :value="Math.min(100, Math.max(12, (row.winRatePct - 35) * 3.2))"
               tone="spirit"
               height="xs"
+              striped
             />
           </li>
         </ul>
@@ -369,7 +379,7 @@ watch(scoreCards, () => {
             <li v-for="audit in coaching.abilities.imbueAudits" :key="audit.itemId" class="coaching-imbue-row">
               <strong>{{ audit.itemName }}</strong>
               <span>{{ audit.playerAbilityName }} -> {{ audit.bestAbilityName }}</span>
-              <UiBadge v-if="audit.wrGapPct > 0" tone="warn">
+              <UiBadge v-if="audit.wrGapPct > 0" variant="tag" tone="warn">
                 +{{ audit.wrGapPct }}% WR
               </UiBadge>
             </li>
@@ -377,15 +387,16 @@ watch(scoreCards, () => {
         </div>
       </UiPanel>
 
-      <!-- 3. Combat & Objectives (New 6th Dimension, Full Width) -->
+      <!-- 3. Combat & Objectives -->
       <UiPanel
         class="coaching-grid__wide"
         title="Бой и объективы"
+        caption="ОСЬ III · БОЙ"
         heading-id="coaching-combat-heading"
       >
         <template #actions>
           <span v-if="accuracyMeta" class="coaching-badge-hint">
-            <UiBadge :tone="accuracyMeta.tone">
+            <UiBadge variant="tag" :tone="accuracyMeta.tone">
               {{ accuracyMeta.label }}
             </UiBadge>
             <UiPopover label="Пояснение: точность относительно ранга" size="sm">
@@ -397,7 +408,7 @@ watch(scoreCards, () => {
               </p>
             </UiPopover>
           </span>
-          <UiBadge v-if="coaching.combat.midBossStolenByEnemy > 0" tone="danger">
+          <UiBadge v-if="coaching.combat.midBossStolenByEnemy > 0" variant="stamp" tone="danger">
             Mid Boss украден
           </UiBadge>
         </template>
@@ -424,7 +435,7 @@ watch(scoreCards, () => {
           <UiStat
             label="Участие в киллах"
             :value="`${coaching.combat.killParticipationPct}%`"
-            :sub="`${coaching.combat.damagePerSoul} ур./душу`"
+            :sub="`· ${coaching.combat.damagePerSoul} ур./душу`"
             boxed
           />
           <UiStat
@@ -466,15 +477,19 @@ watch(scoreCards, () => {
         </dl>
       </UiPanel>
 
-      <!-- 4. Economy & Tempo (Full Width) -->
+      <!-- 4. Economy & Tempo -->
       <UiPanel
         class="coaching-grid__wide"
         title="Экономика и темп"
+        caption="ОСЬ IV · ЭКОНОМИКА"
         heading-id="coaching-economy-heading"
       >
         <template #actions>
           <span v-if="economyPaceMeta" class="coaching-badge-hint">
-            <UiBadge :tone="economyPaceMeta.tone">
+            <UiBadge
+              :variant="economyPaceMeta.tone === 'danger' ? 'stamp' : 'tag'"
+              :tone="economyPaceMeta.tone"
+            >
               {{ economyPaceMeta.label }}
             </UiBadge>
             <UiPopover label="Пояснение: темп фарма относительно ранга" size="sm">
@@ -486,7 +501,7 @@ watch(scoreCards, () => {
               </p>
             </UiPopover>
           </span>
-          <UiBadge v-else-if="!coaching.usedPerformanceCurve" tone="neutral">
+          <UiBadge v-else-if="!coaching.usedPerformanceCurve" variant="tag" tone="neutral">
             Без нормы ранга
           </UiBadge>
         </template>
@@ -541,17 +556,21 @@ watch(scoreCards, () => {
         </dl>
       </UiPanel>
 
-      <!-- 5. Positioning & Deaths Map (Full Width) -->
+      <!-- 5. Positioning & Deaths Map -->
       <UiPanel
         class="coaching-grid__wide"
         title="Позиционирование и смерти"
+        caption="ОСЬ V · ПОЗИЦИЯ"
         heading-id="coaching-pos-heading"
       >
         <template #actions>
-          <UiBadge v-if="(coaching.positioning.deathsBeforeEnemyMidBoss ?? 0) > 0" tone="danger">
+          <UiBadge v-if="(coaching.positioning.deathsBeforeEnemyMidBoss ?? 0) > 0" variant="stamp" tone="danger">
             Перед Mid Boss: {{ coaching.positioning.deathsBeforeEnemyMidBoss }}
           </UiBadge>
-          <UiBadge :tone="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'danger' : 'neutral'">
+          <UiBadge
+            :variant="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'stamp' : 'tag'"
+            :tone="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'danger' : 'neutral'"
+          >
             Берст-смерти: {{ coaching.positioning.burstDeaths }}
           </UiBadge>
         </template>
@@ -624,12 +643,8 @@ watch(scoreCards, () => {
 
 .coaching-scores {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: var(--space-xs);
-
-  @container (min-width: 480px) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 
   @container (min-width: 820px) {
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -649,11 +664,11 @@ watch(scoreCards, () => {
   min-width: 0;
   padding: var(--space-sm);
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-xs);
 
   &--primary {
-    border-color: var(--color-border-brass);
+    border-top: 3px solid var(--color-border-brass);
     background: var(--color-bg-elevated);
   }
 
@@ -667,6 +682,7 @@ watch(scoreCards, () => {
 
     font-family: var(--font-display);
     font-size: var(--text-xl);
+    font-weight: 700;
     line-height: 1.05;
     color: var(--color-text-primary);
 
@@ -705,7 +721,7 @@ watch(scoreCards, () => {
   svg {
     flex-shrink: 0;
     margin-top: var(--space-3xs);
-    color: var(--color-weapon);
+    color: var(--color-brass-text);
   }
 }
 
@@ -733,11 +749,11 @@ watch(scoreCards, () => {
   font-weight: 700;
 
   &--pos {
-    color: var(--color-vitality-light);
+    color: var(--color-good-text);
   }
 
   &--neg {
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
   }
 }
 
@@ -768,7 +784,7 @@ watch(scoreCards, () => {
   font-size: var(--text-2xs);
   color: var(--color-text-secondary);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
 }
 
@@ -792,12 +808,13 @@ watch(scoreCards, () => {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-2xs);
+  padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-3xs);
   font-size: var(--text-xs);
   color: var(--color-text-primary);
-  background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-ink-xs);
 
   &__idx {
     @include tabular-nums;
@@ -808,13 +825,24 @@ watch(scoreCards, () => {
     height: 18px;
     font-size: var(--text-2xs);
     font-weight: 700;
-    color: var(--color-weapon-light);
-    background: var(--color-bg-elevated);
+    color: var(--color-caption-fg);
+    background: var(--color-caption-bg);
     border-radius: var(--radius-xs);
   }
 
-  img {
+  &__well {
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
     border-radius: var(--radius-xs);
+    overflow: hidden;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
     object-fit: cover;
   }
 }
@@ -831,11 +859,11 @@ watch(scoreCards, () => {
   gap: var(--space-2xs);
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
 
   &--picked {
-    border-color: var(--color-weapon-border);
+    border-left: 3px solid var(--color-border-brass);
   }
 
   &__head {
@@ -888,7 +916,7 @@ watch(scoreCards, () => {
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
 
   strong {

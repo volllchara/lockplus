@@ -21,7 +21,7 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
       :class="`coaching-action-card--${action.priority}`"
     >
       <div class="coaching-action-card__head">
-        <span class="coaching-action-card__num">{{ String(idx + 1).padStart(2, '0') }}</span>
+        <span class="coaching-action-card__num">№ {{ String(idx + 1).padStart(2, '0') }}</span>
         <h3 class="coaching-action-card__title">
           <span class="sr-only">{{ PRIORITY_LABELS[action.priority] }}: </span>
           {{ action.title }}
@@ -55,8 +55,8 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
   grid-template-columns: 1fr;
   gap: var(--space-sm);
 
-  @container (min-width: 720px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  @container (min-width: 560px) {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   }
 }
 
@@ -66,8 +66,8 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
   gap: var(--space-xs);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-top-width: 2px;
+  border: 1px solid var(--color-border-default);
+  border-top-width: 3px;
   border-radius: var(--radius-xs);
 
   &--high {
@@ -75,7 +75,7 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
   }
 
   &--medium {
-    border-top-color: var(--color-weapon);
+    border-top-color: var(--color-border-brass);
   }
 
   &--low {
@@ -84,24 +84,28 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
 
   &__head {
     display: flex;
-    align-items: baseline;
-    gap: var(--space-xs);
+    flex-direction: column;
+    gap: 2px;
   }
 
   &__num {
     @include tabular-nums;
 
-    flex-shrink: 0;
     font-family: var(--font-display);
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
+    font-weight: 700;
     line-height: 1;
-    color: var(--color-weapon-light);
+    letter-spacing: 0.04em;
+    color: var(--color-brass-text);
   }
 
   &__title {
+    font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 600;
-    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    line-height: 1.25;
     color: var(--color-text-primary);
   }
 
@@ -118,9 +122,10 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
   }
 
   &__rec {
+    @include dashed-tear-line(top);
+
     margin-top: auto;
     padding-top: var(--space-xs);
-    border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
     line-height: 1.45;

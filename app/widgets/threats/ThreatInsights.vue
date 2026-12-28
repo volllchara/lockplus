@@ -14,7 +14,12 @@ withDefaults(
 </script>
 
 <template>
-  <UiPanel v-if="insights.length > 0" title="Главные выводы" :heading-id="headingId">
+  <UiPanel
+    v-if="insights.length > 0"
+    title="Детективные выводы по матчу"
+    caption="ВЫВОДЫ СЛЕДСТВИЯ"
+    :heading-id="headingId"
+  >
     <ol class="threat-insights__list">
       <li
         v-for="insight in insights"
@@ -63,12 +68,12 @@ withDefaults(
 
 .threat-insight {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-left-width: 3px;
+  border: 1px solid var(--color-border-default);
+  border-left-width: 4px;
   border-radius: var(--radius-xs);
 
   &--high {
@@ -76,7 +81,7 @@ withDefaults(
   }
 
   &--medium {
-    border-left-color: var(--color-weapon);
+    border-left-color: var(--color-border-brass);
   }
 
   &--low {
@@ -86,10 +91,10 @@ withDefaults(
   &__icon {
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-ink-thin);
     border-radius: var(--radius-xs);
   }
 
@@ -101,8 +106,11 @@ withDefaults(
   }
 
   &__title {
+    font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
   }
 

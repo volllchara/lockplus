@@ -7,9 +7,11 @@ import type {
 import type { MeterSegment } from '~/components/ui/Meter.vue'
 import { AlertTriangle, ArrowRight, Award, Flame, ShieldAlert, TrendingUp } from '@lucide/vue'
 import {
+  formatDuration,
   formatDurationShort,
   formatRoleLabel,
   formatSouls,
+  formatSoulsExact,
   formatTeamName,
   formatVerdictLabel,
   gradeToBadgeTone,
@@ -67,6 +69,24 @@ function focusForCause(category: MatchOverviewSummary['rootCausesByTeam'][0][num
   })
 }
 
+function focusTurningPoint() {
+  const tp = props.overview.turningPoint
+  if (tp) {
+    emit('focusWindow', {
+      startTimeS: tp.startTimeS,
+      endTimeS: tp.endTimeS,
+      view: 'timeline',
+    })
+    return
+  }
+  const maxS = props.overview.timeline.at(-1)?.timeS ?? 1800
+  emit('focusWindow', {
+    startTimeS: Math.round(maxS * 0.4),
+    endTimeS: Math.round(maxS * 0.7),
+    view: 'timeline',
+  })
+}
+
 const losingTeam = computed<0 | 1>(() => (props.winningTeam === 0
   ? 1
   : 0))
@@ -110,6 +130,69 @@ const ratingByAccount = computed(() => {
   return map
 })
 
+const actOneSummary = computed(() => {
+  if (props.overview.isBrawlMode || props.overview.lanes.length === 0) {
+    const t0 = props.overview.teams[0]
+    const t1 = props.overview.teams[1]
+    const dmgLeader: 0 | 1 = t0.playerDamage >= t1.playerDamage
+      ? 0
+      : 1
+    const dmgDiff = Math.abs(t0.playerDamage - t1.playerDamage)
+    return {
+      isBrawl: true,
+      kicker: 'АКТ I · ТЕМП БОЯ И УРОН',
+      headline: `${formatTeamName(dmgLeader)} диктует темп (+${formatSouls(dmgDiff)} урона)`,
+      subline: `Hard CC: ${t0.hardCcSeconds} с против ${t1.hardCcSeconds} с · Таверна: ${formatDurationShort(t0.totalDeadTimeS)} vs ${formatDurationShort(t1.totalDeadTimeS)}`,
+      lanes: [] as typeof props.overview.lanes,
+      firstGuardianText: null as string | null,
+    }
+  }
+
+  let team0Wins = 0
+  let team1Wins = 0
+  let totalDiff = 0
+  let earliestGuardian: { team: 0 | 1, timeS: number, laneName: string } | null = null
+
+  for (const lane of props.overview.lanes) {
+    if (lane.winner === 0)
+      team0Wins++
+    else if (lane.winner === 1)
+      team1Wins++
+    totalDiff += lane.netWorthDiffAt9m
+
+    if (lane.guardianWinner !== null && lane.guardianTimeS !== null) {
+      if (!earliestGuardian || lane.guardianTimeS < earliestGuardian.timeS) {
+        earliestGuardian = {
+          team: lane.guardianWinner,
+          timeS: lane.guardianTimeS,
+          laneName: lane.laneName,
+        }
+      }
+    }
+  }
+
+  const leaderTeam: 0 | 1 | null = totalDiff > 600
+    ? 0
+    : totalDiff < -600
+      ? 1
+      : null
+
+  const headline = leaderTeam === null
+    ? `Равный лайнинг к 9:00 (${team0Wins}:${team1Wins} по линиям)`
+    : `${formatTeamName(leaderTeam)} +${formatSoulsExact(Math.abs(totalDiff))} к 9:00`
+
+  return {
+    isBrawl: false,
+    kicker: 'АКТ I · 00:00 - 09:00 · РИТУАЛ ЛИНИЙ',
+    headline,
+    subline: `Счет линий: ${formatTeamName(0)} ${team0Wins} : ${team1Wins} ${formatTeamName(1)}`,
+    lanes: props.overview.lanes,
+    firstGuardianText: earliestGuardian
+      ? `Первый Guardian: ${formatTeamName(earliestGuardian.team)} (${earliestGuardian.laneName}, ${formatDuration(earliestGuardian.timeS)})`
+      : null,
+  }
+})
+
 interface HighlightCard {
   key: string
   tag: 'mvp' | 'svp' | 'ruiner'
@@ -146,8 +229,8 @@ const highlightCards = computed<HighlightCard[]>(() => {
     })
   }
 
-  pushCard(props.overview.mvpAccountId, 'mvp', 'MVP матча', 'soul')
-  pushCard(props.overview.svpAccountId, 'svp', 'SVP проигравших', 'accent')
+  pushCard(props.overview.mvpAccountId, 'mvp', 'MVP матча', 'accent')
+  pushCard(props.overview.svpAccountId, 'svp', 'SVP проигравших', 'soul')
   for (const ruinerId of props.overview.ruinerAccountIds) {
     const rating = ratingByAccount.value.get(ruinerId)
     const label = rating?.verdicts.includes('leaver')
@@ -218,27 +301,21 @@ const comparisonBars = computed(() => {
 
 <template>
   <UiPanel
-    title="Итоги матча и ключевые факторы"
+    title="Хроника матча в 3 актах и ключевые факторы"
     :subtitle="overview.scenarioDetail"
-    eyebrow="Сводка катки"
+    caption="СВОДКА МАТЧА"
     heading-id="match-verdict-heading"
     tone="accent"
+    halftone
   >
     <template #actions>
-      <UiBadge tone="accent" size="md">
-        <TrendingUp :size="13" :stroke-width="2" aria-hidden="true" />
+      <UiBadge variant="stamp" tone="accent" size="md">
+        <TrendingUp :size="13" :stroke-width="2.2" aria-hidden="true" />
         {{ overview.scenarioLabel }}
       </UiBadge>
       <UiBadge
-        v-if="overview.turningPoint"
-        tone="warn"
-        size="md"
-      >
-        <Flame :size="13" :stroke-width="2" aria-hidden="true" />
-        Перелом {{ overview.turningPoint.startMinute }}-{{ overview.turningPoint.endMinute }} мин
-      </UiBadge>
-      <UiBadge
         v-if="overview.ruinerAccountIds.length === 0"
+        variant="tag"
         tone="neutral"
         size="md"
       >
@@ -246,66 +323,126 @@ const comparisonBars = computed(() => {
       </UiBadge>
     </template>
 
-    <!-- Key Player Highlights: MVP / SVP / Ruiner(s) -->
-    <div v-if="highlightCards.length > 0" class="verdict-highlights">
-      <article
-        v-for="card in highlightCards"
-        :key="card.key"
-        class="verdict-card"
-        :class="`verdict-card--${card.tone}`"
-      >
-        <div class="verdict-card__top">
-          <UiBadge :tone="card.tone" size="sm">
-            <ShieldAlert v-if="card.tag === 'ruiner'" :size="12" :stroke-width="2" aria-hidden="true" />
-            <Award v-else :size="12" :stroke-width="2" aria-hidden="true" />
-            {{ card.label }}
-          </UiBadge>
-          <UiBadge
-            class="verdict-card__grade"
-            :tone="gradeToBadgeTone(card.rating.grade)"
-            size="sm"
-          >
-            {{ card.rating.grade }}
-          </UiBadge>
-        </div>
+    <!-- Upper Tier: 3-Act Comic Storyboard -->
+    <div class="verdict-acts">
+      <!-- Act I: Laning / Brawl Tempo -->
+      <article class="act-frame">
+        <span class="act-frame__caption">{{ actOneSummary.kicker }}</span>
+        <h3 class="act-frame__headline">
+          {{ actOneSummary.headline }}
+        </h3>
+        <p class="act-frame__sub">
+          {{ actOneSummary.subline }}
+        </p>
 
-        <button
-          type="button"
-          class="verdict-card__hero-btn"
-          @click="emit('selectPlayer', card.player.accountId)"
-        >
-          <img
-            v-if="card.player.hero.smallImage || card.player.hero.cardImage"
-            class="verdict-card__img"
-            :style="card.player.hero.accentColor ? { '--hero-accent': card.player.hero.accentColor } : undefined"
-            :src="card.player.hero.smallImage || card.player.hero.cardImage"
-            alt=""
-            aria-hidden="true"
-            width="38"
-            height="38"
-          >
-          <span class="verdict-card__identity">
-            <strong class="verdict-card__hero">{{ card.player.hero.name }}</strong>
-            <span class="verdict-card__meta">
-              {{ card.player.personaName }} · {{ card.player.kills }}/{{ card.player.deaths }}/{{ card.player.assists }} · {{ formatRoleLabel(card.rating.roleProfile) }}
+        <ul v-if="actOneSummary.lanes.length > 0" class="act-lanes">
+          <li v-for="lane in actOneSummary.lanes" :key="lane.laneIndex" class="act-lanes__row">
+            <span class="act-lanes__name">{{ lane.laneName }}</span>
+            <span
+              class="act-lanes__diff"
+              :class="lane.winner === 0 ? 'act-lanes__diff--amber' : lane.winner === 1 ? 'act-lanes__diff--sapphire' : ''"
+            >
+              {{ lane.winner === null ? 'Ровно' : `${formatTeamName(lane.winner)} +${formatSouls(Math.abs(lane.netWorthDiffAt9m))}` }}
             </span>
-          </span>
-        </button>
+          </li>
+        </ul>
 
-        <div v-if="card.reasons.length > 0" class="verdict-card__reasons">
-          <p v-if="card.tag === 'ruiner'" class="verdict-card__reasons-title">
-            Ключевые просадки:
-          </p>
-          <ul class="verdict-card__list">
-            <li v-for="reason in card.reasons" :key="reason">
-              {{ reason }}
-            </li>
-          </ul>
+        <p v-if="actOneSummary.firstGuardianText" class="act-frame__foot-note">
+          {{ actOneSummary.firstGuardianText }}
+        </p>
+      </article>
+
+      <!-- Act II: Climax / Turning Point -->
+      <article class="act-frame act-frame--climax">
+        <span class="act-frame__caption act-frame__caption--brass">
+          <Flame :size="12" :stroke-width="2.2" aria-hidden="true" />
+          АКТ II · ПЕРЕЛОМ РИТУАЛА
+        </span>
+
+        <h3 class="act-frame__headline">
+          {{ overview.turningPoint ? `${overview.turningPoint.startMinute}-${overview.turningPoint.endMinute} мин · ${overview.scenarioLabel}` : overview.scenarioLabel }}
+        </h3>
+
+        <p class="act-frame__detail">
+          {{ overview.turningPoint?.summary || overview.scenarioDetail }}
+        </p>
+
+        <div class="act-frame__actions">
+          <UiButton variant="secondary" size="sm" @click="focusTurningPoint">
+            <span>Отметить на гравюре и реплее</span>
+            <ArrowRight :size="13" :stroke-width="2.2" aria-hidden="true" />
+          </UiButton>
+        </div>
+      </article>
+
+      <!-- Act III: Patron's Verdict (MVP / SVP / Low Impact) -->
+      <article class="act-frame act-frame--verdict">
+        <span class="act-frame__caption">АКТ III · ВЕРДИКТ ПАТРОНА</span>
+
+        <div v-if="highlightCards.length > 0" class="verdict-figures">
+          <div
+            v-for="card in highlightCards"
+            :key="card.key"
+            class="figure-card"
+            :class="`figure-card--${card.tone}`"
+          >
+            <div class="figure-card__head">
+              <UiBadge variant="stamp" :tone="card.tone" size="sm">
+                <ShieldAlert v-if="card.tag === 'ruiner'" :size="11" :stroke-width="2.2" aria-hidden="true" />
+                <Award v-else :size="11" :stroke-width="2.2" aria-hidden="true" />
+                {{ card.label }}
+              </UiBadge>
+              <UiBadge
+                class="figure-card__grade"
+                variant="stamp"
+                :tone="gradeToBadgeTone(card.rating.grade)"
+                size="sm"
+                tilted
+              >
+                {{ card.rating.grade }}
+              </UiBadge>
+            </div>
+
+            <button
+              type="button"
+              class="figure-card__hero-btn"
+              @click="emit('selectPlayer', card.player.accountId)"
+            >
+              <span class="figure-card__portrait">
+                <img
+                  v-if="card.player.hero.cardImage || card.player.hero.smallImage"
+                  :src="card.player.hero.cardImage || card.player.hero.smallImage"
+                  alt=""
+                  aria-hidden="true"
+                  width="44"
+                  height="54"
+                >
+              </span>
+              <span class="figure-card__identity">
+                <strong class="figure-card__hero">{{ card.player.hero.name }}</strong>
+                <span class="figure-card__meta">
+                  {{ card.player.personaName }} · {{ card.player.kills }}/{{ card.player.deaths }}/{{ card.player.assists }}
+                </span>
+                <span class="figure-card__role">{{ formatRoleLabel(card.rating.roleProfile) }}</span>
+              </span>
+            </button>
+
+            <div v-if="card.reasons.length > 0" class="figure-card__reasons">
+              <p v-if="card.tag === 'ruiner'" class="figure-card__reasons-title">
+                Ключевые просадки:
+              </p>
+              <ul class="figure-card__list">
+                <li v-for="reason in card.reasons" :key="reason">
+                  {{ reason }}
+                </li>
+              </ul>
+            </div>
+          </div>
         </div>
       </article>
     </div>
 
-    <!-- Team Macro Comparison + Root Causes -->
+    <!-- Lower Tier: Root Causes Ledger + Faction Macro Duel -->
     <div class="verdict-body">
       <section class="verdict-causes" aria-labelledby="verdict-causes-heading">
         <header class="verdict-causes__head">
@@ -329,10 +466,10 @@ const comparisonBars = computed(() => {
           >
             <div class="verdict-cause__head">
               <strong class="verdict-cause__title">
-                <AlertTriangle v-if="cause.severity === 'high'" :size="14" :stroke-width="2" aria-hidden="true" />
+                <AlertTriangle v-if="cause.severity === 'high'" :size="14" :stroke-width="2.1" aria-hidden="true" />
                 {{ cause.title }}
               </strong>
-              <UiBadge :tone="severityToBadgeTone(cause.severity)" size="sm">
+              <UiBadge variant="tag" :tone="severityToBadgeTone(cause.severity)" size="sm">
                 {{ cause.metricLabel }}
               </UiBadge>
             </div>
@@ -356,7 +493,7 @@ const comparisonBars = computed(() => {
       <section class="verdict-compare" aria-labelledby="verdict-compare-heading">
         <header class="verdict-compare__head">
           <h3 id="verdict-compare-heading" class="verdict-compare__title">
-            Сравнение команд
+            Макро-дуэль фракций
           </h3>
           <div class="verdict-compare__teams">
             <span class="verdict-compare__team verdict-compare__team--amber">
@@ -400,6 +537,7 @@ const comparisonBars = computed(() => {
             <UiMeter
               :segments="bar.segments"
               height="sm"
+              striped
               :aria-label="`${bar.label}: ${formatTeamName(0)} ${bar.v0Label}, ${formatTeamName(1)} ${bar.v1Label}`"
             />
           </li>
@@ -410,40 +548,152 @@ const comparisonBars = computed(() => {
 </template>
 
 <style lang="scss" scoped>
-.verdict-highlights {
+.verdict-acts {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+  align-items: start;
 
-  @include bp-md {
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  @include bp-lg {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.25fr);
   }
 }
 
-.verdict-card {
+.act-frame {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  padding: var(--space-sm);
+  padding: var(--space-md);
   background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-subtle);
-  border-top-width: 2px;
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
 
-  &--soul {
-    border-top-color: var(--color-soul);
+  &--climax {
+    background-color: var(--color-bg-elevated);
+    border-color: var(--color-border-strong);
+    border-top: 3px solid var(--color-border-brass);
   }
 
+  &__caption {
+    @include caption-plate;
+
+    align-self: flex-start;
+
+    &--brass {
+      background: var(--color-stamp-gold-bg);
+      color: var(--color-stamp-gold-fg);
+    }
+  }
+
+  &__headline {
+    font-family: var(--font-display);
+    font-size: var(--text-base);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    color: var(--color-text-primary);
+  }
+
+  &__sub {
+    @include tabular-nums;
+
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
+  }
+
+  &__detail {
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+    flex: 1;
+  }
+
+  &__actions {
+    margin-top: auto;
+    padding-top: var(--space-xs);
+  }
+
+  &__foot-note {
+    @include tabular-nums;
+
+    margin-top: auto;
+    padding-top: var(--space-xs);
+    border-top: 1px dashed var(--color-border-default);
+    font-size: var(--text-2xs);
+    color: var(--color-text-secondary);
+  }
+}
+
+.act-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  margin-top: var(--space-2xs);
+
+  &__row {
+    @include tabular-nums;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding: var(--space-3xs) var(--space-xs);
+    background: var(--color-bg-inset);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-xs);
+    font-size: var(--text-2xs);
+  }
+
+  &__name {
+    font-weight: 600;
+    color: var(--color-text-secondary);
+  }
+
+  &__diff {
+    font-weight: 600;
+    color: var(--color-text-muted);
+
+    &--amber {
+      color: var(--color-team-amber-text);
+    }
+
+    &--sapphire {
+      color: var(--color-team-sapphire-text);
+    }
+  }
+}
+
+.verdict-figures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.figure-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-left-width: 4px;
+  border-radius: var(--radius-xs);
+
   &--accent {
-    border-top-color: var(--color-weapon);
+    border-left-color: var(--color-border-brass);
+  }
+
+  &--soul {
+    border-left-color: var(--color-team-sapphire);
   }
 
   &--danger {
-    border-top-color: var(--color-status-danger);
-    background: color-mix(in srgb, var(--color-status-danger-soft) 45%, var(--color-bg-elevated));
+    border-left-color: var(--color-status-danger);
   }
 
-  &__top {
+  &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -451,10 +701,8 @@ const comparisonBars = computed(() => {
   }
 
   &__grade {
-    width: 36px;
-    padding-inline: 0;
-    font-family: var(--font-display);
-    letter-spacing: 0.04em;
+    min-width: 36px;
+    padding-inline: var(--space-2xs);
   }
 
   &__hero-btn {
@@ -462,8 +710,8 @@ const comparisonBars = computed(() => {
     align-items: center;
     gap: var(--space-sm);
     width: 100%;
-    padding: var(--space-2xs);
-    margin: calc(var(--space-2xs) * -1);
+    padding: var(--space-3xs);
+    margin: calc(var(--space-3xs) * -1);
     text-align: left;
     background: transparent;
     border: 0;
@@ -477,26 +725,38 @@ const comparisonBars = computed(() => {
     }
   }
 
-  &__img {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    object-fit: cover;
-    object-position: center top;
-    border: 2px solid color-mix(in srgb, var(--hero-accent, var(--color-border-strong)) 75%, var(--color-bg-canvas));
+  &__portrait {
+    display: block;
+    width: 44px;
+    height: 54px;
     flex-shrink: 0;
+    background: var(--color-art-well);
+    border: var(--border-ink-thin);
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-ink-xs);
+    overflow: hidden;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 12%;
+    }
   }
 
   &__identity {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3xs);
+    gap: 2px;
     min-width: 0;
   }
 
   &__hero {
+    font-family: var(--font-display);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     color: var(--color-text-primary);
 
     @include truncate;
@@ -506,28 +766,34 @@ const comparisonBars = computed(() => {
     @include tabular-nums;
 
     font-size: var(--text-2xs);
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
 
     @include truncate;
   }
 
+  &__role {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
+  }
+
   &__reasons {
-    padding-top: var(--space-xs);
-    border-top: 1px solid var(--color-border-subtle);
+    padding-top: var(--space-2xs);
+    border-top: 1px dashed var(--color-border-default);
   }
 
   &__reasons-title {
     font-size: var(--text-2xs);
     font-weight: 600;
-    color: var(--color-status-danger-light);
+    color: var(--color-danger-text);
     margin-bottom: var(--space-3xs);
   }
 
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3xs);
-    font-size: var(--text-xs);
+    gap: 2px;
+    font-size: var(--text-2xs);
     color: var(--color-text-secondary);
     padding-left: var(--space-md);
     list-style: disc;
@@ -538,6 +804,8 @@ const comparisonBars = computed(() => {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-lg);
+  padding-top: var(--space-sm);
+  border-top: 4px double var(--color-border-default);
 
   @include bp-lg {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -560,6 +828,7 @@ const comparisonBars = computed(() => {
   &__title {
     font-family: var(--font-display);
     font-size: var(--text-base);
+    font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-text-primary);
@@ -578,8 +847,8 @@ const comparisonBars = computed(() => {
   gap: var(--space-2xs);
   padding: var(--space-sm);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
-  border-left-width: 3px;
+  border: 1px solid var(--color-border-default);
+  border-left-width: 4px;
   border-radius: var(--radius-xs);
 
   &--high {
@@ -587,11 +856,11 @@ const comparisonBars = computed(() => {
   }
 
   &--medium {
-    border-left-color: var(--color-weapon);
+    border-left-color: var(--color-border-brass);
   }
 
   &--low {
-    border-left-color: var(--color-vitality);
+    border-left-color: var(--color-text-muted);
   }
 
   &__head {
@@ -639,6 +908,7 @@ const comparisonBars = computed(() => {
   &__title {
     font-family: var(--font-display);
     font-size: var(--text-base);
+    font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-text-primary);
@@ -658,11 +928,11 @@ const comparisonBars = computed(() => {
     font-weight: 600;
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber-text);
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire-text);
     }
   }
 
@@ -703,12 +973,12 @@ const comparisonBars = computed(() => {
     font-weight: 600;
 
     &--amber {
-      color: var(--color-team-amber-bright);
+      color: var(--color-team-amber-text);
       text-align: left;
     }
 
     &--sapphire {
-      color: var(--color-team-sapphire-bright);
+      color: var(--color-team-sapphire-text);
       text-align: right;
     }
   }

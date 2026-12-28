@@ -18,6 +18,7 @@ const props = withDefaults(
     segments?: MeterSegment[]
     markers?: MeterMarker[]
     height?: 'xs' | 'sm' | 'md'
+    striped?: boolean
     ariaLabel?: string
   }>(),
   {
@@ -26,6 +27,7 @@ const props = withDefaults(
     segments: undefined,
     markers: () => [],
     height: 'sm',
+    striped: false,
     ariaLabel: undefined,
   },
 )
@@ -43,18 +45,20 @@ const resolvedSegments = computed<MeterSegment[]>(() => {
 <template>
   <div
     class="ui-meter"
-    :class="`ui-meter--${height}`"
+    :class="[`ui-meter--${height}`, { 'ui-meter--striped': striped }]"
     :role="ariaLabel ? 'img' : undefined"
     :aria-label="ariaLabel"
     :aria-hidden="ariaLabel ? undefined : 'true'"
   >
-    <span
-      v-for="seg in resolvedSegments"
-      :key="seg.key"
-      class="ui-meter__seg"
-      :class="`ui-meter__seg--${seg.tone}`"
-      :style="{ width: `${Math.min(100, Math.max(0, seg.pct))}%` }"
-    />
+    <div class="ui-meter__track">
+      <span
+        v-for="seg in resolvedSegments"
+        :key="seg.key"
+        class="ui-meter__seg"
+        :class="`ui-meter__seg--${seg.tone}`"
+        :style="{ width: `${Math.min(100, Math.max(0, seg.pct))}%` }"
+      />
+    </div>
     <span
       v-for="(marker, idx) in markers"
       :key="idx"
@@ -69,23 +73,29 @@ const resolvedSegments = computed<MeterSegment[]>(() => {
 <style lang="scss" scoped>
 .ui-meter {
   position: relative;
-  display: flex;
   width: 100%;
-  overflow: hidden;
   border-radius: var(--radius-xs);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
 
   &--xs {
-    height: 5px;
-  }
-
-  &--sm {
     height: 7px;
   }
 
+  &--sm {
+    height: 9px;
+  }
+
   &--md {
-    height: 10px;
+    height: 12px;
+  }
+
+  &__track {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 1px;
   }
 
   &__seg {
@@ -94,44 +104,57 @@ const resolvedSegments = computed<MeterSegment[]>(() => {
     transition: width var(--transition-base);
 
     &--weapon {
-      background: var(--color-weapon);
+      background-color: var(--color-weapon);
     }
 
     &--vitality {
-      background: var(--color-vitality);
+      background-color: var(--color-vitality);
     }
 
     &--spirit {
-      background: var(--color-spirit);
+      background-color: var(--color-spirit);
     }
 
     &--soul {
-      background: var(--color-soul);
+      background-color: var(--color-soul);
     }
 
     &--danger {
-      background: var(--color-status-danger);
+      background-color: var(--color-status-danger);
     }
 
     &--sapphire {
-      background: var(--color-team-sapphire-bright);
+      background-color: var(--color-team-sapphire);
     }
 
     &--muted {
-      background: var(--color-text-muted);
+      background-color: var(--color-text-muted);
     }
+  }
+
+  &--striped .ui-meter__seg {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent 0,
+      transparent 3px,
+      rgb(0 0 0 / 22%) 3px,
+      rgb(0 0 0 / 22%) 5px
+    );
   }
 
   &__marker {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
     background: var(--color-border-strong);
+    border-radius: 1px;
+    pointer-events: none;
 
     &--accent {
-      width: 2px;
-      background: var(--color-soul);
+      width: 3px;
+      background: var(--color-border-brass);
+      box-shadow: 0 0 0 1px var(--color-border-ink);
     }
   }
 }

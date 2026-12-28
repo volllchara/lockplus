@@ -18,7 +18,7 @@
 }
 
 @mixin eyebrow-label {
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
   font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -26,11 +26,72 @@
   color: var(--color-text-muted);
 }
 
-@mixin dossier-surface {
+@mixin comic-panel($shadow: var(--shadow-ink-md)) {
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--bevel-panel), $shadow;
+}
+
+@mixin dossier-surface {
+  @include comic-panel(var(--shadow-ink-md));
+}
+
+@mixin tactile-press($rest-shadow: var(--shadow-ink-sm), $hover-shadow: var(--shadow-ink-md)) {
+  box-shadow: $rest-shadow;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    transform: translate3d(-1.5px, -1.5px, 0);
+    box-shadow: $hover-shadow;
+  }
+
+  &:active:not(:disabled, [aria-disabled='true']) {
+    transform: translate3d(2px, 2px, 0);
+    box-shadow: 1px 1px 0 var(--color-ink-shadow);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']) {
+      transform: none;
+    }
+  }
+}
+
+@mixin halftone-wash {
+  background-image: radial-gradient(var(--halftone-dot) 1.2px, transparent 1.2px);
+  background-size: 7px 7px;
+  mask-image: linear-gradient(135deg, rgb(0 0 0 / 85%) 0%, transparent 62%);
+}
+
+@mixin caption-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  height: 22px;
+  padding: 0 var(--space-xs);
+  background: var(--color-caption-bg);
+  color: var(--color-caption-fg);
+  border: var(--border-ink);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-ink-xs);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@mixin dashed-tear-line($side: top) {
+  border-#{$side}: 1.5px dashed var(--color-border-default);
 }
 
 @mixin category-accent($prop: border-left-color) {

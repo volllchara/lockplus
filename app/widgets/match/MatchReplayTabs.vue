@@ -24,8 +24,8 @@ const activeTab = ref<string>('events')
 const eventFilter = ref<string>('all')
 
 const tabOptions = [
-  { value: 'events', label: 'События' },
-  { value: 'stats', label: 'Статистика' },
+  { value: 'events', label: 'Хроника' },
+  { value: 'stats', label: 'Ведомость' },
   { value: 'networth', label: 'Души' },
 ]
 
@@ -196,7 +196,7 @@ const liveTeamTotals = computed(() => {
       size="sm"
     />
 
-    <!-- Tab 1: Live Events Feed -->
+    <!-- Tab 1: Printed Events Chronicle -->
     <div
       v-if="activeTab === 'events'"
       id="match-replay-panel-events"
@@ -233,16 +233,17 @@ const liveTeamTotals = computed(() => {
         >
           <span class="event-row__time">{{ formatDuration(row.event.timeS) }}</span>
 
-          <img
-            v-if="row.actor?.hero.smallImage || row.actor?.hero.cardImage"
-            class="event-row__avatar"
-            :src="row.actor.hero.smallImage || row.actor.hero.cardImage"
-            alt=""
-            aria-hidden="true"
-            width="24"
-            height="24"
-            loading="lazy"
-          >
+          <span v-if="row.actor?.hero.smallImage || row.actor?.hero.cardImage" class="event-row__avatar-well">
+            <img
+              class="event-row__avatar"
+              :src="row.actor.hero.smallImage || row.actor.hero.cardImage"
+              alt=""
+              aria-hidden="true"
+              width="24"
+              height="24"
+              loading="lazy"
+            >
+          </span>
           <span v-else class="event-row__icon-badge" aria-hidden="true">
             <Trophy v-if="row.event.kind === 'mid_boss'" :size="13" />
             <Swords v-else :size="13" />
@@ -262,45 +263,48 @@ const liveTeamTotals = computed(() => {
             <span v-if="row.verb" class="event-row__verb">{{ row.verb }}</span>
 
             <template v-if="row.event.itemName">
-              <img
-                v-if="row.event.itemImage"
-                class="event-row__asset"
-                :src="row.event.itemImage"
-                alt=""
-                aria-hidden="true"
-                width="20"
-                height="20"
-                loading="lazy"
-              >
+              <span v-if="row.event.itemImage" class="event-row__asset-well">
+                <img
+                  class="event-row__asset"
+                  :src="row.event.itemImage"
+                  alt=""
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  loading="lazy"
+                >
+              </span>
               <strong class="event-row__subject">{{ row.event.itemName }}</strong>
             </template>
 
             <template v-else-if="row.event.abilityName">
-              <img
-                v-if="row.event.abilityImage"
-                class="event-row__asset"
-                :src="row.event.abilityImage"
-                alt=""
-                aria-hidden="true"
-                width="20"
-                height="20"
-                loading="lazy"
-              >
+              <span v-if="row.event.abilityImage" class="event-row__asset-well">
+                <img
+                  class="event-row__asset"
+                  :src="row.event.abilityImage"
+                  alt=""
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  loading="lazy"
+                >
+              </span>
               <strong class="event-row__subject">{{ row.event.abilityName }}</strong>
               <span v-if="row.event.abilityLevel" class="event-row__lvl">T{{ row.event.abilityLevel }}</span>
             </template>
 
             <template v-else-if="row.event.kind === 'kill' && row.target">
-              <img
-                v-if="row.target.hero.smallImage || row.target.hero.cardImage"
-                class="event-row__avatar event-row__avatar--sm"
-                :src="row.target.hero.smallImage || row.target.hero.cardImage"
-                alt=""
-                aria-hidden="true"
-                width="20"
-                height="20"
-                loading="lazy"
-              >
+              <span v-if="row.target.hero.smallImage || row.target.hero.cardImage" class="event-row__avatar-well event-row__avatar-well--sm">
+                <img
+                  class="event-row__avatar"
+                  :src="row.target.hero.smallImage || row.target.hero.cardImage"
+                  alt=""
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  loading="lazy"
+                >
+              </span>
               <strong class="event-row__subject">{{ row.target.hero.name }}</strong>
             </template>
 
@@ -314,7 +318,7 @@ const liveTeamTotals = computed(() => {
       </p>
     </div>
 
-    <!-- Tab 2: Live Stats at Time T -->
+    <!-- Tab 2: Live Stats Ledger at Time T -->
     <div
       v-else-if="activeTab === 'stats'"
       id="match-replay-panel-stats"
@@ -356,14 +360,15 @@ const liveTeamTotals = computed(() => {
                 class="replay-stats-hero"
                 @click="emit('selectPlayer', row.player.accountId)"
               >
-                <img
-                  v-if="row.player.hero.smallImage || row.player.hero.cardImage"
-                  :src="row.player.hero.smallImage || row.player.hero.cardImage"
-                  alt=""
-                  aria-hidden="true"
-                  width="22"
-                  height="22"
-                >
+                <span v-if="row.player.hero.cardImage || row.player.hero.smallImage" class="replay-stats-hero__well">
+                  <img
+                    :src="row.player.hero.cardImage || row.player.hero.smallImage"
+                    alt=""
+                    aria-hidden="true"
+                    width="22"
+                    height="26"
+                  >
+                </span>
                 <span>{{ row.player.hero.name }}</span>
                 <span class="sr-only">({{ formatTeamName(row.player.team) }})</span>
               </button>
@@ -385,7 +390,7 @@ const liveTeamTotals = computed(() => {
       </table>
     </div>
 
-    <!-- Tab 3: Live Net Worth Leaderboard at Time T -->
+    <!-- Tab 3: Live Net Worth Ranking at Time T -->
     <div
       v-else
       id="match-replay-panel-networth"
@@ -416,20 +421,22 @@ const liveTeamTotals = computed(() => {
             class="nw-bar-row__hero"
             @click="emit('selectPlayer', row.player.accountId)"
           >
-            <img
-              v-if="row.player.hero.smallImage || row.player.hero.cardImage"
-              :src="row.player.hero.smallImage || row.player.hero.cardImage"
-              alt=""
-              aria-hidden="true"
-              width="22"
-              height="22"
-            >
+            <span v-if="row.player.hero.cardImage || row.player.hero.smallImage" class="nw-bar-row__well">
+              <img
+                :src="row.player.hero.cardImage || row.player.hero.smallImage"
+                alt=""
+                aria-hidden="true"
+                width="22"
+                height="26"
+              >
+            </span>
             <span>{{ row.player.hero.name }}</span>
           </button>
           <UiMeter
             :value="Math.max(4, Math.round((row.snap.netWorth / maxLiveNetWorth) * 100))"
             :tone="row.player.team === 0 ? 'weapon' : 'sapphire'"
             height="sm"
+            striped
             :aria-label="`${row.player.hero.name}: ${formatSoulsExact(row.snap.netWorth)} душ`"
           />
           <span class="nw-bar-row__val">{{ formatSoulsExact(row.snap.netWorth) }}</span>
@@ -485,8 +492,8 @@ const liveTeamTotals = computed(() => {
   gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
-  border-left-width: 3px;
+  border: var(--border-ink-thin);
+  border-left-width: 4px;
   border-radius: var(--radius-xs);
   font-size: var(--text-xs);
 
@@ -499,11 +506,11 @@ const liveTeamTotals = computed(() => {
   }
 
   &--kill {
-    background: color-mix(in srgb, var(--color-status-danger-soft) 28%, var(--color-bg-inset));
+    border-right: 3px solid var(--color-status-danger);
   }
 
   &--mid_boss {
-    background: color-mix(in srgb, var(--color-soul-soft) 40%, var(--color-bg-inset));
+    border-right: 3px solid var(--color-border-brass);
   }
 
   &__time {
@@ -511,15 +518,18 @@ const liveTeamTotals = computed(() => {
 
     min-width: 38px;
     font-size: var(--text-2xs);
+    font-weight: 600;
     color: var(--color-text-muted);
   }
 
-  &__avatar {
+  &__avatar-well {
+    display: inline-flex;
     width: 24px;
     height: 24px;
-    border-radius: 50%;
-    object-fit: cover;
-    object-position: center top;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
     flex-shrink: 0;
 
     &--sm {
@@ -528,14 +538,22 @@ const liveTeamTotals = computed(() => {
     }
   }
 
+  &__avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+  }
+
   &__icon-badge {
     display: grid;
     place-items: center;
     width: 24px;
     height: 24px;
-    border-radius: 50%;
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--color-border-ink);
     background: var(--color-bg-elevated);
-    color: var(--color-weapon-light);
+    color: var(--color-brass-text);
     flex-shrink: 0;
   }
 
@@ -558,7 +576,7 @@ const liveTeamTotals = computed(() => {
     @include focus-ring;
 
     &:hover {
-      color: var(--color-weapon-light);
+      color: var(--color-brass-text);
     }
   }
 
@@ -569,17 +587,29 @@ const liveTeamTotals = computed(() => {
 
   &__verb {
     color: var(--color-text-muted);
+    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     text-transform: uppercase;
     letter-spacing: 0.03em;
   }
 
+  &__asset-well {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: var(--radius-xs);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
   &__asset {
     width: 20px;
     height: 20px;
-    border-radius: var(--radius-xs);
     object-fit: cover;
-    flex-shrink: 0;
   }
 
   &__subject {
@@ -591,7 +621,7 @@ const liveTeamTotals = computed(() => {
     @include tabular-nums;
 
     font-size: var(--text-2xs);
-    color: var(--color-soul);
+    color: var(--color-brass-text);
     font-weight: 600;
   }
 }
@@ -602,7 +632,7 @@ const liveTeamTotals = computed(() => {
   padding: var(--space-md);
   text-align: center;
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
 }
 
@@ -610,7 +640,7 @@ const liveTeamTotals = computed(() => {
   max-height: 360px;
   overflow: auto;
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-subtle);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
 
   @include focus-ring;
@@ -630,7 +660,7 @@ const liveTeamTotals = computed(() => {
   th,
   td {
     padding: var(--space-2xs) var(--space-xs);
-    border-bottom: 1px solid var(--color-border-subtle);
+    border-bottom: 1px dashed var(--color-border-subtle);
     white-space: nowrap;
   }
 
@@ -639,6 +669,7 @@ const liveTeamTotals = computed(() => {
 
     text-align: left;
     background: var(--color-bg-surface);
+    border-bottom: 4px double var(--color-border-default);
   }
 
   &__num {
@@ -648,7 +679,7 @@ const liveTeamTotals = computed(() => {
   }
 
   &__souls {
-    color: var(--color-soul);
+    color: var(--color-soul-text);
     font-weight: 600;
   }
 }
@@ -676,12 +707,22 @@ const liveTeamTotals = computed(() => {
 
   @include focus-ring;
 
-  img {
+  &__well {
+    display: inline-flex;
     width: 22px;
-    height: 22px;
-    border-radius: 50%;
+    height: 26px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: 1px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    object-position: center top;
+    object-position: center 12%;
   }
 }
 
@@ -702,18 +743,18 @@ const liveTeamTotals = computed(() => {
     gap: var(--space-xs);
     padding: var(--space-xs) var(--space-sm);
     background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-ink-thin);
     border-radius: var(--radius-xs);
     font-size: var(--text-2xs);
   }
 
   &__team--amber {
-    color: var(--color-team-amber-bright);
+    color: var(--color-team-amber-text);
     font-weight: 600;
   }
 
   &__team--sapphire {
-    color: var(--color-team-sapphire-bright);
+    color: var(--color-team-sapphire-text);
     font-weight: 600;
   }
 
@@ -739,11 +780,12 @@ const liveTeamTotals = computed(() => {
 
 .nw-bar-row {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 64px;
+  grid-template-columns: 124px minmax(0, 1fr) 64px;
   align-items: center;
   gap: var(--space-xs);
   padding: var(--space-3xs) var(--space-xs);
   background: var(--color-bg-inset);
+  border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
 
   &__hero {
@@ -760,17 +802,26 @@ const liveTeamTotals = computed(() => {
 
     @include focus-ring;
 
-    img {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      object-fit: cover;
-      object-position: center top;
-      flex-shrink: 0;
-    }
-
-    span {
+    span:last-child {
       @include truncate;
+    }
+  }
+
+  &__well {
+    display: inline-flex;
+    width: 22px;
+    height: 26px;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: 1px;
+    overflow: hidden;
+    flex-shrink: 0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 12%;
     }
   }
 
@@ -779,7 +830,7 @@ const liveTeamTotals = computed(() => {
 
     font-size: var(--text-2xs);
     font-weight: 600;
-    color: var(--color-soul);
+    color: var(--color-soul-text);
     text-align: right;
   }
 }

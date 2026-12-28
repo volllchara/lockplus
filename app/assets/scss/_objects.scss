@@ -10,3 +10,15 @@
     padding-inline: var(--space-xl);
   }
 }
+
+.chronicle-sheet {
+  min-height: 100dvh;
+  background-color: var(--color-bg-canvas);
+
+  @include bp-lg {
+    max-width: calc(var(--container-max) + 2 * var(--space-md));
+    margin-inline: auto;
+    border-inline: var(--border-ink);
+    box-shadow: 0 0 0 1px var(--color-border-subtle);
+  }
+}

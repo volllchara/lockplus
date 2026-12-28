@@ -104,15 +104,17 @@ function onKeydown(event: KeyboardEvent, index: number) {
 .ui-segmented {
   display: inline-flex;
   align-items: center;
+  min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
-  gap: var(--space-3xs);
-  padding: var(--space-3xs);
+  gap: 2px;
+  padding: 2px;
   margin: 0;
   background: var(--color-bg-inset);
-  border: 1px solid var(--color-border-default);
+  border: var(--border-control);
   border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-ink-xs);
 
   &::-webkit-scrollbar {
     display: none;
@@ -124,13 +126,14 @@ function onKeydown(event: KeyboardEvent, index: number) {
     scrollbar-width: none;
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--color-border-default);
+    border-bottom: var(--border-ink);
     border-radius: 0;
+    box-shadow: none;
     padding: 0;
-    gap: var(--space-sm);
+    gap: 3px;
 
     @include bp-sm {
-      gap: var(--space-md);
+      gap: var(--space-xs);
     }
 
     &::-webkit-scrollbar {
@@ -139,37 +142,41 @@ function onKeydown(event: KeyboardEvent, index: number) {
 
     .ui-segmented__btn {
       position: relative;
-      height: var(--control-md);
-      padding: 0 var(--space-3xs);
-      border-radius: 0;
+      height: var(--control-sm);
+      padding: 0 var(--space-xs);
+      border: var(--border-ink);
+      border-bottom: 0;
+      border-radius: 4px 8px 0 0;
+      background: var(--color-bg-elevated);
+      color: var(--color-text-secondary);
       font-family: var(--font-display);
-      font-size: var(--text-xs);
-      letter-spacing: 0.03em;
+      font-size: var(--text-2xs);
+      font-weight: 600;
+      letter-spacing: 0.02em;
       text-transform: uppercase;
 
       @include bp-sm {
-        font-size: var(--text-base);
+        height: var(--control-md);
+        padding: 0 var(--space-md);
+        border-radius: 5px 10px 0 0;
+        font-size: var(--text-sm);
         letter-spacing: 0.05em;
+      }
+
+      &:hover:not(.ui-segmented__btn--active) {
+        background: var(--color-bg-hover);
+        color: var(--color-text-primary);
       }
     }
 
     .ui-segmented__btn--active {
-      background: transparent;
-      box-shadow: none;
-      color: var(--color-text-primary);
-
-      &::after {
-        content: '';
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 2px;
-        background: var(--color-weapon);
-      }
+      background: var(--color-caption-bg);
+      color: var(--color-caption-fg);
+      border-color: var(--color-border-ink);
 
       .ui-segmented__badge {
-        color: var(--color-weapon-light);
+        background: rgb(0 0 0 / 22%);
+        color: inherit;
       }
     }
   }
@@ -179,45 +186,63 @@ function onKeydown(event: KeyboardEvent, index: number) {
     align-items: center;
     justify-content: center;
     gap: var(--space-2xs);
-    height: calc(var(--control-sm) - 6px);
+    height: calc(var(--control-sm) - 8px);
     padding: 0 var(--space-sm);
     font-size: var(--text-xs);
     font-weight: 600;
     line-height: 1.2;
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
     background: transparent;
-    border: 0;
+    border: 1px solid transparent;
     border-radius: var(--radius-xs);
     white-space: nowrap;
     transition:
       color var(--transition-fast),
       background-color var(--transition-fast);
 
-    @include focus-ring;
+    &:focus-visible {
+      outline: 2px solid var(--color-border-brass);
+      outline-offset: -3px;
+      box-shadow: none;
+    }
 
-    &:hover {
+    &:hover:not(&--active) {
       color: var(--color-text-primary);
+      background: var(--color-bg-hover);
     }
 
     &--active {
-      color: var(--color-text-primary);
-      background: var(--color-bg-elevated);
-      box-shadow: inset 0 0 0 1px var(--color-border-default);
+      color: var(--color-caption-fg);
+      background: var(--color-caption-bg);
+      border-color: var(--color-border-ink);
     }
   }
 
   &--md:not(.ui-segmented--tabs) .ui-segmented__btn {
-    height: calc(var(--control-md) - 6px);
+    height: calc(var(--control-md) - 8px);
     padding: 0 var(--space-sm);
   }
 
   &__badge {
     @include tabular-nums;
 
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 var(--space-3xs);
     font-size: var(--text-2xs);
     font-weight: 600;
     line-height: 1;
+    border-radius: var(--radius-xs);
+    background: var(--color-bg-inset);
     color: var(--color-text-muted);
+  }
+
+  &__btn--active .ui-segmented__badge {
+    background: rgb(0 0 0 / 18%);
+    color: inherit;
   }
 }
 </style>

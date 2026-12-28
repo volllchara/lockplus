@@ -1,76 +1,111 @@
-:root {
-  // Surfaces (Cursed Apple Occult Noir - warm espresso/charcoal)
-  --color-bg-canvas: #0f0e0c;
-  --color-bg-surface: #171512;
-  --color-bg-elevated: #201d18;
-  --color-bg-hover: #28241e;
-  --color-bg-inset: #0b0a08;
+:root,
+:root[data-theme='noir'] {
+  // Surfaces (Noir - "Полночный гримуар")
+  --color-bg-desk: #0b0a08;
+  --color-bg-canvas: #13110e;
+  --color-bg-surface: #1a1713;
+  --color-bg-elevated: #221e18;
+  --color-bg-hover: #2b261e;
+  --color-bg-inset: #0d0b09;
+  --color-art-well: #12100d;
 
-  // Scrims & overlays (no hardcoded rgba in components)
-  --color-scrim-strong: rgb(15 14 12 / 94%);
-  --color-scrim-mid: rgb(15 14 12 / 78%);
-  --color-scrim-soft: rgb(15 14 12 / 52%);
+  // Inverted comic captions & active segments
+  --color-caption-bg: #f0e3ca;
+  --color-caption-fg: #120e0a;
 
-  // Borders & hairlines (warm aged parchment & brass)
-  --color-border-subtle: rgb(236 220 194 / 10%);
-  --color-border-default: rgb(236 220 194 / 18%);
-  --color-border-strong: rgb(236 220 194 / 32%);
-  --color-border-control: rgb(236 220 194 / 40%);
-  --color-border-brass: rgb(230 149 36 / 48%);
+  // Scrims & overlays
+  --color-scrim-strong: rgb(11 10 8 / 94%);
+  --color-scrim-mid: rgb(11 10 8 / 78%);
+  --color-scrim-soft: rgb(11 10 8 / 52%);
 
-  // Typography colors (all WCAG 2.1 AA >= 4.5:1 on surface, elevated, and hover)
-  --color-text-primary: #f2e8d5;
-  --color-text-secondary: #c8bda9;
-  --color-text-muted: #a39988;
-  --color-text-inverse: #14110c;
+  // Ink borders & editorial rules
+  --color-border-ink: #4d4437;
+  --color-ink-shadow: #030201;
+  --color-border-subtle: rgb(238 221 190 / 16%);
+  --color-border-default: rgb(238 221 190 / 26%);
+  --color-border-strong: rgb(238 221 190 / 42%);
+  --color-border-control: #786c58;
+  --color-border-brass: #d4922a;
 
-  // Official Deadlock category accents
-  --color-weapon: #e69524;
-  --color-weapon-light: #f7c97e;
+  // Bevels & procedural textures
+  --bevel-top: rgb(255 244 220 / 11%);
+  --bevel-bottom: rgb(0 0 0 / 40%);
+  --halftone-dot: rgb(243 231 209 / 9%);
+  --grain-opacity: 0.045;
+
+  // Typography (WCAG 2.2 AA >= 4.5:1 on canvas, surface, elevated, and inset)
+  --color-text-primary: #f3e7d1;
+  --color-text-secondary: #cfc2aa;
+  --color-text-muted: #a69985;
+  --color-text-inverse: #140f08;
+  --color-brass-text: #f6ca7d;
+
+  // Deadlock Curiosity Shop category accents (isolated to item hoods, gauges, and chips)
+  --color-weapon: #d9871e;
+  --hood-weapon-fg: #170f05;
+  --color-weapon-light: #f6ca7d;
   --color-weapon-deep: #2a1d0b;
-  --color-weapon-soft: rgb(230 149 36 / 14%);
-  --color-weapon-border: rgb(230 149 36 / 40%);
+  --color-weapon-soft: rgb(217 135 30 / 14%);
+  --color-weapon-border: rgb(217 135 30 / 42%);
 
-  --color-vitality: #7ab82e;
-  --color-vitality-light: #cbeea0;
+  --color-vitality: #6fa829;
+  --hood-vitality-fg: #0e1804;
+  --color-vitality-light: #c5eb98;
   --color-vitality-deep: #182609;
-  --color-vitality-soft: rgb(122 184 46 / 14%);
-  --color-vitality-border: rgb(122 184 46 / 40%);
+  --color-vitality-soft: rgb(111 168 41 / 14%);
+  --color-vitality-border: rgb(111 168 41 / 42%);
 
-  --color-spirit: #b87df2;
+  --color-spirit: #8f53c9;
+  --hood-spirit-fg: #fff6ff;
   --color-spirit-light: #e1c7ff;
   --color-spirit-deep: #241634;
-  --color-spirit-soft: rgb(184 125 242 / 14%);
-  --color-spirit-border: rgb(184 125 242 / 40%);
+  --color-spirit-soft: rgb(143 83 201 / 14%);
+  --color-spirit-border: rgb(143 83 201 / 42%);
 
-  // Deadlock Souls & Factions
+  // Deadlock Souls
   --color-soul: #5ce6c6;
+  --color-soul-text: #66dec1;
   --color-soul-soft: rgb(92 230 198 / 12%);
   --color-soul-border: rgb(92 230 198 / 38%);
 
-  --color-team-amber: #d98a1c;
-  --color-team-amber-bright: #f8d294;
-  --color-team-amber-soft: rgb(217 138 28 / 16%);
+  // Deadlock Factions (Amber Hand vs Sapphire Flame duotone)
+  --color-team-amber: #df8e22;
+  --color-team-amber-text: #f7c97e;
+  --color-team-amber-bright: #f7c97e;
+  --color-team-amber-soft: rgb(223 142 34 / 15%);
 
-  --color-team-sapphire: #5680d4;
-  --color-team-sapphire-bright: #bdd0ff;
-  --color-team-sapphire-soft: rgb(86 128 212 / 18%);
+  --color-team-sapphire: #537fd6;
+  --color-team-sapphire-text: #b7ceff;
+  --color-team-sapphire-bright: #b7ceff;
+  --color-team-sapphire-soft: rgb(83 127 214 / 16%);
 
-  // Semantic feedback
-  --color-status-good-light: #cbeea0;
-  --color-status-good-soft: rgb(122 184 46 / 14%);
-  --color-status-good-border: rgb(122 184 46 / 40%);
+  // Semantic feedback & wax/ink stamps
+  --color-good-text: #c5eb98;
+  --color-status-good-light: #c5eb98;
+  --color-status-good-soft: rgb(111 168 41 / 14%);
+  --color-status-good-border: rgb(111 168 41 / 42%);
 
-  --color-status-warn-light: #f7c97e;
-  --color-status-warn-soft: rgb(230 149 36 / 14%);
-  --color-status-warn-border: rgb(230 149 36 / 40%);
+  --color-status-warn-light: #f6ca7d;
+  --color-status-warn-soft: rgb(217 135 30 / 14%);
+  --color-status-warn-border: rgb(217 135 30 / 42%);
 
-  --color-status-danger: #de5656;
-  --color-status-danger-light: #ffb8b8;
-  --color-status-danger-soft: rgb(222 86 86 / 15%);
-  --color-status-danger-border: rgb(222 86 86 / 42%);
+  --color-status-danger: #d94a44;
+  --color-danger-text: #ff8e85;
+  --color-status-danger-light: #ff8e85;
+  --color-status-danger-soft: rgb(217 74 68 / 15%);
+  --color-status-danger-border: rgb(217 74 68 / 45%);
 
-  // Local Typography (Cyrillic + Latin, zero FOUT)
+  --color-stamp-gold-bg: #e09224;
+  --color-stamp-gold-hover: #ee9f30;
+  --color-stamp-gold-fg: #140e06;
+  --color-stamp-crimson-bg: #8a231e;
+  --color-stamp-crimson-fg: #ffe2de;
+  --color-stamp-good-bg: #3b6312;
+  --color-stamp-good-fg: #eefad9;
+  --color-stamp-neutral-bg: #29241c;
+  --color-stamp-neutral-fg: #f3e7d1;
+
+  // Local Typography (Cyrillic + Latin, calibrated fallbacks)
   --font-display: 'Oswald', 'Oswald Fallback', 'Arial Narrow', sans-serif;
   --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Fallback', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', 'IBM Plex Mono Fallback', ui-monospace, sfmono-regular, monospace;
@@ -83,7 +118,7 @@
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
   --text-2xl: clamp(1.5rem, 2.2vw, 2rem);
-  --text-hero: clamp(2.25rem, 4.4vw, 3.35rem);
+  --text-hero: clamp(2.15rem, 4.1vw, 3.2rem);
 
   // Spacing scale (strict 2/4/8/12/16/24/32/48px steps)
   --space-3xs: 0.125rem;
@@ -94,30 +129,147 @@
   --space-lg: 1.5rem;
   --space-xl: 2rem;
   --space-2xl: 3rem;
+  --space-caption-clearance: 10px;
 
   // Control heights (outer border-box heights)
   --control-sm: 32px;
   --control-md: 38px;
   --control-lg: 44px;
 
-  // Sharp Art Deco geometry
+  // Sharp graphic-novel geometry
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
   --radius-pill: 999px;
 
-  // Elevation & Focus
-  --shadow-card: 0 1px 0 rgb(0 0 0 / 45%);
-  --shadow-popover: 0 12px 28px rgb(0 0 0 / 72%);
-  --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-weapon);
+  // Ink borders, bevels & hard stepped comic shadows
+  --border-ink: 2px solid var(--color-border-ink);
+  --border-ink-thin: 1.5px solid var(--color-border-ink);
+  --border-control: 2px solid var(--color-border-control);
+  --bevel-panel: inset 0 1px 0 var(--bevel-top), inset 0 -2px 0 var(--bevel-bottom);
+  --shadow-ink-xs: 2px 2px 0 var(--color-ink-shadow);
+  --shadow-ink-sm: 3px 3px 0 var(--color-ink-shadow);
+  --shadow-ink-md: 5px 5px 0 var(--color-ink-shadow);
+  --shadow-ink-climax: 4px 4px 0 var(--color-ink-shadow), 7px 7px 0 var(--color-border-brass);
+  --shadow-card: var(--shadow-ink-md);
+  --shadow-popover: 6px 6px 0 var(--color-ink-shadow), 0 14px 28px rgb(0 0 0 / 38%);
+  --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-border-brass);
 
   // Z-index layers
   --z-sticky: 20;
   --z-popover: 50;
+  --z-grain: 90;
   --z-skip: 100;
 
   // Layout & Motion
   --container-max: 1280px;
-  --transition-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
-  --transition-base: 180ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-fast: 110ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-base: 170ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-theme='broadsheet'] {
+  // Surfaces (Broadsheet - "Утренний вестник")
+  --color-bg-desk: #cbbca1;
+  --color-bg-canvas: #e6dac3;
+  --color-bg-surface: #f1e7d3;
+  --color-bg-elevated: #e3d5b9;
+  --color-bg-hover: #d8c6a3;
+  --color-bg-inset: #d8c8a9;
+  --color-art-well: #12100d;
+
+  // Inverted comic captions & active segments
+  --color-caption-bg: #17130e;
+  --color-caption-fg: #f3e8d3;
+
+  // Scrims & overlays
+  --color-scrim-strong: rgb(230 218 195 / 95%);
+  --color-scrim-mid: rgb(230 218 195 / 82%);
+  --color-scrim-soft: rgb(230 218 195 / 58%);
+
+  // Ink borders & editorial rules
+  --color-border-ink: #17130e;
+  --color-ink-shadow: #17130e;
+  --color-border-subtle: rgb(23 19 14 / 18%);
+  --color-border-default: rgb(23 19 14 / 32%);
+  --color-border-strong: rgb(23 19 14 / 56%);
+  --color-border-control: #17130e;
+  --color-border-brass: #8f560d;
+
+  // Bevels & procedural textures
+  --bevel-top: rgb(255 252 244 / 65%);
+  --bevel-bottom: rgb(23 19 14 / 10%);
+  --halftone-dot: rgb(23 19 14 / 11%);
+  --grain-opacity: 0.065;
+
+  // Typography (WCAG 2.2 AA >= 4.75:1 on all surfaces including inset)
+  --color-text-primary: #16120d;
+  --color-text-secondary: #362d22;
+  --color-text-muted: #584a39;
+  --color-text-inverse: #f4ead5;
+  --color-brass-text: #704106;
+
+  // Deadlock Curiosity Shop category accents
+  --color-weapon: #c77412;
+  --hood-weapon-fg: #170f05;
+  --color-weapon-light: #704106;
+  --color-weapon-deep: #ead7b7;
+  --color-weapon-soft: rgb(199 116 18 / 15%);
+  --color-weapon-border: rgb(143 86 13 / 48%);
+
+  --color-vitality: #3f6e10;
+  --hood-vitality-fg: #f7fce9;
+  --color-vitality-light: #2d6109;
+  --color-vitality-deep: #dce6cc;
+  --color-vitality-soft: rgb(63 110 16 / 14%);
+  --color-vitality-border: rgb(63 110 16 / 48%);
+
+  --color-spirit: #7239ab;
+  --hood-spirit-fg: #fff6ff;
+  --color-spirit-light: #55218a;
+  --color-spirit-deep: #e2d5ee;
+  --color-spirit-soft: rgb(114 57 171 / 14%);
+  --color-spirit-border: rgb(114 57 171 / 48%);
+
+  // Deadlock Souls
+  --color-soul: #167a64;
+  --color-soul-text: #095444;
+  --color-soul-soft: rgb(22 122 100 / 13%);
+  --color-soul-border: rgb(22 122 100 / 45%);
+
+  // Deadlock Factions
+  --color-team-amber: #b8620c;
+  --color-team-amber-text: #824002;
+  --color-team-amber-bright: #824002;
+  --color-team-amber-soft: rgb(184 98 12 / 14%);
+
+  --color-team-sapphire: #254f9c;
+  --color-team-sapphire-text: #183a7a;
+  --color-team-sapphire-bright: #183a7a;
+  --color-team-sapphire-soft: rgb(37 79 156 / 14%);
+
+  // Semantic feedback & wax/ink stamps
+  --color-good-text: #2d6109;
+  --color-status-good-light: #2d6109;
+  --color-status-good-soft: rgb(79 130 24 / 14%);
+  --color-status-good-border: rgb(79 130 24 / 48%);
+
+  --color-status-warn-light: #704106;
+  --color-status-warn-soft: rgb(199 116 18 / 15%);
+  --color-status-warn-border: rgb(143 86 13 / 48%);
+
+  --color-status-danger: #9c221a;
+  --color-danger-text: #961e16;
+  --color-status-danger-light: #961e16;
+  --color-status-danger-soft: rgb(156 34 26 / 14%);
+  --color-status-danger-border: rgb(156 34 26 / 48%);
+
+  --color-stamp-gold-bg: #c97c14;
+  --color-stamp-gold-hover: #d88a20;
+  --color-stamp-gold-fg: #171006;
+  --color-stamp-crimson-bg: #9c221a;
+  --color-stamp-crimson-fg: #fff4f0;
+  --color-stamp-good-bg: #2d6109;
+  --color-stamp-good-fg: #f4fbe8;
+  --color-stamp-neutral-bg: #d8c8a9;
+  --color-stamp-neutral-fg: #16120d;
 }
