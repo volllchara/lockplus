@@ -19,6 +19,7 @@ const matchIdInput = ref(props.initialMatchId)
 const validationError = ref('')
 const isNavigating = ref(false)
 const inputId = useId()
+const errorId = `${inputId}-error`
 
 const isBusy = computed(() => isNavigating.value || props.loading)
 
@@ -47,12 +48,12 @@ async function handleSubmit() {
 
   const cleaned = matchIdInput.value.trim()
   if (!cleaned) {
-    validationError.value = 'Введите числовой ID матча Deadlock (например, 157785345).'
+    validationError.value = 'Введите ID матча (например, 157785345)'
     return
   }
 
   if (!/^\d{5,14}$/.test(cleaned)) {
-    validationError.value = 'ID матча должен состоять из цифр (5-14 знаков).'
+    validationError.value = 'ID матча должен содержать от 5 до 14 цифр'
     return
   }
 
@@ -84,7 +85,7 @@ async function handleSubmit() {
       class="match-search-form__label"
       :for="inputId"
     >
-      Номер дела (Match ID Deadlock)
+      Номер дела (ID матча)
     </label>
 
     <div class="match-search-form__row">
@@ -96,7 +97,8 @@ async function handleSubmit() {
         placeholder="Например, 157785345"
         inputmode="numeric"
         :size="compact ? 'md' : 'lg'"
-        :error="validationError"
+        :invalid="Boolean(validationError)"
+        :described-by="validationError ? errorId : undefined"
         :disabled="isBusy"
         tabular
       >
@@ -116,6 +118,14 @@ async function handleSubmit() {
         <ArrowRight v-if="!isBusy" :size="15" :stroke-width="2.2" aria-hidden="true" />
       </UiButton>
     </div>
+
+    <p
+      :id="errorId"
+      class="match-search-form__error"
+      role="alert"
+    >
+      {{ validationError }}
+    </p>
   </form>
 </template>
 
@@ -143,6 +153,14 @@ async function handleSubmit() {
 
   &__submit {
     flex-shrink: 0;
+  }
+
+  &__error {
+    min-height: 1.35em;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--color-danger-text);
   }
 
   &--compact .match-search-form__row {

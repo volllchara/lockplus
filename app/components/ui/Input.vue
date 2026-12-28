@@ -9,6 +9,8 @@ const props = withDefaults(
     inputmode?: 'text' | 'numeric' | 'decimal' | 'search' | 'email' | 'url'
     autocomplete?: string
     error?: string
+    invalid?: boolean
+    describedBy?: string
     disabled?: boolean
     size?: 'md' | 'lg'
     tabular?: boolean
@@ -22,6 +24,8 @@ const props = withDefaults(
     inputmode: 'text',
     autocomplete: 'off',
     error: '',
+    invalid: false,
+    describedBy: undefined,
     disabled: false,
     size: 'md',
     tabular: false,
@@ -33,6 +37,12 @@ const model = defineModel<string>({ default: '' })
 const autoId = useId()
 const inputId = computed(() => props.id ?? autoId)
 const errorId = computed(() => `${inputId.value}-error`)
+const isInvalid = computed(() => Boolean(props.error) || props.invalid)
+const ariaDescribedBy = computed(() => {
+  if (props.error)
+    return errorId.value
+  return props.describedBy
+})
 </script>
 
 <template>
@@ -49,7 +59,7 @@ const errorId = computed(() => `${inputId.value}-error`)
     <div
       class="ui-input__wrap"
       :class="{
-        'ui-input__wrap--error': Boolean(error),
+        'ui-input__wrap--error': isInvalid,
       }"
     >
       <span v-if="$slots.leading" class="ui-input__leading" aria-hidden="true">
@@ -66,8 +76,8 @@ const errorId = computed(() => `${inputId.value}-error`)
         :autocomplete="autocomplete"
         :placeholder="placeholder"
         :disabled="disabled"
-        :aria-invalid="Boolean(error)"
-        :aria-describedby="error ? errorId : undefined"
+        :aria-invalid="isInvalid"
+        :aria-describedby="ariaDescribedBy"
       >
     </div>
 

@@ -135,6 +135,27 @@ function isUpgradeItem(item: Item): item is Upgrade {
   return 'item_slot_type' in item
 }
 
+const ORNAMENT_SUFFIXES: Record<string, string> = {
+  'brawl-sigil-outer.webp': 'hud/core/brawl_sigil_outer.webp',
+  'brawl-sigil-inner.webp': 'hud/core/brawl_sigil_inner.webp',
+  'play-sigil-backer.svg': 'main_menu/hideout/play_sigil_backer.svg',
+  'chalk-occult-2.webp': 'ranks/rank11_chalk.webp',
+}
+
+function enqueueOrnaments(
+  bucketUrls: string[],
+  enqueue: EnqueueFn,
+): void {
+  for (const [filename, suffix] of Object.entries(ORNAMENT_SUFFIXES)) {
+    const url = bucketUrls.find(u => u.endsWith(`/${suffix}`) || u.endsWith(suffix))
+    if (!url) {
+      console.warn(`Ornament asset not found in bucket: ${filename} (${suffix})`)
+      continue
+    }
+    enqueue(url, `ornaments/${filename}`, () => {})
+  }
+}
+
 function enqueueSemanticIcons(
   iconSuffixes: Record<string, string>,
   bucketUrls: string[],
@@ -307,6 +328,7 @@ async function main(): Promise<void> {
   collectLeafUrls(imagesTreeRes.data, bucketUrls)
 
   enqueueSemanticIcons(iconSuffixes, bucketUrls, manifest, enqueue)
+  enqueueOrnaments(bucketUrls, enqueue)
   enqueueHeroPortraits(heroesRes.data, manifest, enqueue)
   enqueueUpgradeItems(itemsRes.data, manifest, enqueue)
   enqueueRankBadges(ranksRes.data, manifest, enqueue)

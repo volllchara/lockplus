@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpen, History, Scale, ShieldAlert } from '@lucide/vue'
+import { History } from '@lucide/vue'
 import { resolveHeroCardImage } from '~~/shared/utils/local-assets'
 
 useHead({
@@ -8,254 +8,139 @@ useHead({
 
 const { recentMatches } = useRecentMatches()
 
-const SPLASH_HEROES = [
-  { name: 'Abrams', caption: 'ДЕЛО №01 · ABRAMS', className: 'hero_atlas' },
-  { name: 'Haze', caption: 'ДЕЛО №02 · HAZE', className: 'hero_haze' },
-  { name: 'Paradox', caption: 'ДЕЛО №03 · PARADOX', className: 'hero_chrono' },
-  { name: 'Lash', caption: 'ДЕЛО №04 · LASH', className: 'hero_lash' },
+const HERO_STRIPS = [
+  {
+    index: '01',
+    name: 'Abrams',
+    className: 'hero_atlas',
+    pos: '50% 20%',
+  },
+  {
+    index: '02',
+    name: 'Haze',
+    className: 'hero_haze',
+    pos: '50% 24%',
+  },
+  {
+    index: '03',
+    name: 'Infernus',
+    className: 'hero_inferno',
+    pos: '50% 22%',
+  },
+  {
+    index: '04',
+    name: 'Paradox',
+    className: 'hero_chrono',
+    pos: '50% 22%',
+  },
 ]
 
-const splashPanels = SPLASH_HEROES
+const heroStrips = HERO_STRIPS
   .map(hero => ({
     ...hero,
     src: resolveHeroCardImage(hero.className, ''),
   }))
   .filter(hero => Boolean(hero.src))
-
-const featureTheses = [
-  {
-    key: 'acts',
-    icon: BookOpen,
-    title: '3 акта матча',
-    desc: 'Лайнинг 0-9м, точка перелома и гравюра перевеса душ',
-  },
-  {
-    key: 'grade',
-    icon: Scale,
-    title: 'Штамп S+..F',
-    desc: '6-осевой рейтинг всех 12 игроков, MVP и просадки',
-  },
-  {
-    key: 'shop',
-    icon: ShieldAlert,
-    title: 'Лавка 4.8k',
-    desc: 'Оптимальный билд против вражеского пика и пороги веток',
-  },
-]
 </script>
 
 <template>
-  <div class="container home-cover">
-    <div class="home-cover__spread">
-      <!-- Left Column: 4-Panel Comic Splash Collage (fixed row heights -> 0 CLS) -->
-      <section class="comic-splash" aria-hidden="true">
-        <span class="comic-splash__issue">ВЫПУСК №49 · THE CURSED APPLE</span>
-        <div class="comic-splash__grid">
-          <figure
-            v-for="(hero, idx) in splashPanels"
-            :key="hero.name"
-            class="splash-cell"
-            :class="`splash-cell--${idx + 1}`"
-          >
-            <img
-              class="splash-cell__img"
-              :src="hero.src"
-              alt=""
-              width="280"
-              height="360"
-              :loading="idx === 0 ? 'eager' : 'lazy'"
-              :fetchpriority="idx === 0 ? 'high' : undefined"
-              decoding="async"
-            >
-            <span class="splash-cell__halftone" />
-            <figcaption class="splash-cell__tag">
-              {{ hero.caption }}
-            </figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <!-- Right Column: Detective Case Desk & Match Lookup -->
-      <UiPanel
-        as="section"
-        class="search-dossier"
-        caption="КАНЦЕЛЯРИЯ ДЕТЕКТИВА"
-        heading-id="hero-heading"
-        padding="lg"
-        halftone
-      >
-        <div class="search-dossier__head">
-          <p class="search-dossier__kicker">
-            CURSED APPLE CHRONICLE · POST-MATCH DOSSIER
-          </p>
-          <h1 id="hero-heading" class="search-dossier__title">
+  <div class="container home-stage">
+    <div class="home-stage__grid">
+      <section class="home-desk" aria-labelledby="hero-heading">
+        <div class="home-desk__head">
+          <h1 id="hero-heading" class="home-desk__title">
             Разбор матчей Deadlock
           </h1>
-          <p class="search-dossier__lead">
-            Введите Match ID, чтобы получить раскладку по 3 актам, оценки S+..F, оптимальный билд против вражеского пика и 6-осевой коучинг.
-          </p>
         </div>
 
-        <ul class="search-dossier__theses" aria-label="Ключевые разделы разбора">
-          <li v-for="thesis in featureTheses" :key="thesis.key" class="thesis-item">
-            <span class="thesis-item__icon" aria-hidden="true">
-              <component :is="thesis.icon" :size="15" :stroke-width="2.1" />
-            </span>
-            <div class="thesis-item__copy">
-              <strong class="thesis-item__title">{{ thesis.title }}</strong>
-              <span class="thesis-item__desc">{{ thesis.desc }}</span>
-            </div>
-          </li>
-        </ul>
-
-        <div class="search-dossier__form">
+        <div class="home-desk__form">
           <MatchSearchForm />
         </div>
 
         <nav
           v-if="recentMatches.length > 0"
-          class="recent-tickets"
-          aria-label="Недавние дела"
+          class="recent-matches"
+          aria-label="Недавние матчи"
         >
-          <span class="recent-tickets__label">
+          <span class="recent-matches__label">
             <History :size="13" :stroke-width="2.1" aria-hidden="true" />
-            Недавние дела:
+            Недавние:
           </span>
-          <ul class="recent-tickets__list">
+          <ul class="recent-matches__list">
             <li v-for="id in recentMatches" :key="id">
-              <NuxtLink class="recent-tickets__stub" :to="`/match/${id}`">
-                <span class="recent-tickets__prefix">№</span>{{ id }}
+              <NuxtLink class="recent-matches__chip" :to="`/match/${id}`">
+                {{ id }}
               </NuxtLink>
             </li>
           </ul>
         </nav>
-      </UiPanel>
+      </section>
+
+      <div class="hero-gallery" aria-hidden="true">
+        <div class="hero-gallery__ritual">
+          <span class="hero-gallery__ring hero-gallery__ring--outer" />
+          <span class="hero-gallery__ring hero-gallery__ring--inner" />
+        </div>
+        <figure
+          v-for="(hero, idx) in heroStrips"
+          :key="hero.name"
+          class="hero-strip"
+          :class="`hero-strip--${idx + 1}`"
+        >
+          <img
+            class="hero-strip__img"
+            :src="hero.src"
+            alt=""
+            width="240"
+            height="420"
+            :style="{ objectPosition: hero.pos }"
+            :loading="idx < 2 ? 'eager' : 'lazy'"
+            :fetchpriority="idx === 0 ? 'high' : undefined"
+            decoding="async"
+          >
+          <span class="hero-strip__halftone" />
+          <span class="hero-strip__scrim" />
+          <figcaption class="hero-strip__meta">
+            <span class="hero-strip__index">{{ hero.index }}</span>
+            <span class="hero-strip__name">{{ hero.name }}</span>
+          </figcaption>
+        </figure>
+      </div>
     </div>
   </div>
 </template>
 
 <style lang="scss" scoped>
-.home-cover {
+.home-stage {
   flex: 1;
   display: grid;
   align-items: center;
 
-  &__spread {
+  &__grid {
     width: 100%;
-    max-width: 1120px;
+    max-width: 1140px;
     margin-inline: auto;
     display: grid;
     grid-template-columns: 1fr;
-    gap: var(--space-lg);
-    align-items: stretch;
+    gap: var(--space-sm);
+    align-items: center;
 
     @include bp-md {
-      grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
       gap: var(--space-xl);
     }
   }
 }
 
-.comic-splash {
-  position: relative;
+.home-desk {
   display: flex;
   flex-direction: column;
-  margin-top: var(--space-caption-clearance);
-  padding: var(--space-xs);
-  background: var(--color-bg-inset);
-  border: var(--border-ink);
-  border-radius: var(--radius-md);
-  box-shadow: var(--bevel-panel), var(--shadow-ink-md);
-
-  &__issue {
-    @include caption-plate;
-
-    position: absolute;
-    top: -12px;
-    left: 14px;
-    z-index: 2;
-  }
-
-  &__grid {
-    display: grid;
-    grid-template-columns: 1.15fr 0.85fr;
-    grid-template-rows: 170px 130px;
-    gap: var(--space-xs);
-    flex: 1;
-
-    @include bp-md {
-      grid-template-rows: minmax(220px, 1.2fr) minmax(180px, 1fr);
-    }
-  }
-}
-
-.splash-cell {
-  position: relative;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--color-art-well);
-  border: var(--border-ink);
-  border-radius: var(--radius-xs);
-  box-shadow: var(--shadow-ink-xs);
-
-  &__img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center 26%;
-    filter: contrast(1.08) saturate(0.88);
-  }
-
-  &__halftone {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-
-    @include halftone-wash;
-  }
-
-  &__tag {
-    position: absolute;
-    left: var(--space-2xs);
-    bottom: var(--space-2xs);
-    max-width: calc(100% - 2 * var(--space-2xs));
-    padding: 2px 6px;
-    background: var(--color-caption-bg);
-    color: var(--color-caption-fg);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    line-height: 1.1;
-
-    @include truncate;
-  }
-
-  &--1 .splash-cell__img {
-    object-position: center 22%;
-  }
-
-  &--4 {
-    border-color: var(--color-border-ink);
-    box-shadow: var(--shadow-ink-xs), inset 0 0 0 2px var(--color-border-brass);
-  }
-}
-
-.search-dossier {
-  justify-content: center;
+  gap: var(--space-md);
 
   &__head {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
-  }
-
-  &__kicker {
-    @include eyebrow-label;
-
-    color: var(--color-brass-text);
   }
 
   &__title {
@@ -268,77 +153,12 @@ const featureTheses = [
     color: var(--color-text-primary);
   }
 
-  &__lead {
-    max-width: 52ch;
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
-    line-height: 1.5;
-  }
-
-  &__theses {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: var(--space-xs);
-    padding-block: var(--space-sm);
-    border-top: 4px double var(--color-border-default);
-    border-bottom: 1px solid var(--color-border-subtle);
-
-    @include bp-sm {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
   &__form {
     padding-top: var(--space-2xs);
   }
 }
 
-.thesis-item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-xs);
-  padding: var(--space-xs);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-xs);
-
-  &__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    background: var(--color-bg-inset);
-    color: var(--color-brass-text);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    flex-shrink: 0;
-  }
-
-  &__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  &__title {
-    font-family: var(--font-display);
-    font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-primary);
-  }
-
-  &__desc {
-    font-size: var(--text-2xs);
-    line-height: 1.35;
-    color: var(--color-text-secondary);
-  }
-}
-
-.recent-tickets {
+.recent-matches {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -361,14 +181,13 @@ const featureTheses = [
     gap: var(--space-xs);
   }
 
-  &__stub {
+  &__chip {
     @include tabular-nums;
     @include focus-ring;
     @include tactile-press(var(--shadow-ink-xs), var(--shadow-ink-sm));
 
     display: inline-flex;
     align-items: center;
-    gap: 2px;
     padding: var(--space-2xs) var(--space-xs);
     font-size: var(--text-xs);
     font-weight: 600;
@@ -382,9 +201,206 @@ const featureTheses = [
       background: var(--color-bg-hover);
     }
   }
+}
 
-  &__prefix {
-    color: var(--color-brass-text);
+.hero-gallery {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-xs);
+  padding-block: var(--space-sm);
+
+  @include bp-md {
+    gap: var(--space-sm);
+    padding-block: var(--space-lg);
+  }
+
+  &__ritual {
+    position: absolute;
+    inset: -12px;
+    z-index: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    pointer-events: none;
+
+    @include bp-md {
+      inset: -32px;
+      overflow: visible;
+    }
+  }
+
+  &__ring {
+    grid-area: 1 / 1;
+    mask-repeat: no-repeat;
+    mask-position: center;
+    mask-size: contain;
+
+    &--outer {
+      width: min(100%, 240px);
+      aspect-ratio: 1;
+      background-color: var(--color-border-brass);
+      opacity: 0.16;
+      mask-image: url('/game-assets/ornaments/brawl-sigil-outer.webp');
+      animation: gallery-spin 150s linear infinite;
+
+      @include bp-md {
+        width: min(100%, 490px);
+      }
+    }
+
+    &--inner {
+      width: min(74%, 175px);
+      aspect-ratio: 1;
+      background-color: var(--color-text-muted);
+      opacity: 0.14;
+      mask-image: url('/game-assets/ornaments/brawl-sigil-inner.webp');
+      animation: gallery-spin 100s linear infinite reverse;
+
+      @include bp-md {
+        width: min(74%, 350px);
+      }
+    }
+  }
+}
+
+@keyframes gallery-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hero-strip {
+  position: relative;
+  z-index: 1;
+  height: 168px;
+  overflow: hidden;
+  background: var(--color-art-well);
+  border: var(--border-ink);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--bevel-panel), var(--shadow-ink-md);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+
+  @include bp-sm {
+    height: 240px;
+  }
+
+  @include bp-md {
+    height: clamp(310px, 50dvh, 430px);
+  }
+
+  &--1 {
+    transform: translateY(10px);
+
+    @include bp-md {
+      transform: translateY(18px);
+    }
+  }
+
+  &--2 {
+    transform: translateY(-6px);
+
+    @include bp-md {
+      transform: translateY(-12px);
+    }
+  }
+
+  &--3 {
+    transform: translateY(6px);
+
+    @include bp-md {
+      transform: translateY(12px);
+    }
+  }
+
+  &--4 {
+    transform: translateY(-10px);
+
+    @include bp-md {
+      transform: translateY(-18px);
+    }
+  }
+
+  &__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: contrast(1.08) saturate(0.76) brightness(0.92);
+    transition:
+      transform var(--transition-base),
+      filter var(--transition-base);
+  }
+
+  &__halftone {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-base);
+
+    @include halftone-wash;
+  }
+
+  &__scrim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      var(--color-art-well-scrim-strong) 0%,
+      var(--color-art-well-scrim-soft) 34%,
+      transparent 60%
+    );
+  }
+
+  &__meta {
+    position: absolute;
+    inset-inline: var(--space-xs);
+    bottom: var(--space-xs);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    pointer-events: none;
+  }
+
+  &__index {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--color-art-well-accent);
+    line-height: 1;
+  }
+
+  &__name {
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-art-well-fg);
+    line-height: 1.1;
+
+    @include truncate;
+  }
+
+  &:hover {
+    border-color: var(--color-border-brass);
+    box-shadow: var(--shadow-ink-lg), inset 0 0 0 1px var(--color-border-brass);
+
+    .hero-strip__img {
+      transform: scale(1.05);
+      filter: contrast(1.06) saturate(1.12) brightness(1.02);
+    }
+
+    .hero-strip__halftone {
+      opacity: 0.15;
+    }
   }
 }
 </style>

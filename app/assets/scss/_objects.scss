@@ -12,13 +12,12 @@
 }
 
 .chronicle-sheet {
+  position: relative;
   min-height: 100dvh;
   background-color: var(--color-bg-canvas);
+  overflow-x: clip;
 
-  @include bp-lg {
-    max-width: calc(var(--container-max) + 2 * var(--space-md));
-    margin-inline: auto;
-    border-inline: var(--border-ink);
-    box-shadow: 0 0 0 1px var(--color-border-subtle);
+  @include bp-md {
+    padding-left: calc(100vw - 100%);
   }
 }
