@@ -24,7 +24,7 @@ const route = useRoute()
           <nav v-if="route.path !== '/'" class="site-nav" aria-label="Основная навигация">
             <UiButton to="/" variant="secondary" size="sm">
               <Search :size="14" :stroke-width="2.1" aria-hidden="true" />
-              <span>Новый матч</span>
+              <span>Новое дело</span>
             </UiButton>
           </nav>
         </div>

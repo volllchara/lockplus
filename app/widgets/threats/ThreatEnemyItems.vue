@@ -9,7 +9,7 @@ withDefaults(
   }>(),
   {
     headingId: 'threat-enemy-items-heading',
-    title: 'Улики вражеского пика',
+    title: 'Ключевые предметы врагов',
   },
 )
 </script>

@@ -425,7 +425,7 @@ useHead(() => ({
       v-if="rosterLoading"
       kind="loading"
       skeleton-variant="overview"
-      title="Загружаем досье матча и раскладку по 3 актам..."
+      title="Загружаем обзор матча и статистику игроков..."
     />
 
     <!-- Roster Error State -->
@@ -448,7 +448,7 @@ useHead(() => ({
       <template v-if="roster.overview">
         <UiPanel
           title="Состав и оценки матча"
-          subtitle="Кликните по игроку, чтобы открыть персональное досье, коучинг и разбор билда"
+          subtitle="Кликните по игроку, чтобы открыть коучинг, профиль угроз и разбор билда"
           caption="СОСТАВ"
           heading-id="match-roster-heading"
         >
@@ -578,7 +578,7 @@ useHead(() => ({
           v-if="analysisLoading && !analysis"
           kind="loading"
           skeleton-variant="workspace"
-          title="Собираем разбор героя: лавка Curiosity Shop, коучинг и профиль угроз..."
+          title="Загружаем разбор героя: коучинг, профиль угроз и билд..."
         />
 
         <UiState

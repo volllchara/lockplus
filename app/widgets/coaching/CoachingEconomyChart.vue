@@ -31,13 +31,11 @@ const chart = computed(() => {
     return null
 
   const width = 760
-  const height = 220
-  const padLeft = 56
-  const padRight = 20
-  const padTop = 26
-  const padBottom = 30
-  const innerW = width - padLeft - padRight
-  const innerH = height - padTop - padBottom
+  const height = 180
+  const padX = 6
+  const padY = 8
+  const innerW = width - padX * 2
+  const innerH = height - padY * 2
 
   const maxMin = Math.max(1, deltaPts.at(-1)!.minute)
   const rawMaxAbs = Math.max(
@@ -51,8 +49,8 @@ const chart = computed(() => {
       : 1000
   const maxAbs = Math.ceil(rawMaxAbs / step) * step
 
-  const mapX = (m: number) => padLeft + (m / maxMin) * innerW
-  const zeroY = padTop + innerH / 2
+  const mapX = (m: number) => padX + (m / maxMin) * innerW
+  const zeroY = padY + innerH / 2
   const mapY = (delta: number) => zeroY - (delta / maxAbs) * (innerH / 2)
 
   const mapped = deltaPts.map((p, idx) => {
@@ -76,25 +74,32 @@ const chart = computed(() => {
 
   const halfMax = Math.round(maxAbs / 2)
   const yTicks = [
-    { y: padTop, label: `+${formatSouls(maxAbs)}`, isZero: false },
-    { y: padTop + innerH * 0.25, label: `+${formatSouls(halfMax)}`, isZero: false },
+    { y: padY, label: `+${formatSouls(maxAbs)}`, isZero: false },
+    { y: padY + innerH * 0.25, label: `+${formatSouls(halfMax)}`, isZero: false },
     { y: zeroY, label: '0', isZero: true },
-    { y: padTop + innerH * 0.75, label: `-${formatSouls(halfMax)}`, isZero: false },
-    { y: padTop + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
-  ]
+    { y: padY + innerH * 0.75, label: `-${formatSouls(halfMax)}`, isZero: false },
+    { y: padY + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
+  ].map(tick => ({
+    ...tick,
+    yPct: (tick.y / height) * 100,
+  }))
 
-  const xTicks: Array<{ minute: number, x: number, label: string }> = []
+  const xTicks: Array<{ minute: number, x: number, xPct: number, label: string }> = []
   for (let m = 0; m <= maxMin; m += 5) {
+    const x = mapX(m)
     xTicks.push({
       minute: m,
-      x: mapX(m),
+      x,
+      xPct: (x / width) * 100,
       label: `${m}м`,
     })
   }
   if (maxMin - (xTicks.at(-1)?.minute ?? 0) >= 2) {
+    const x = mapX(maxMin)
     xTicks.push({
       minute: maxMin,
-      x: mapX(maxMin),
+      x,
+      xPct: (x / width) * 100,
       label: `${maxMin}м`,
     })
   }
@@ -106,23 +111,29 @@ const chart = computed(() => {
       x: mapX(m),
     }))
 
-  const phaseBands: Array<{ label: string, x: number }> = []
+  const phaseBands: Array<{ label: string, x: number, xPct: number }> = []
   if (maxMin >= 10) {
+    const laneX = mapX(Math.min(maxMin, LANE_PHASE_CUTOFF_MIN) / 2)
     phaseBands.push({
       label: 'Линия',
-      x: mapX(Math.min(maxMin, LANE_PHASE_CUTOFF_MIN) / 2),
+      x: laneX,
+      xPct: (laneX / width) * 100,
     })
     const midEnd = Math.min(maxMin, MID_PHASE_CUTOFF_MIN)
     if (midEnd > LANE_PHASE_CUTOFF_MIN + 2) {
+      const midX = mapX((LANE_PHASE_CUTOFF_MIN + midEnd) / 2)
       phaseBands.push({
         label: 'Мид',
-        x: mapX((LANE_PHASE_CUTOFF_MIN + midEnd) / 2),
+        x: midX,
+        xPct: (midX / width) * 100,
       })
     }
     if (maxMin > MID_PHASE_CUTOFF_MIN + 3) {
+      const lateX = mapX((MID_PHASE_CUTOFF_MIN + maxMin) / 2)
       phaseBands.push({
         label: 'Лейт',
-        x: mapX((MID_PHASE_CUTOFF_MIN + maxMin) / 2),
+        x: lateX,
+        xPct: (lateX / width) * 100,
       })
     }
   }
@@ -130,9 +141,8 @@ const chart = computed(() => {
   return {
     width,
     height,
-    padLeft,
-    padRight,
-    padTop,
+    padX,
+    padY,
     innerW,
     innerH,
     zeroY,
@@ -271,213 +281,230 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
       </div>
 
       <div class="coaching-delta-chart__canvas">
-        <svg
-          ref="svgEl"
-          class="coaching-delta-chart__svg"
-          :viewBox="`0 0 ${chart.width} ${chart.height}`"
-          role="group"
-          :aria-label="`График экономики: отрыв от нормы ранга для ${heroName}`"
-        >
-          <defs>
-            <clipPath :id="`${clipId}-pos`">
-              <rect
-                :x="chart.padLeft"
-                :y="chart.padTop"
-                :width="chart.innerW"
-                :height="chart.zeroY - chart.padTop"
-              />
-            </clipPath>
-            <clipPath :id="`${clipId}-neg`">
-              <rect
-                :x="chart.padLeft"
-                :y="chart.zeroY"
-                :width="chart.innerW"
-                :height="chart.padTop + chart.innerH - chart.zeroY"
-              />
-            </clipPath>
-            <pattern
-              :id="`${clipId}-hatch-pos`"
-              width="8"
-              height="8"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <rect width="8" height="8" class="coaching-delta-chart__hatch-bg-pos" />
-              <line x1="0" y1="0" x2="0" y2="8" class="coaching-delta-chart__hatch-line-pos" />
-            </pattern>
-            <pattern
-              :id="`${clipId}-hatch-neg`"
-              width="8"
-              height="8"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(-45)"
-            >
-              <rect width="8" height="8" class="coaching-delta-chart__hatch-bg-neg" />
-              <line x1="0" y1="0" x2="0" y2="8" class="coaching-delta-chart__hatch-line-neg" />
-            </pattern>
-          </defs>
-
-          <!-- Phase headers -->
-          <text
+        <!-- HTML Phase headers (crisp unscaled typography) -->
+        <div v-if="chart.phaseBands.length > 0" class="coaching-delta-chart__phases" aria-hidden="true">
+          <span
             v-for="band in chart.phaseBands"
             :key="band.label"
             class="coaching-delta-chart__phase-label"
-            :x="band.x"
-            :y="14"
-            text-anchor="middle"
-            aria-hidden="true"
+            :style="{ left: `${band.xPct}%` }"
           >
             {{ band.label }}
-          </text>
+          </span>
+        </div>
 
-          <!-- Vertical 5m gridlines & X-axis labels -->
-          <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`" aria-hidden="true">
+        <!-- HTML Y-axis labels aligned to SVG gridlines -->
+        <div class="coaching-delta-chart__yaxis" aria-hidden="true">
+          <span
+            v-for="tick in chart.yTicks"
+            :key="`hy-label-${tick.label}`"
+            class="coaching-delta-chart__yaxis-label"
+            :style="{ top: `${tick.yPct}%` }"
+          >
+            {{ tick.label }}
+          </span>
+        </div>
+
+        <div class="coaching-delta-chart__plot">
+          <svg
+            ref="svgEl"
+            class="coaching-delta-chart__svg"
+            :viewBox="`0 0 ${chart.width} ${chart.height}`"
+            role="group"
+            :aria-label="`График экономики: отрыв от нормы ранга для ${heroName}`"
+          >
+            <defs>
+              <clipPath :id="`${clipId}-pos`">
+                <rect
+                  :x="chart.padX"
+                  :y="chart.padY"
+                  :width="chart.innerW"
+                  :height="chart.zeroY - chart.padY"
+                />
+              </clipPath>
+              <clipPath :id="`${clipId}-neg`">
+                <rect
+                  :x="chart.padX"
+                  :y="chart.zeroY"
+                  :width="chart.innerW"
+                  :height="chart.padY + chart.innerH - chart.zeroY"
+                />
+              </clipPath>
+              <pattern
+                :id="`${clipId}-hatch-pos`"
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width="8" height="8" class="coaching-delta-chart__hatch-bg-pos" />
+                <line x1="0" y1="0" x2="0" y2="8" class="coaching-delta-chart__hatch-line-pos" />
+              </pattern>
+              <pattern
+                :id="`${clipId}-hatch-neg`"
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(-45)"
+              >
+                <rect width="8" height="8" class="coaching-delta-chart__hatch-bg-neg" />
+                <line x1="0" y1="0" x2="0" y2="8" class="coaching-delta-chart__hatch-line-neg" />
+              </pattern>
+            </defs>
+
+            <!-- Vertical 5m gridlines -->
             <line
+              v-for="tick in chart.xTicks"
+              :key="`vx-${tick.minute}`"
               class="coaching-delta-chart__vgrid"
               :x1="tick.x"
               :x2="tick.x"
-              :y1="chart.padTop"
-              :y2="chart.padTop + chart.innerH"
+              :y1="chart.padY"
+              :y2="chart.padY + chart.innerH"
+              aria-hidden="true"
             />
-            <text
-              class="coaching-delta-chart__axis"
-              :x="tick.x"
-              :y="chart.height - 8"
-              text-anchor="middle"
-            >
-              {{ tick.label }}
-            </text>
-          </g>
 
-          <!-- 5 Horizontal Y-axis reference lines -->
-          <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`" aria-hidden="true">
+            <!-- 5 Horizontal Y-axis reference lines -->
             <line
+              v-for="tick in chart.yTicks"
+              :key="`hy-${tick.label}`"
               class="coaching-delta-chart__grid"
               :class="{ 'coaching-delta-chart__grid--zero': tick.isZero }"
-              :x1="chart.padLeft"
-              :x2="chart.width - chart.padRight"
+              :x1="chart.padX"
+              :x2="chart.width - chart.padX"
               :y1="tick.y"
               :y2="tick.y"
+              aria-hidden="true"
             />
-            <text
-              class="coaching-delta-chart__axis"
-              :x="chart.padLeft - 8"
-              :y="tick.y + 3"
-              text-anchor="end"
-            >
-              {{ tick.label }}
-            </text>
-          </g>
 
-          <!-- Vertical phase boundaries (9m, 20m) -->
-          <line
-            v-for="pl in chart.phaseLines"
-            :key="`pl-${pl.minute}`"
-            class="coaching-delta-chart__phase-line"
-            :x1="pl.x"
-            :x2="pl.x"
-            :y1="chart.padTop"
-            :y2="chart.padTop + chart.innerH"
-          />
+            <!-- Vertical phase boundaries (9m, 20m) -->
+            <line
+              v-for="pl in chart.phaseLines"
+              :key="`pl-${pl.minute}`"
+              class="coaching-delta-chart__phase-line"
+              :x1="pl.x"
+              :x2="pl.x"
+              :y1="chart.padY"
+              :y2="chart.padY + chart.innerH"
+              aria-hidden="true"
+            />
 
-          <!-- Hatched positive & negative engraving zones -->
-          <polygon
-            :points="chart.areaPoints"
-            :fill="`url(#${clipId}-hatch-pos)`"
-            :clip-path="`url(#${clipId}-pos)`"
-          />
-          <polygon
-            :points="chart.areaPoints"
-            :fill="`url(#${clipId}-hatch-neg)`"
-            :clip-path="`url(#${clipId}-neg)`"
-          />
+            <!-- Hatched positive & negative engraving zones -->
+            <polygon
+              :points="chart.areaPoints"
+              :fill="`url(#${clipId}-hatch-pos)`"
+              :clip-path="`url(#${clipId}-pos)`"
+            />
+            <polygon
+              :points="chart.areaPoints"
+              :fill="`url(#${clipId}-hatch-neg)`"
+              :clip-path="`url(#${clipId}-neg)`"
+            />
 
-          <!-- Double ink curve -->
-          <polyline
-            class="coaching-delta-chart__line-ink"
-            fill="none"
-            :points="chart.linePoints"
-          />
-          <polyline
-            class="coaching-delta-chart__line coaching-delta-chart__line--pos"
-            fill="none"
-            :points="chart.linePoints"
-            :clip-path="`url(#${clipId}-pos)`"
-          />
-          <polyline
-            class="coaching-delta-chart__line coaching-delta-chart__line--neg"
-            fill="none"
-            :points="chart.linePoints"
-            :clip-path="`url(#${clipId}-neg)`"
-          />
+            <!-- Double ink curve -->
+            <polyline
+              class="coaching-delta-chart__line-ink"
+              fill="none"
+              :points="chart.linePoints"
+            />
+            <polyline
+              class="coaching-delta-chart__line coaching-delta-chart__line--pos"
+              fill="none"
+              :points="chart.linePoints"
+              :clip-path="`url(#${clipId}-pos)`"
+            />
+            <polyline
+              class="coaching-delta-chart__line coaching-delta-chart__line--neg"
+              fill="none"
+              :points="chart.linePoints"
+              :clip-path="`url(#${clipId}-neg)`"
+            />
 
-          <!-- Crosshair & active dot -->
-          <line
-            v-if="activePoint"
-            class="coaching-delta-chart__cursor"
-            :x1="activePoint.x"
-            :x2="activePoint.x"
-            :y1="chart.padTop"
-            :y2="chart.padTop + chart.innerH"
-          />
-          <line
+            <!-- Crosshair & active dot -->
+            <line
+              v-if="activePoint"
+              class="coaching-delta-chart__cursor"
+              :x1="activePoint.x"
+              :x2="activePoint.x"
+              :y1="chart.padY"
+              :y2="chart.padY + chart.innerH"
+            />
+            <line
+              v-if="activePoint && isHovering"
+              class="coaching-delta-chart__hcursor"
+              :x1="chart.padX"
+              :x2="chart.width - chart.padX"
+              :y1="activePoint.y"
+              :y2="activePoint.y"
+            />
+            <circle
+              v-if="activePoint"
+              class="coaching-delta-chart__dot"
+              :class="activePoint.delta >= 0 ? 'coaching-delta-chart__dot--pos' : 'coaching-delta-chart__dot--neg'"
+              :cx="activePoint.x"
+              :cy="activePoint.y"
+              r="5"
+            />
+
+            <!-- Full-plot accessible hover, touch & keyboard scrubber surface -->
+            <rect
+              class="coaching-delta-chart__scrubber"
+              role="slider"
+              tabindex="0"
+              aria-label="Выбор минуты на графике экономики"
+              :aria-valuemin="0"
+              :aria-valuemax="chart.mapped.length - 1"
+              :aria-valuenow="activePoint?.idx ?? 0"
+              :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)} от нормы` : undefined"
+              :x="chart.padX"
+              :y="chart.padY"
+              :width="chart.innerW"
+              :height="chart.innerH"
+              @pointerdown="onSvgPointerMove"
+              @pointermove="onSvgPointerMove"
+              @pointerleave="onSvgPointerLeave"
+              @focus="isHovering = true"
+              @blur="onSvgPointerLeave"
+              @keydown="onChartKeydown"
+            />
+          </svg>
+
+          <!-- Floating Comic Callout Tooltip -->
+          <div
             v-if="activePoint && isHovering"
-            class="coaching-delta-chart__hcursor"
-            :x1="chart.padLeft"
-            :x2="chart.width - chart.padRight"
-            :y1="activePoint.y"
-            :y2="activePoint.y"
-          />
-          <circle
-            v-if="activePoint"
-            class="coaching-delta-chart__dot"
-            :class="activePoint.delta >= 0 ? 'coaching-delta-chart__dot--pos' : 'coaching-delta-chart__dot--neg'"
-            :cx="activePoint.x"
-            :cy="activePoint.y"
-            r="5"
-          />
+            class="coaching-tooltip"
+            :class="{ 'coaching-tooltip--left': activePoint.xPct > 62 }"
+            :style="{ left: `${activePoint.xPct}%` }"
+            aria-hidden="true"
+          >
+            <p class="coaching-tooltip__head">
+              <strong>{{ activePoint.minute }} мин</strong>
+              <span :class="activePoint.delta >= 0 ? 'coaching-tooltip__pos' : 'coaching-tooltip__neg'">
+                {{ activePoint.delta >= 0 ? '+' : '' }}{{ formatSoulsExact(activePoint.delta) }}
+              </span>
+            </p>
+            <p class="coaching-tooltip__row">
+              <span>Игрок: <strong>{{ formatSoulsExact(activePoint.playerNw) }}</strong></span>
+              <span>Норма: {{ formatSoulsExact(activePoint.benchNw) }}</span>
+            </p>
+          </div>
+        </div>
 
-          <!-- Full-plot accessible hover, touch & keyboard scrubber surface -->
-          <rect
-            class="coaching-delta-chart__scrubber"
-            role="slider"
-            tabindex="0"
-            aria-label="Выбор минуты на графике экономики"
-            :aria-valuemin="0"
-            :aria-valuemax="chart.mapped.length - 1"
-            :aria-valuenow="activePoint?.idx ?? 0"
-            :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)} от нормы` : undefined"
-            :x="chart.padLeft"
-            :y="chart.padTop"
-            :width="chart.innerW"
-            :height="chart.innerH"
-            @pointerdown="onSvgPointerMove"
-            @pointermove="onSvgPointerMove"
-            @pointerleave="onSvgPointerLeave"
-            @focus="isHovering = true"
-            @blur="onSvgPointerLeave"
-            @keydown="onChartKeydown"
-          />
-        </svg>
-
-        <!-- Floating Comic Callout Tooltip -->
-        <div
-          v-if="activePoint && isHovering"
-          class="coaching-tooltip"
-          :class="{ 'coaching-tooltip--left': activePoint.xPct > 62 }"
-          :style="{ left: `${activePoint.xPct}%` }"
-          aria-hidden="true"
-        >
-          <p class="coaching-tooltip__head">
-            <strong>{{ activePoint.minute }} мин</strong>
-            <span :class="activePoint.delta >= 0 ? 'coaching-tooltip__pos' : 'coaching-tooltip__neg'">
-              {{ activePoint.delta >= 0 ? '+' : '' }}{{ formatSoulsExact(activePoint.delta) }}
-            </span>
-          </p>
-          <p class="coaching-tooltip__row">
-            <span>Игрок: <strong>{{ formatSoulsExact(activePoint.playerNw) }}</strong></span>
-            <span>Норма: {{ formatSoulsExact(activePoint.benchNw) }}</span>
-          </p>
+        <!-- HTML X-axis labels aligned to SVG gridlines -->
+        <div class="coaching-delta-chart__xaxis" aria-hidden="true">
+          <span
+            v-for="(tick, idx) in chart.xTicks"
+            :key="`vx-label-${tick.minute}`"
+            class="coaching-delta-chart__xaxis-label"
+            :class="{
+              'coaching-delta-chart__xaxis-label--start': idx === 0,
+              'coaching-delta-chart__xaxis-label--end': idx === chart.xTicks.length - 1,
+              'coaching-delta-chart__xaxis-label--minor': idx > 0 && idx < chart.xTicks.length - 1 && idx % 2 === 1 && chart.xTicks.length > 6,
+            }"
+            :style="{ left: `${tick.xPct}%` }"
+          >
+            {{ tick.label }}
+          </span>
         </div>
       </div>
     </div>
@@ -570,17 +597,99 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   }
 
   &__canvas {
+    display: grid;
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+    gap: var(--space-2xs) var(--space-xs);
+    padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-xs);
+    background: var(--color-bg-inset);
+    border: var(--border-ink);
+    border-radius: var(--radius-xs);
+  }
+
+  &__phases {
+    grid-column: 2;
+    position: relative;
+    height: 18px;
+  }
+
+  &__phase-label {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  &__yaxis {
+    grid-column: 1;
+    position: relative;
+  }
+
+  &__yaxis-label {
+    @include tabular-nums;
+
+    position: absolute;
+    right: 0;
+    transform: translateY(-50%);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  &__plot {
+    grid-column: 2;
     position: relative;
   }
 
   &__svg {
     width: 100%;
-    aspect-ratio: 760 / 220;
+    aspect-ratio: 760 / 180;
     height: auto;
     display: block;
-    background: var(--color-bg-inset);
-    border: var(--border-ink);
-    border-radius: var(--radius-xs);
+    cursor: crosshair;
+  }
+
+  &__xaxis {
+    grid-column: 2;
+    position: relative;
+    height: 18px;
+  }
+
+  &__xaxis-label {
+    @include tabular-nums;
+
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    line-height: 1;
+
+    &--start {
+      transform: translate(0, -50%);
+    }
+
+    &--end {
+      transform: translate(-100%, -50%);
+    }
+
+    &--minor {
+      display: none;
+
+      @include bp-sm {
+        display: block;
+      }
+    }
   }
 
   &__hatch-bg-pos {
@@ -601,15 +710,6 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     stroke: var(--color-status-danger);
     stroke-width: 1.4;
     stroke-opacity: 0.45;
-  }
-
-  &__phase-label {
-    fill: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
 
   &__vgrid {
@@ -633,16 +733,6 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     stroke: var(--color-border-default);
     stroke-width: 1;
     stroke-dasharray: 3 3;
-  }
-
-  &__axis {
-    fill: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-
-    @include bp-sm {
-      font-size: var(--text-2xs);
-    }
   }
 
   &__line-ink {

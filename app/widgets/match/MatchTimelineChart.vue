@@ -55,14 +55,12 @@ const chart = computed(() => {
   if (pts.length < 2)
     return null
 
-  const width = 820
-  const height = 250
-  const padLeft = 56
-  const padRight = 20
-  const padTop = 26
-  const padBottom = 30
-  const innerW = width - padLeft - padRight
-  const innerH = height - padTop - padBottom
+  const width = 800
+  const height = 200
+  const padX = 6
+  const padY = 8
+  const innerW = width - padX * 2
+  const innerH = height - padY * 2
 
   const maxTimeS = Math.max(60, pts.at(-1)!.timeS)
   const rawMaxAbs = Math.max(4000, ...pts.map(p => Math.abs(p.netWorthDiff)))
@@ -73,8 +71,8 @@ const chart = computed(() => {
       : 2000
   const maxAbs = Math.ceil(rawMaxAbs / step) * step
 
-  const mapX = (timeS: number) => padLeft + (timeS / maxTimeS) * innerW
-  const zeroY = padTop + innerH / 2
+  const mapX = (timeS: number) => padX + (timeS / maxTimeS) * innerW
+  const zeroY = padY + innerH / 2
   const mapY = (diff: number) => zeroY - (diff / maxAbs) * (innerH / 2)
 
   const mapped = pts.map((p, idx) => ({
@@ -95,47 +93,60 @@ const chart = computed(() => {
 
   const halfMax = Math.round(maxAbs / 2)
   const yTicks = [
-    { y: padTop, label: `+${formatSouls(maxAbs)}`, isZero: false },
-    { y: padTop + innerH * 0.25, label: `+${formatSouls(halfMax)}`, isZero: false },
+    { y: padY, label: `+${formatSouls(maxAbs)}`, isZero: false },
+    { y: padY + innerH * 0.25, label: `+${formatSouls(halfMax)}`, isZero: false },
     { y: zeroY, label: '0', isZero: true },
-    { y: padTop + innerH * 0.75, label: `-${formatSouls(halfMax)}`, isZero: false },
-    { y: padTop + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
-  ]
+    { y: padY + innerH * 0.75, label: `-${formatSouls(halfMax)}`, isZero: false },
+    { y: padY + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
+  ].map(tick => ({
+    ...tick,
+    yPct: (tick.y / height) * 100,
+  }))
 
   const maxMin = Math.round(maxTimeS / 60)
-  const xTicks: Array<{ minute: number, x: number, label: string }> = []
+  const xTicks: Array<{ minute: number, x: number, xPct: number, label: string }> = []
   for (let m = 0; m <= maxMin; m += 5) {
+    const x = mapX(m * 60)
     xTicks.push({
       minute: m,
-      x: mapX(m * 60),
+      x,
+      xPct: (x / width) * 100,
       label: `${m}м`,
     })
   }
   if (maxMin - (xTicks.at(-1)?.minute ?? 0) >= 2) {
+    const x = mapX(maxTimeS)
     xTicks.push({
       minute: maxMin,
-      x: mapX(maxTimeS),
+      x,
+      xPct: (x / width) * 100,
       label: `${maxMin}м`,
     })
   }
 
-  const phaseBands: Array<{ label: string, x: number }> = []
+  const phaseBands: Array<{ label: string, x: number, xPct: number }> = []
   if (!props.overview.isBrawlMode && maxMin >= 10) {
+    const laneX = mapX(Math.min(maxTimeS, LANE_PHASE_CUTOFF_MIN * 60) / 2)
     phaseBands.push({
       label: 'Линия',
-      x: mapX(Math.min(maxTimeS, LANE_PHASE_CUTOFF_MIN * 60) / 2),
+      x: laneX,
+      xPct: (laneX / width) * 100,
     })
     const midEnd = Math.min(maxTimeS, MID_PHASE_CUTOFF_MIN * 60)
     if (midEnd > LANE_PHASE_CUTOFF_MIN * 60 + 120) {
+      const midX = mapX((LANE_PHASE_CUTOFF_MIN * 60 + midEnd) / 2)
       phaseBands.push({
         label: 'Мид',
-        x: mapX((LANE_PHASE_CUTOFF_MIN * 60 + midEnd) / 2),
+        x: midX,
+        xPct: (midX / width) * 100,
       })
     }
     if (maxTimeS > MID_PHASE_CUTOFF_MIN * 60 + 180) {
+      const lateX = mapX((MID_PHASE_CUTOFF_MIN * 60 + maxTimeS) / 2)
       phaseBands.push({
         label: 'Лейт',
-        x: mapX((MID_PHASE_CUTOFF_MIN * 60 + maxTimeS) / 2),
+        x: lateX,
+        xPct: (lateX / width) * 100,
       })
     }
   }
@@ -162,16 +173,15 @@ const chart = computed(() => {
     key: `${ev.kind}-${ev.timeS}-${idx}`,
     x: mapX(Math.min(maxTimeS, ev.timeS)),
     y: ev.team === 0
-      ? padTop + 10
-      : padTop + innerH - 10,
+      ? padY + 10
+      : padY + innerH - 10,
   }))
 
   return {
     width,
     height,
-    padLeft,
-    padRight,
-    padTop,
+    padX,
+    padY,
     innerW,
     innerH,
     zeroY,
@@ -320,246 +330,263 @@ function formatDiffLeader(diff: number): string {
         </div>
 
         <div class="timeline-chart__canvas">
-          <svg
-            ref="svgEl"
-            class="timeline-chart__svg"
-            :viewBox="`0 0 ${chart.width} ${chart.height}`"
-            role="group"
-            aria-label="График преимущества по душам по ходу матча"
-          >
-            <defs>
-              <clipPath :id="`${clipId}-amber`">
-                <rect
-                  :x="chart.padLeft"
-                  :y="chart.padTop"
-                  :width="chart.innerW"
-                  :height="chart.zeroY - chart.padTop"
-                />
-              </clipPath>
-              <clipPath :id="`${clipId}-sapphire`">
-                <rect
-                  :x="chart.padLeft"
-                  :y="chart.zeroY"
-                  :width="chart.innerW"
-                  :height="chart.padTop + chart.innerH - chart.zeroY"
-                />
-              </clipPath>
-              <pattern
-                :id="`${clipId}-hatch-amber`"
-                width="8"
-                height="8"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(45)"
-              >
-                <rect width="8" height="8" class="timeline-chart__hatch-bg-amber" />
-                <line x1="0" y1="0" x2="0" y2="8" class="timeline-chart__hatch-line-amber" />
-              </pattern>
-              <pattern
-                :id="`${clipId}-hatch-sapphire`"
-                width="8"
-                height="8"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(-45)"
-              >
-                <rect width="8" height="8" class="timeline-chart__hatch-bg-sapphire" />
-                <line x1="0" y1="0" x2="0" y2="8" class="timeline-chart__hatch-line-sapphire" />
-              </pattern>
-            </defs>
-
-            <!-- Phase band headers -->
-            <text
+          <!-- HTML Phase band headers (crisp unscaled typography) -->
+          <div v-if="chart.phaseBands.length > 0" class="timeline-chart__phases" aria-hidden="true">
+            <span
               v-for="band in chart.phaseBands"
               :key="band.label"
               class="timeline-chart__phase-label"
-              :x="band.x"
-              :y="14"
-              text-anchor="middle"
-              aria-hidden="true"
+              :style="{ left: `${band.xPct}%` }"
             >
               {{ band.label }}
-            </text>
+            </span>
+          </div>
 
-            <!-- Turning point / focused window highlight -->
-            <rect
-              v-if="chart.turningRect"
-              class="timeline-chart__turning"
-              :x="chart.turningRect.x"
-              :y="chart.padTop"
-              :width="chart.turningRect.width"
-              :height="chart.innerH"
-              aria-hidden="true"
-            />
+          <!-- HTML Y-axis labels aligned to SVG gridlines -->
+          <div class="timeline-chart__yaxis" aria-hidden="true">
+            <span
+              v-for="tick in chart.yTicks"
+              :key="`hy-label-${tick.label}`"
+              class="timeline-chart__yaxis-label"
+              :style="{ top: `${tick.yPct}%` }"
+            >
+              {{ tick.label }}
+            </span>
+          </div>
 
-            <!-- Vertical 5m gridlines -->
-            <g v-for="tick in chart.xTicks" :key="`vx-${tick.minute}`" aria-hidden="true">
+          <div class="timeline-chart__plot">
+            <svg
+              ref="svgEl"
+              class="timeline-chart__svg"
+              :viewBox="`0 0 ${chart.width} ${chart.height}`"
+              role="group"
+              aria-label="График преимущества по душам по ходу матча"
+            >
+              <defs>
+                <clipPath :id="`${clipId}-amber`">
+                  <rect
+                    :x="chart.padX"
+                    :y="chart.padY"
+                    :width="chart.innerW"
+                    :height="chart.zeroY - chart.padY"
+                  />
+                </clipPath>
+                <clipPath :id="`${clipId}-sapphire`">
+                  <rect
+                    :x="chart.padX"
+                    :y="chart.zeroY"
+                    :width="chart.innerW"
+                    :height="chart.padY + chart.innerH - chart.zeroY"
+                  />
+                </clipPath>
+                <pattern
+                  :id="`${clipId}-hatch-amber`"
+                  width="8"
+                  height="8"
+                  patternUnits="userSpaceOnUse"
+                  patternTransform="rotate(45)"
+                >
+                  <rect width="8" height="8" class="timeline-chart__hatch-bg-amber" />
+                  <line x1="0" y1="0" x2="0" y2="8" class="timeline-chart__hatch-line-amber" />
+                </pattern>
+                <pattern
+                  :id="`${clipId}-hatch-sapphire`"
+                  width="8"
+                  height="8"
+                  patternUnits="userSpaceOnUse"
+                  patternTransform="rotate(-45)"
+                >
+                  <rect width="8" height="8" class="timeline-chart__hatch-bg-sapphire" />
+                  <line x1="0" y1="0" x2="0" y2="8" class="timeline-chart__hatch-line-sapphire" />
+                </pattern>
+              </defs>
+
+              <!-- Turning point / focused window highlight -->
+              <rect
+                v-if="chart.turningRect"
+                class="timeline-chart__turning"
+                :x="chart.turningRect.x"
+                :y="chart.padY"
+                :width="chart.turningRect.width"
+                :height="chart.innerH"
+                aria-hidden="true"
+              />
+
+              <!-- Vertical 5m gridlines -->
               <line
+                v-for="tick in chart.xTicks"
+                :key="`vx-${tick.minute}`"
                 class="timeline-chart__vgrid"
                 :x1="tick.x"
                 :x2="tick.x"
-                :y1="chart.padTop"
-                :y2="chart.padTop + chart.innerH"
+                :y1="chart.padY"
+                :y2="chart.padY + chart.innerH"
+                aria-hidden="true"
               />
-              <text
-                class="timeline-chart__axis"
-                :x="tick.x"
-                :y="chart.height - 8"
-                text-anchor="middle"
-              >
-                {{ tick.label }}
-              </text>
-            </g>
 
-            <!-- 5 Horizontal Y-axis reference lines -->
-            <g v-for="tick in chart.yTicks" :key="`hy-${tick.label}`" aria-hidden="true">
+              <!-- 5 Horizontal Y-axis reference lines -->
               <line
+                v-for="tick in chart.yTicks"
+                :key="`hy-${tick.label}`"
                 class="timeline-chart__grid"
                 :class="{ 'timeline-chart__grid--zero': tick.isZero }"
-                :x1="chart.padLeft"
-                :x2="chart.width - chart.padRight"
+                :x1="chart.padX"
+                :x2="chart.width - chart.padX"
                 :y1="tick.y"
                 :y2="tick.y"
+                aria-hidden="true"
               />
-              <text
-                class="timeline-chart__axis"
-                :x="chart.padLeft - 8"
-                :y="tick.y + 3"
-                text-anchor="end"
-              >
-                {{ tick.label }}
-              </text>
-            </g>
 
-            <!-- Phase boundary lines (9m / 20m) -->
-            <line
-              v-for="pl in chart.phaseLines"
-              :key="`pl-${pl.minute}`"
-              class="timeline-chart__phase-line"
-              :x1="pl.x"
-              :x2="pl.x"
-              :y1="chart.padTop"
-              :y2="chart.padTop + chart.innerH"
-            />
+              <!-- Phase boundary lines (9m / 20m) -->
+              <line
+                v-for="pl in chart.phaseLines"
+                :key="`pl-${pl.minute}`"
+                class="timeline-chart__phase-line"
+                :x1="pl.x"
+                :x2="pl.x"
+                :y1="chart.padY"
+                :y2="chart.padY + chart.innerH"
+                aria-hidden="true"
+              />
 
-            <!-- Hatched engraving lead areas -->
-            <polygon
-              :points="chart.areaPoints"
-              :fill="`url(#${clipId}-hatch-amber)`"
-              :clip-path="`url(#${clipId}-amber)`"
-            />
-            <polygon
-              :points="chart.areaPoints"
-              :fill="`url(#${clipId}-hatch-sapphire)`"
-              :clip-path="`url(#${clipId}-sapphire)`"
-            />
+              <!-- Hatched engraving lead areas -->
+              <polygon
+                :points="chart.areaPoints"
+                :fill="`url(#${clipId}-hatch-amber)`"
+                :clip-path="`url(#${clipId}-amber)`"
+              />
+              <polygon
+                :points="chart.areaPoints"
+                :fill="`url(#${clipId}-hatch-sapphire)`"
+                :clip-path="`url(#${clipId}-sapphire)`"
+              />
 
-            <!-- Double-ink curve: thick ink under-stroke + colored core -->
-            <polyline
-              class="timeline-chart__line-ink"
-              fill="none"
-              :points="chart.linePoints"
-            />
-            <polyline
-              class="timeline-chart__line timeline-chart__line--amber"
-              fill="none"
-              :points="chart.linePoints"
-              :clip-path="`url(#${clipId}-amber)`"
-            />
-            <polyline
-              class="timeline-chart__line timeline-chart__line--sapphire"
-              fill="none"
-              :points="chart.linePoints"
-              :clip-path="`url(#${clipId}-sapphire)`"
-            />
+              <!-- Double-ink curve: thick ink under-stroke + colored core -->
+              <polyline
+                class="timeline-chart__line-ink"
+                fill="none"
+                :points="chart.linePoints"
+              />
+              <polyline
+                class="timeline-chart__line timeline-chart__line--amber"
+                fill="none"
+                :points="chart.linePoints"
+                :clip-path="`url(#${clipId}-amber)`"
+              />
+              <polyline
+                class="timeline-chart__line timeline-chart__line--sapphire"
+                fill="none"
+                :points="chart.linePoints"
+                :clip-path="`url(#${clipId}-sapphire)`"
+              />
 
-            <!-- Crosshair & active anchor dot -->
-            <line
-              v-if="activePoint"
-              class="timeline-chart__cursor"
-              :x1="activePoint.x"
-              :x2="activePoint.x"
-              :y1="chart.padTop"
-              :y2="chart.padTop + chart.innerH"
-              aria-hidden="true"
-            />
-            <line
-              v-if="activePoint && isHovering"
-              class="timeline-chart__hcursor"
-              :x1="chart.padLeft"
-              :x2="chart.width - chart.padRight"
-              :y1="activePoint.y"
-              :y2="activePoint.y"
-              aria-hidden="true"
-            />
-            <circle
-              v-if="activePoint"
-              class="timeline-chart__dot"
-              :class="activePoint.diff >= 0 ? 'timeline-chart__dot--amber' : 'timeline-chart__dot--sapphire'"
-              :cx="activePoint.x"
-              :cy="activePoint.y"
-              r="5"
-              aria-hidden="true"
-            />
-
-            <!-- Full-plot accessible hover, touch & keyboard scrubber surface -->
-            <rect
-              class="timeline-chart__scrubber"
-              role="slider"
-              tabindex="0"
-              aria-label="Выбор минуты на графике преимущества по душам"
-              :aria-valuemin="0"
-              :aria-valuemax="chart.mapped.length - 1"
-              :aria-valuenow="activePoint?.idx ?? 0"
-              :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${formatDiffLeader(activePoint.diff)}` : undefined"
-              :x="chart.padLeft"
-              :y="chart.padTop"
-              :width="chart.innerW"
-              :height="chart.innerH"
-              @pointerdown="onSvgPointerMove"
-              @pointermove="onSvgPointerMove"
-              @pointerleave="onSvgPointerLeave"
-              @focus="isHovering = true"
-              @blur="onSvgPointerLeave"
-              @keydown="onChartKeydown"
-            />
-
-            <!-- Objective & Mid-Boss markers (pointer-events: none -> zero scrubber dead zones) -->
-            <g v-for="ev in chart.eventMarkers" :key="ev.key" aria-hidden="true">
+              <!-- Crosshair & active anchor dot -->
+              <line
+                v-if="activePoint"
+                class="timeline-chart__cursor"
+                :x1="activePoint.x"
+                :x2="activePoint.x"
+                :y1="chart.padY"
+                :y2="chart.padY + chart.innerH"
+                aria-hidden="true"
+              />
+              <line
+                v-if="activePoint && isHovering"
+                class="timeline-chart__hcursor"
+                :x1="chart.padX"
+                :x2="chart.width - chart.padX"
+                :y1="activePoint.y"
+                :y2="activePoint.y"
+                aria-hidden="true"
+              />
               <circle
-                class="timeline-chart__event"
-                :class="[
-                  ev.team === 0 ? 'timeline-chart__event--amber' : 'timeline-chart__event--sapphire',
-                  { 'timeline-chart__event--major': ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' },
-                ]"
-                :cx="ev.x"
-                :cy="ev.y"
-                :r="ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' ? 5 : 3.5"
+                v-if="activePoint"
+                class="timeline-chart__dot"
+                :class="activePoint.diff >= 0 ? 'timeline-chart__dot--amber' : 'timeline-chart__dot--sapphire'"
+                :cx="activePoint.x"
+                :cy="activePoint.y"
+                r="5"
+                aria-hidden="true"
               />
-            </g>
-          </svg>
 
-          <!-- Floating Comic Callout Tooltip -->
-          <div
-            v-if="activePoint && isHovering"
-            class="timeline-tooltip"
-            :class="{ 'timeline-tooltip--left': activePoint.xPct > 62 }"
-            :style="{ left: `${activePoint.xPct}%` }"
-            aria-hidden="true"
-          >
-            <p class="timeline-tooltip__head">
-              <strong>{{ activePoint.minute }} мин</strong>
-              <span :class="activePoint.diff >= 0 ? 'timeline-tooltip__amber' : 'timeline-tooltip__sapphire'">
-                {{ formatDiffLeader(activePoint.diff) }}
-              </span>
-            </p>
-            <p class="timeline-tooltip__row">
-              <span class="timeline-tooltip__amber">{{ formatTeamName(0) }}: {{ formatSouls(activePoint.team0NetWorth) }}</span>
-              <span class="timeline-tooltip__sapphire">{{ formatTeamName(1) }}: {{ formatSouls(activePoint.team1NetWorth) }}</span>
-            </p>
-            <ul v-if="nearbyEvents.length > 0" class="timeline-tooltip__events">
-              <li v-for="ev in nearbyEvents" :key="`${ev.kind}-${ev.timeS}-${ev.label}`">
-                {{ formatDuration(ev.timeS) }} · {{ ev.label }}
-              </li>
-            </ul>
+              <!-- Full-plot accessible hover, touch & keyboard scrubber surface -->
+              <rect
+                class="timeline-chart__scrubber"
+                role="slider"
+                tabindex="0"
+                aria-label="Выбор минуты на графике преимущества по душам"
+                :aria-valuemin="0"
+                :aria-valuemax="chart.mapped.length - 1"
+                :aria-valuenow="activePoint?.idx ?? 0"
+                :aria-valuetext="activePoint ? `${activePoint.minute} мин: ${formatDiffLeader(activePoint.diff)}` : undefined"
+                :x="chart.padX"
+                :y="chart.padY"
+                :width="chart.innerW"
+                :height="chart.innerH"
+                @pointerdown="onSvgPointerMove"
+                @pointermove="onSvgPointerMove"
+                @pointerleave="onSvgPointerLeave"
+                @focus="isHovering = true"
+                @blur="onSvgPointerLeave"
+                @keydown="onChartKeydown"
+              />
+
+              <!-- Objective & Mid-Boss markers (pointer-events: none -> zero scrubber dead zones) -->
+              <g v-for="ev in chart.eventMarkers" :key="ev.key" aria-hidden="true">
+                <circle
+                  class="timeline-chart__event"
+                  :class="[
+                    ev.team === 0 ? 'timeline-chart__event--amber' : 'timeline-chart__event--sapphire',
+                    { 'timeline-chart__event--major': ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' },
+                  ]"
+                  :cx="ev.x"
+                  :cy="ev.y"
+                  :r="ev.kind === 'mid_boss' || ev.kind === 'rejuvenator_steal' ? 5 : 3.5"
+                />
+              </g>
+            </svg>
+
+            <!-- Floating Comic Callout Tooltip -->
+            <div
+              v-if="activePoint && isHovering"
+              class="timeline-tooltip"
+              :class="{ 'timeline-tooltip--left': activePoint.xPct > 62 }"
+              :style="{ left: `${activePoint.xPct}%` }"
+              aria-hidden="true"
+            >
+              <p class="timeline-tooltip__head">
+                <strong>{{ activePoint.minute }} мин</strong>
+                <span :class="activePoint.diff >= 0 ? 'timeline-tooltip__amber' : 'timeline-tooltip__sapphire'">
+                  {{ formatDiffLeader(activePoint.diff) }}
+                </span>
+              </p>
+              <p class="timeline-tooltip__row">
+                <span class="timeline-tooltip__amber">{{ formatTeamName(0) }}: {{ formatSouls(activePoint.team0NetWorth) }}</span>
+                <span class="timeline-tooltip__sapphire">{{ formatTeamName(1) }}: {{ formatSouls(activePoint.team1NetWorth) }}</span>
+              </p>
+              <ul v-if="nearbyEvents.length > 0" class="timeline-tooltip__events">
+                <li v-for="ev in nearbyEvents" :key="`${ev.kind}-${ev.timeS}-${ev.label}`">
+                  {{ formatDuration(ev.timeS) }} · {{ ev.label }}
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- HTML X-axis labels aligned to SVG gridlines -->
+          <div class="timeline-chart__xaxis" aria-hidden="true">
+            <span
+              v-for="(tick, idx) in chart.xTicks"
+              :key="`vx-label-${tick.minute}`"
+              class="timeline-chart__xaxis-label"
+              :class="{
+                'timeline-chart__xaxis-label--start': idx === 0,
+                'timeline-chart__xaxis-label--end': idx === chart.xTicks.length - 1,
+                'timeline-chart__xaxis-label--minor': idx > 0 && idx < chart.xTicks.length - 1 && idx % 2 === 1 && chart.xTicks.length > 6,
+              }"
+              :style="{ left: `${tick.xPct}%` }"
+            >
+              {{ tick.label }}
+            </span>
           </div>
         </div>
 
@@ -758,19 +785,99 @@ function formatDiffLeader(diff: number): string {
   }
 
   &__canvas {
-    position: relative;
+    display: grid;
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+    gap: var(--space-2xs) var(--space-xs);
+    padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-xs);
+    background: var(--color-bg-inset);
+    border: var(--border-ink);
     border-radius: var(--radius-xs);
+  }
+
+  &__phases {
+    grid-column: 2;
+    position: relative;
+    height: 18px;
+  }
+
+  &__phase-label {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  &__yaxis {
+    grid-column: 1;
+    position: relative;
+  }
+
+  &__yaxis-label {
+    @include tabular-nums;
+
+    position: absolute;
+    right: 0;
+    transform: translateY(-50%);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  &__plot {
+    grid-column: 2;
+    position: relative;
   }
 
   &__svg {
     width: 100%;
-    aspect-ratio: 820 / 250;
+    aspect-ratio: 800 / 200;
     height: auto;
     display: block;
-    background: var(--color-bg-inset);
-    border: var(--border-ink);
-    border-radius: var(--radius-xs);
     cursor: crosshair;
+  }
+
+  &__xaxis {
+    grid-column: 2;
+    position: relative;
+    height: 18px;
+  }
+
+  &__xaxis-label {
+    @include tabular-nums;
+
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    line-height: 1;
+
+    &--start {
+      transform: translate(0, -50%);
+    }
+
+    &--end {
+      transform: translate(-100%, -50%);
+    }
+
+    &--minor {
+      display: none;
+
+      @include bp-sm {
+        display: block;
+      }
+    }
   }
 
   &__hatch-bg-amber {
@@ -791,15 +898,6 @@ function formatDiffLeader(diff: number): string {
     stroke: var(--color-team-sapphire);
     stroke-width: 1.4;
     stroke-opacity: 0.42;
-  }
-
-  &__phase-label {
-    fill: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
 
   &__turning {
@@ -827,16 +925,6 @@ function formatDiffLeader(diff: number): string {
     stroke: var(--color-border-default);
     stroke-width: 1;
     stroke-dasharray: 3 3;
-  }
-
-  &__axis {
-    fill: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-
-    @include bp-sm {
-      font-size: var(--text-2xs);
-    }
   }
 
   &__line-ink {

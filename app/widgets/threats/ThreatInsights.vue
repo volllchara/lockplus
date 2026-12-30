@@ -16,8 +16,8 @@ withDefaults(
 <template>
   <UiPanel
     v-if="insights.length > 0"
-    title="Детективные выводы по матчу"
-    caption="ВЫВОДЫ СЛЕДСТВИЯ"
+    title="Ключевые выводы по матчу"
+    caption="КОНТР-МЕРЫ"
     :heading-id="headingId"
   >
     <ol class="threat-insights__list">

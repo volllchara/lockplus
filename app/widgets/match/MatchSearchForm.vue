@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, Search } from '@lucide/vue'
+import { Search } from '@lucide/vue'
 
 const props = withDefaults(
   defineProps<{
@@ -114,8 +114,7 @@ async function handleSubmit() {
         :size="compact ? 'md' : 'lg'"
         :loading="isBusy"
       >
-        <span>{{ isBusy ? 'Загрузка...' : compact ? 'Открыть' : 'Разобрать дело' }}</span>
-        <ArrowRight v-if="!isBusy" :size="15" :stroke-width="2.2" aria-hidden="true" />
+        <span>{{ isBusy ? 'Загрузка...' : compact ? 'Открыть' : 'Найти' }}</span>
       </UiButton>
     </div>
 

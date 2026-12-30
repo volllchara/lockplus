@@ -79,7 +79,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 <template>
   <UiPanel
     title="Профиль угроз"
-    caption="ЭКСПЕРТИЗА УРОНА"
+    caption="АНАЛИЗ УРОНА"
     :heading-id="headingId"
   >
     <!-- Incoming damage bar -->
