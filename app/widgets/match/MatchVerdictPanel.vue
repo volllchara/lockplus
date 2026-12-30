@@ -218,7 +218,24 @@ const highlightCards = computed<HighlightCard[]>(() => {
   return cards
 })
 
+const isWinningPerspective = computed(() => activeTeamIndex.value === props.winningTeam)
 const activeCauses = computed(() => props.overview.rootCausesByTeam[activeTeamIndex.value])
+
+function causeBadgeTone(severity: MatchOverviewSummary['rootCausesByTeam'][0][number]['severity']) {
+  if (!isWinningPerspective.value)
+    return severityToBadgeTone(severity)
+  if (severity === 'high')
+    return 'good' as const
+  if (severity === 'medium')
+    return 'accent' as const
+  return 'neutral' as const
+}
+
+function causeModifierClass(severity: MatchOverviewSummary['rootCausesByTeam'][0][number]['severity']) {
+  return isWinningPerspective.value
+    ? `verdict-cause--positive-${severity}`
+    : `verdict-cause--${severity}`
+}
 
 const team0 = computed(() => props.overview.teams[0])
 const team1 = computed(() => props.overview.teams[1])
@@ -370,7 +387,7 @@ const comparisonBars = computed(() => {
       <section class="verdict-causes" aria-labelledby="verdict-causes-heading">
         <header class="verdict-causes__head">
           <h3 id="verdict-causes-heading" class="verdict-causes__title">
-            {{ activeTeamIndex === winningTeam ? `За счёт чего победила ${formatTeamName(activeTeamIndex)}` : `Чего не хватило ${formatTeamName(activeTeamIndex)} для победы` }}
+            {{ isWinningPerspective ? `За счёт чего победила ${formatTeamName(activeTeamIndex)}` : `Чего не хватило ${formatTeamName(activeTeamIndex)} для победы` }}
           </h3>
           <UiSegmented
             v-model="perspectiveTeam"
@@ -385,14 +402,26 @@ const comparisonBars = computed(() => {
             v-for="cause in activeCauses"
             :key="cause.id"
             class="verdict-cause"
-            :class="`verdict-cause--${cause.severity}`"
+            :class="causeModifierClass(cause.severity)"
           >
             <div class="verdict-cause__head">
               <strong class="verdict-cause__title">
-                <AlertTriangle v-if="cause.severity === 'high'" :size="14" :stroke-width="2.1" aria-hidden="true" />
+                <TrendingUp
+                  v-if="isWinningPerspective && cause.severity !== 'low'"
+                  class="verdict-cause__icon verdict-cause__icon--positive"
+                  :size="14"
+                  :stroke-width="2.1"
+                  aria-hidden="true"
+                />
+                <AlertTriangle
+                  v-else-if="!isWinningPerspective && cause.severity === 'high'"
+                  :size="14"
+                  :stroke-width="2.1"
+                  aria-hidden="true"
+                />
                 {{ cause.title }}
               </strong>
-              <UiBadge variant="tag" :tone="severityToBadgeTone(cause.severity)" size="sm">
+              <UiBadge variant="tag" :tone="causeBadgeTone(cause.severity)" size="sm">
                 {{ cause.metricLabel }}
               </UiBadge>
             </div>
@@ -471,19 +500,10 @@ const comparisonBars = computed(() => {
             <span class="verdict-laning__label">Лайнинг (0-9 мин)</span>
             <strong class="verdict-laning__headline">{{ laningSummary.headline }}</strong>
           </div>
-          <ul class="verdict-laning__list">
-            <li v-for="lane in laningSummary.lanes" :key="lane.laneIndex" class="verdict-laning__row">
-              <span class="verdict-laning__name">{{ lane.laneName }}</span>
-              <span
-                class="verdict-laning__diff"
-                :class="lane.winner === 0 ? 'verdict-laning__diff--amber' : lane.winner === 1 ? 'verdict-laning__diff--sapphire' : ''"
-              >
-                {{ lane.winner === null ? 'Ровно' : `${formatTeamName(lane.winner)} +${formatSouls(Math.abs(lane.netWorthDiffAt9m))}` }}
-              </span>
-            </li>
-          </ul>
-          <p v-if="laningSummary.firstGuardianText" class="verdict-laning__foot">
-            {{ laningSummary.firstGuardianText }}
+          <p class="verdict-laning__foot">
+            {{ laningSummary.subline }}<template v-if="laningSummary.firstGuardianText">
+              · {{ laningSummary.firstGuardianText }}
+            </template>
           </p>
         </div>
       </section>
@@ -529,43 +549,6 @@ const comparisonBars = computed(() => {
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-text-primary);
-  }
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3xs);
-  }
-
-  &__row {
-    @include tabular-nums;
-
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-xs);
-    padding: var(--space-3xs) var(--space-xs);
-    background: var(--color-bg-inset);
-    border-radius: var(--radius-xs);
-    font-size: var(--text-2xs);
-  }
-
-  &__name {
-    font-weight: 600;
-    color: var(--color-text-secondary);
-  }
-
-  &__diff {
-    font-weight: 600;
-    color: var(--color-text-muted);
-
-    &--amber {
-      color: var(--color-team-amber-text);
-    }
-
-    &--sapphire {
-      color: var(--color-team-sapphire-text);
-    }
   }
 
   &__foot {
@@ -771,6 +754,26 @@ const comparisonBars = computed(() => {
 
   &--low {
     border-left-color: var(--color-text-muted);
+  }
+
+  &--positive-high {
+    border-left-color: var(--color-vitality);
+  }
+
+  &--positive-medium {
+    border-left-color: var(--color-border-brass);
+  }
+
+  &--positive-low {
+    border-left-color: var(--color-vitality);
+  }
+
+  &__icon {
+    flex-shrink: 0;
+
+    &--positive {
+      color: var(--color-good-text);
+    }
   }
 
   &__head {

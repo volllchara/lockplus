@@ -132,6 +132,7 @@ export interface ItemCombatStats {
   slowResist: number
   antiHealPct: number
   bulletShredPct: number
+  bulletResistIgnorePct?: number
   spiritShredPct: number
   fireRateSlowPct: number
   bulletLifestealPct: number
@@ -164,6 +165,10 @@ export interface ItemSummary {
 export interface CatalogItem extends ItemSummary {
   className: string
   shopable: boolean
+  disabled?: boolean
+  isEventItem?: boolean
+  isHeroRestricted?: boolean
+  hasCorruptedVariant?: boolean
   componentClasses: string[]
   shopFilters?: string[]
   stats?: ItemCombatStats
@@ -285,6 +290,7 @@ export interface MatchPlayerStatSnapshot {
   goldDenied: number
   goldDeathLoss: number
   goldTeamBonus: number
+  goldOther?: number
 }
 
 export interface MatchPlayerDeathDetail {
@@ -309,6 +315,7 @@ export interface MatchPlayerCustomStats {
   parrySuccess: number
   parryMiss: number
   heroHitRatePct: number | null
+  allShotsAccuracyPct?: number | null
   headshotRatePct: number | null
   falloffNo?: number
   falloffPartial?: number
@@ -428,6 +435,7 @@ export interface NormalizedMatch {
   matchMode: number
   averageBadge: number | null
   unlockedSlotsByTeam?: [number, number]
+  walkerUnlockTimesByTeam?: [number[], number[]]
   objectives?: MatchObjectiveEvent[]
   midBoss?: MatchMidBossEvent[]
   matchPaths?: NormalizedMatchPaths
@@ -447,6 +455,15 @@ export interface ItemStatEntry {
 
 export interface EnemyHeroItemStatEntry extends ItemStatEntry {
   enemyHeroId: number
+}
+
+export interface HeroCounterStatEntry {
+  heroId: number
+  enemyHeroId: number
+  wins: number
+  matches: number
+  heroWinRate: number
+  enemyWinRate: number
 }
 
 interface ItemFlowNode {
@@ -489,6 +506,7 @@ export interface ItemWpaEntry {
   wpa: number
   wpaLow: number
   wpaHigh: number
+  standardError?: number
   grade: WpaGradeLabel
   purchases: number
   effectivePurchases: number
@@ -740,7 +758,7 @@ export interface CategoryInvestmentStat {
   souls: number
   slotCount: number
   bonusValue: number
-  bonusUnit: '%' | ''
+  bonusUnit: '%' | ' HP' | ''
   currentThreshold: number
   nextThreshold: number | null
   soulsToNextThreshold: number | null
@@ -800,10 +818,18 @@ export interface ActualBuildItem<TItem extends ItemSummary = ItemSummary> {
   soldAtS: number | null
   stage: BuildStage
   status: RecommendationStatus
+  isCorrupted?: boolean
   metaWinRate: number | null
   pickRatePct: number | null
   marginalImpact: number | null
   note: string
+}
+
+export interface SpecialOwnedItem<TItem extends ItemSummary = ItemSummary> {
+  item: TItem
+  boughtAtS: number
+  isEventItem: boolean
+  isCorrupted: boolean
 }
 
 export interface BuildInsight {
@@ -883,6 +909,7 @@ export interface EconomyCoachingSection {
     killsAndAssists: number
     objectives: number
     breakablesAndUrn: number
+    itemsAndAbilities?: number
     deathLoss: number
   }
   sourceDiagnoses?: EconomySourceDiagnosis[]
@@ -896,6 +923,7 @@ export interface EconomyCoachingSection {
   benchTempBuffs?: number | null
   itemChurnSoldCount?: number
   itemChurnLostSouls?: number
+  itemChurnSoldNames?: string[]
   topBuffs: Array<{ label: string, count: number, totalValue: number }>
   curveComparison: EconomyCurvePoint[]
   summary: string
@@ -1074,6 +1102,7 @@ export interface MatchBuildAnalysis {
   offMetaFlair?: OffMetaBuildFlair | null
   coaching?: MatchCoachingReport
   actualBuild: ActualBuildItem[]
+  specialItems?: SpecialOwnedItem[]
   recommendedBuild: RecommendedItem[]
   purchaseOrder: PurchaseStep[]
   missedHighImpactItems: RecommendedItem[]

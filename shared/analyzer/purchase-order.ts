@@ -11,6 +11,7 @@ import type {
   ThreatProfile,
 } from '../types/deadlock'
 import type { UpgradeGraph } from './upgrade-chains'
+import { isStandardShopItem } from './item-eligibility'
 import { getItemTags, getWeightedCounterTags } from './item-tags'
 
 interface BuildPurchaseOrderParams {
@@ -24,6 +25,8 @@ interface BuildPurchaseOrderParams {
   actualBuyTimeMap: Map<number, number>
   budget: number
   targetSlots: number
+  isBrawlMode?: boolean
+  walkerUnlockTimes?: number[]
 }
 
 interface DraftStep {
@@ -76,7 +79,7 @@ function collectComponentChain(
 
   const pairs: Array<{ item: CatalogItem, child: CatalogItem }> = []
   for (const comp of direct) {
-    if (!comp.shopable || comp.cost <= 0 || comp.cost >= finalItem.cost)
+    if (!isStandardShopItem(comp, 4) || comp.cost >= finalItem.cost)
       continue
     pairs.push(...collectComponentChain(comp, upgradeGraph, visited))
     pairs.push({ item: comp, child: finalItem })
@@ -149,12 +152,20 @@ function indexFlowTimings(flowData: ItemFlowData | null | undefined): FlowTiming
       col0MatchesById.set(node.itemId, (col0MatchesById.get(node.itemId) ?? 0) + node.matches)
   }
 
+  const outgoingTotal = new Map<number, number>()
   for (const edge of flowData.edges ?? []) {
+    if (edge.matches > 0)
+      outgoingTotal.set(edge.fromItemId, (outgoingTotal.get(edge.fromItemId) ?? 0) + edge.matches)
+  }
+
+  for (const edge of flowData.edges ?? []) {
+    if (edge.matches <= 0)
+      continue
     const key = `${edge.fromItemId}->${edge.toItemId}`
-    const wrFactor = edge.matches > 0
-      ? 0.5 + edge.wins / edge.matches
-      : 1
-    edgeWeight.set(key, (edgeWeight.get(key) ?? 0) + edge.matches * wrFactor)
+    const totalOut = Math.max(1, outgoingTotal.get(edge.fromItemId) ?? edge.matches)
+    const transitionProb = edge.matches / totalOut
+    const wrFactor = 0.5 + edge.wins / edge.matches
+    edgeWeight.set(key, (edgeWeight.get(key) ?? 0) + transitionProb * wrFactor)
   }
 
   return { flowTimingById, col0MatchesById, edgeWeight }
@@ -214,7 +225,7 @@ function registerComponentDrafts(params: {
       laneUrgency: link.item.tier === 1
         ? 1
         : 0,
-      reason: `Старт за ${link.item.cost} → апгрейд в ${link.child.name}`,
+      reason: `Старт за ${link.item.cost} -> апгрейд в ${link.child.name}`,
     })
   }
 }
@@ -307,13 +318,60 @@ function isEligibleTempBridgeItem(
   finalIds: Set<number>,
   finalChainIds: Set<number>,
   upgradeGraph: UpgradeGraph,
+  activeSlotsFull: boolean,
 ): boolean {
-  if (!item.shopable || item.tier !== 1 || item.cost <= 0 || item.cost > 1000)
+  if (!isStandardShopItem(item, 1) || item.cost > 1000)
+    return false
+  if (activeSlotsFull && item.isActive)
     return false
   if (draftById.has(item.id) || finalChainIds.has(item.id))
     return false
   const itemAncestors = upgradeGraph.ancestorsById.get(item.id)
   return !(itemAncestors && [...finalIds].some(fid => itemAncestors.has(fid)))
+}
+
+function collectTempBridgeCandidates(params: {
+  draftById: Map<number, DraftStep>
+  finalIds: Set<number>
+  finalChainIds: Set<number>
+  catalog: DeadlockCatalog
+  upgradeGraph: UpgradeGraph
+  col0Reached: number
+  col0MatchesById: Map<number, number>
+  baselineStats: Map<number, ItemStatEntry>
+  laneStats: Map<number, ItemStatEntry>
+  threatProfile: ThreatProfile
+  activeSlotsFull: boolean
+}): Array<{ item: CatalogItem, score: number, reason: string }> {
+  const {
+    draftById,
+    finalIds,
+    finalChainIds,
+    catalog,
+    upgradeGraph,
+    col0Reached,
+    col0MatchesById,
+    baselineStats,
+    laneStats,
+    threatProfile,
+    activeSlotsFull,
+  } = params
+  const tempCandidates: Array<{ item: CatalogItem, score: number, reason: string }> = []
+
+  for (const item of Object.values(catalog.items)) {
+    if (!isEligibleTempBridgeItem(item, draftById, finalIds, finalChainIds, upgradeGraph, activeSlotsFull))
+      continue
+    const earlyMatches = col0Reached > 0
+      ? (col0MatchesById.get(item.id) ?? 0)
+      : (baselineStats.get(item.id)?.matches ?? 0)
+    if (col0Reached > 0 && earlyMatches === 0 && !laneStats.has(item.id))
+      continue
+
+    const scored = scoreLaneBridgeItem(item, threatProfile, laneStats.get(item.id), earlyMatches, col0Reached)
+    tempCandidates.push({ item, score: scored.score, reason: scored.reason })
+  }
+
+  return tempCandidates.sort((a, b) => b.score - a.score)
 }
 
 function appendTemporaryLaneBridgeItems(params: {
@@ -351,27 +409,29 @@ function appendTemporaryLaneBridgeItems(params: {
     return
 
   const finalChainIds = collectFinalChainIds(finalIds, upgradeGraph)
+  let currentActiveCount = [
+    ...draftById.values(),
+  ].filter(d => d.item.isActive).length
+  const tempCandidates = collectTempBridgeCandidates({
+    draftById,
+    finalIds,
+    finalChainIds,
+    catalog,
+    upgradeGraph,
+    col0Reached: flowData?.reachedPerColumn[0] ?? 0,
+    col0MatchesById,
+    baselineStats,
+    laneStats,
+    threatProfile,
+    activeSlotsFull: currentActiveCount >= 4,
+  })
 
-  const col0Reached = flowData?.reachedPerColumn[0] ?? 0
-  const tempCandidates: Array<{ item: CatalogItem, score: number, reason: string }> = []
-
-  for (const item of Object.values(catalog.items)) {
-    if (!isEligibleTempBridgeItem(item, draftById, finalIds, finalChainIds, upgradeGraph))
+  let added = 0
+  for (const cand of tempCandidates) {
+    if (added >= neededTempT1)
+      break
+    if (cand.item.isActive && currentActiveCount >= 4)
       continue
-
-    // Only divide column-0 flow counts by col0Reached; never mix all-match baselineStats into col-0 denominator
-    const earlyMatches = col0Reached > 0
-      ? (col0MatchesById.get(item.id) ?? 0)
-      : (baselineStats.get(item.id)?.matches ?? 0)
-    if (col0Reached > 0 && earlyMatches === 0 && !laneStats.has(item.id))
-      continue
-
-    const scored = scoreLaneBridgeItem(item, threatProfile, laneStats.get(item.id), earlyMatches, col0Reached)
-    tempCandidates.push({ item, score: scored.score, reason: scored.reason })
-  }
-
-  tempCandidates.sort((a, b) => b.score - a.score)
-  for (const cand of tempCandidates.slice(0, neededTempT1)) {
     draftById.set(cand.item.id, {
       item: cand.item,
       action: 'temporary',
@@ -382,6 +442,9 @@ function appendTemporaryLaneBridgeItems(params: {
       laneUrgency: 1,
       reason: cand.reason,
     })
+    if (cand.item.isActive)
+      currentActiveCount += 1
+    added += 1
   }
 }
 
@@ -390,16 +453,18 @@ function compareReadyDrafts(
   b: DraftStep,
   lastPickedId: number | null,
   edgeWeight: Map<string, number>,
+  boughtT1Count: number,
 ): number {
-  const aLaneTier = a.action === 'temporary'
-    ? 0
-    : a.item.tier
-  const bLaneTier = b.action === 'temporary'
-    ? 0
-    : b.item.tier
-  if (aLaneTier <= 1 && bLaneTier > 1)
+  const isLanePriority = (d: DraftStep): boolean =>
+    d.action === 'temporary'
+    || d.item.tier <= 1
+    || (boughtT1Count >= 2 && d.laneUrgency > 0 && d.item.tier === 2)
+
+  const aLane = isLanePriority(a)
+  const bLane = isLanePriority(b)
+  if (aLane && !bLane)
     return -1
-  if (bLaneTier <= 1 && aLaneTier > 1)
+  if (bLane && !aLane)
     return 1
 
   const edgeA = lastPickedId !== null
@@ -408,8 +473,8 @@ function compareReadyDrafts(
   const edgeB = lastPickedId !== null
     ? (edgeWeight.get(`${lastPickedId}->${b.item.id}`) ?? 0)
     : 0
-  const scoreA = a.timingRank - a.laneUrgency * 2500 - Math.min(3000, edgeA * 2)
-  const scoreB = b.timingRank - b.laneUrgency * 2500 - Math.min(3000, edgeB * 2)
+  const scoreA = a.timingRank - a.laneUrgency * 2500 - Math.min(2800, edgeA * 2200)
+  const scoreB = b.timingRank - b.laneUrgency * 2500 - Math.min(2800, edgeB * 2200)
   return scoreA - scoreB || a.item.cost - b.item.cost
 }
 
@@ -421,6 +486,7 @@ function sortDraftsTopologically(
   const completed = new Set<number>()
   const ordered: DraftStep[] = []
   let lastPickedId: number | null = null
+  let boughtT1Count = 0
 
   while (remaining.size > 0) {
     const ready: DraftStep[] = []
@@ -433,11 +499,13 @@ function sortDraftsTopologically(
     if (ready.length === 0)
       ready.push(...remaining.values())
 
-    ready.sort((a, b) => compareReadyDrafts(a, b, lastPickedId, edgeWeight))
+    ready.sort((a, b) => compareReadyDrafts(a, b, lastPickedId, edgeWeight, boughtT1Count))
     const next = ready[0]!
     ordered.push(next)
     completed.add(next.item.id)
     remaining.delete(next.item.id)
+    if (next.item.tier <= 1)
+      boughtT1Count += 1
     lastPickedId = next.item.id
   }
 
@@ -450,12 +518,23 @@ interface SlotTracker {
   availablePrereqIds: Set<number>
 }
 
+function resolveCurrentSlotLimit(
+  targetSlots: number,
+  cumulativeSouls: number,
+  walkerUnlockSouls: number[],
+): number {
+  if (walkerUnlockSouls.length === 0)
+    return targetSlots
+  const unlocked = walkerUnlockSouls.filter(s => cumulativeSouls >= s).length
+  return Math.min(targetSlots, Math.max(9, Math.min(targetSlots, 9) + unlocked))
+}
+
 function advanceSlotTracker(
   draft: DraftStep,
   consumedPrereqs: CatalogItem[],
   tracker: SlotTracker,
-  targetSlots: number,
-): string | null {
+  slotLimit: number,
+): CatalogItem | null {
   if (draft.action === 'upgrade' && consumedPrereqs.length > 0) {
     for (const p of consumedPrereqs)
       tracker.availablePrereqIds.delete(p.id)
@@ -463,16 +542,16 @@ function advanceSlotTracker(
     tracker.availablePrereqIds.add(draft.item.id)
     return null
   }
-  let replacesTempItem: string | null = null
-  if (tracker.activeSlotCount >= targetSlots && tracker.tempQueue.length > 0)
-    replacesTempItem = tracker.tempQueue.shift()!.name
+  let replacedTempItem: CatalogItem | null = null
+  if (tracker.activeSlotCount >= slotLimit && tracker.tempQueue.length > 0)
+    replacedTempItem = tracker.tempQueue.shift()!
   else
     tracker.activeSlotCount += 1
 
   if (draft.action === 'temporary')
     tracker.tempQueue.push(draft.item)
   tracker.availablePrereqIds.add(draft.item.id)
-  return replacesTempItem
+  return replacedTempItem
 }
 
 function computeIncrementalStepCost(draft: DraftStep, consumedPrereqs: CatalogItem[]): number {
@@ -486,9 +565,17 @@ function materializePurchaseSteps(
   ordered: DraftStep[],
   actualBuyTimeMap: Map<number, number>,
   targetSlots: number,
+  walkerUnlockTimes: number[] = [],
 ): PurchaseStep[] {
   const steps: PurchaseStep[] = []
   const stageOrder: PurchaseStepStage[] = ['lane', 'early_mid', 'mid', 'late']
+  // Approximate team net worth milestone for each Walker unlock (~18 souls/sec individual pace)
+  const walkerUnlockSouls = [...walkerUnlockTimes]
+    .filter(t => t > 0)
+    .sort((a, b) => a - b)
+    .slice(0, 3)
+    .map(t => Math.round(t * 18))
+
   const tracker: SlotTracker = {
     activeSlotCount: 0,
     tempQueue: [],
@@ -502,11 +589,19 @@ function materializePurchaseSteps(
     const consumedPrereqs = d.action === 'upgrade'
       ? d.prereqItems.filter(p => tracker.availablePrereqIds.has(p.id))
       : []
+    const effectiveAction: PurchaseStepAction = d.action === 'upgrade' && consumedPrereqs.length === 0
+      ? 'buy'
+      : d.action
     const incrementalCost = computeIncrementalStepCost(d, consumedPrereqs)
-    const replacesTempItem = advanceSlotTracker(d, consumedPrereqs, tracker, targetSlots)
+    const slotLimit = resolveCurrentSlotLimit(targetSlots, cumulativeSouls + incrementalCost, walkerUnlockSouls)
+    const replacedTemp = advanceSlotTracker(d, consumedPrereqs, tracker, slotLimit)
+    // Selling a temporary lane item refunds 50% of its cost in Deadlock
+    const sellRefund = replacedTemp
+      ? Math.round(replacedTemp.cost * 0.5)
+      : 0
 
-    cumulativeSouls += incrementalCost
-    const stageIdx = Math.max(maxStageIdx, stageOrder.indexOf(classifyStepStage(d.item, d.action, cumulativeSouls)))
+    cumulativeSouls = Math.max(0, cumulativeSouls + incrementalCost - sellRefund)
+    const stageIdx = Math.max(maxStageIdx, stageOrder.indexOf(classifyStepStage(d.item, effectiveAction, cumulativeSouls)))
     maxStageIdx = stageIdx
     const boughtAtS = actualBuyTimeMap.get(d.item.id) ?? null
 
@@ -514,19 +609,19 @@ function materializePurchaseSteps(
       step: i + 1,
       item: d.item,
       stage: stageOrder[stageIdx]!,
-      action: d.action,
+      action: effectiveAction,
       role: d.role,
       incrementalCost,
       cumulativeSouls,
-      upgradesFrom: d.action === 'upgrade'
-        ? (d.prereqItems[0] ?? null)
+      upgradesFrom: effectiveAction === 'upgrade'
+        ? (consumedPrereqs[0] ?? null)
         : null,
       upgradesInto: d.upgradesInto,
-      replacesTempItem,
+      replacesTempItem: replacedTemp?.name ?? null,
       wasBought: boughtAtS !== null,
       boughtAtS,
-      reason: replacesTempItem
-        ? `${d.reason} (вместо ${replacesTempItem})`
+      reason: replacedTemp
+        ? `${d.reason} (вместо ${replacedTemp.name}, возврат ${sellRefund})`
         : d.reason,
     })
   }
@@ -551,6 +646,8 @@ export function buildPurchaseOrder(params: BuildPurchaseOrderParams): PurchaseSt
     actualBuyTimeMap,
     budget,
     targetSlots,
+    isBrawlMode = false,
+    walkerUnlockTimes = [],
   } = params
 
   if (recommendedBuild.length === 0)
@@ -565,19 +662,28 @@ export function buildPurchaseOrder(params: BuildPurchaseOrderParams): PurchaseSt
     flowTimingById,
   })
 
-  appendTemporaryLaneBridgeItems({
-    draftById,
-    finalIds: new Set(recommendedBuild.map(r => r.item.id)),
-    catalog,
-    upgradeGraph,
-    flowData,
-    col0MatchesById,
-    baselineStats,
-    laneStats,
-    threatProfile,
-    budget,
-  })
+  if (!isBrawlMode) {
+    appendTemporaryLaneBridgeItems({
+      draftById,
+      finalIds: new Set(recommendedBuild.map(r => r.item.id)),
+      catalog,
+      upgradeGraph,
+      flowData,
+      col0MatchesById,
+      baselineStats,
+      laneStats,
+      threatProfile,
+      budget,
+    })
+  }
 
   const ordered = sortDraftsTopologically(draftById, edgeWeight)
-  return materializePurchaseSteps(ordered, actualBuyTimeMap, targetSlots)
+  return materializePurchaseSteps(
+    ordered,
+    actualBuyTimeMap,
+    targetSlots,
+    isBrawlMode
+      ? []
+      : walkerUnlockTimes,
+  )
 }

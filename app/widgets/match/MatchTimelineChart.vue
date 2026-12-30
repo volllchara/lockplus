@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import type { MatchOverviewSummary } from '~~/shared/types/deadlock'
 import { LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN } from '~~/shared/constants/analysis-thresholds'
+import {
+  buildMinuteXTicks,
+  buildPhaseBands,
+  buildSymmetricYTicks,
+  findNearestChartIndex,
+  resolveChartKeydownIndex,
+} from '~/utils/chart-axes'
 import { formatDuration, formatSouls, formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
 const props = withDefaults(
@@ -91,100 +98,33 @@ const chart = computed(() => {
   const linePoints = mapped.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
   const areaPoints = `${mapped[0]!.x.toFixed(1)},${zeroY.toFixed(1)} ${linePoints} ${mapped.at(-1)!.x.toFixed(1)},${zeroY.toFixed(1)}`
 
-  const halfMax = Math.round(maxAbs / 2)
-  const yTicks = [
-    {
-      y: padY,
-      label: `+${formatSouls(maxAbs)}`,
-      isZero: false,
-      isMinor: false,
-    },
-    {
-      y: padY + innerH * 0.25,
-      label: `+${formatSouls(halfMax)}`,
-      isZero: false,
-      isMinor: true,
-    },
-    {
-      y: zeroY,
-      label: '0',
-      isZero: true,
-      isMinor: false,
-    },
-    {
-      y: padY + innerH * 0.75,
-      label: `-${formatSouls(halfMax)}`,
-      isZero: false,
-      isMinor: true,
-    },
-    {
-      y: padY + innerH,
-      label: `-${formatSouls(maxAbs)}`,
-      isZero: false,
-      isMinor: false,
-    },
-  ].map(tick => ({
-    ...tick,
-    yPct: (tick.y / height) * 100,
-  }))
+  const yTicks = buildSymmetricYTicks({
+    padY,
+    innerH,
+    zeroY,
+    height,
+    maxAbs,
+    formatValue: formatSouls,
+  })
 
   const maxMin = Math.round(maxTimeS / 60)
-  const xTicks: Array<{ minute: number, x: number, xPct: number, label: string }> = []
-  for (let m = 0; m <= maxMin; m += 5) {
-    const x = mapX(m * 60)
-    xTicks.push({
-      minute: m,
-      x,
-      xPct: (x / width) * 100,
-      label: `${m}м`,
-    })
-  }
-  const trailingGap = maxMin - (xTicks.at(-1)?.minute ?? 0)
-  if (trailingGap >= 4) {
-    const x = mapX(maxTimeS)
-    xTicks.push({
-      minute: maxMin,
-      x,
-      xPct: (x / width) * 100,
-      label: `${maxMin}м`,
-    })
-  }
-  else if (trailingGap >= 2 && xTicks.length > 1) {
-    const x = mapX(maxTimeS)
-    xTicks[xTicks.length - 1] = {
-      minute: maxMin,
-      x,
-      xPct: (x / width) * 100,
-      label: `${maxMin}м`,
-    }
-  }
+  const xTicks = buildMinuteXTicks({
+    maxMin,
+    width,
+    mapMinuteToX: m => mapX(m * 60),
+    endX: mapX(maxTimeS),
+  })
 
-  const phaseBands: Array<{ label: string, x: number, xPct: number }> = []
-  if (!props.overview.isBrawlMode && maxMin >= 10) {
-    const laneX = mapX(Math.min(maxTimeS, LANE_PHASE_CUTOFF_MIN * 60) / 2)
-    phaseBands.push({
-      label: 'Линия',
-      x: laneX,
-      xPct: (laneX / width) * 100,
-    })
-    const midEnd = Math.min(maxTimeS, MID_PHASE_CUTOFF_MIN * 60)
-    if (midEnd > LANE_PHASE_CUTOFF_MIN * 60 + 120) {
-      const midX = mapX((LANE_PHASE_CUTOFF_MIN * 60 + midEnd) / 2)
-      phaseBands.push({
-        label: 'Мид',
-        x: midX,
-        xPct: (midX / width) * 100,
+  const phaseBands = !props.overview.isBrawlMode
+    ? buildPhaseBands({
+        maxMinExact: maxTimeS / 60,
+        maxMinRounded: maxMin,
+        width,
+        laneCutoffMin: LANE_PHASE_CUTOFF_MIN,
+        midCutoffMin: MID_PHASE_CUTOFF_MIN,
+        mapMinuteToX: m => mapX(m * 60),
       })
-    }
-    if (maxTimeS > MID_PHASE_CUTOFF_MIN * 60 + 180) {
-      const lateX = mapX((MID_PHASE_CUTOFF_MIN * 60 + maxTimeS) / 2)
-      phaseBands.push({
-        label: 'Лейт',
-        x: lateX,
-        xPct: (lateX / width) * 100,
-      })
-    }
-  }
+    : []
 
   const phaseLines = !props.overview.isBrawlMode
     ? [LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN]
@@ -254,16 +194,7 @@ function onSvgPointerMove(event: PointerEvent) {
   if (rect.width <= 0)
     return
   const svgX = ((event.clientX - rect.left) / rect.width) * chart.value.width
-  let bestIdx = 0
-  let bestDist = Infinity
-  for (const pt of chart.value.mapped) {
-    const dist = Math.abs(pt.x - svgX)
-    if (dist < bestDist) {
-      bestDist = dist
-      bestIdx = pt.idx
-    }
-  }
-  activeIdx.value = bestIdx
+  activeIdx.value = findNearestChartIndex(chart.value.mapped, svgX)
   isHovering.value = true
 }
 
@@ -272,20 +203,7 @@ function onSvgPointerLeave() {
 }
 
 function onChartKeydown(event: KeyboardEvent) {
-  const count = chart.value?.mapped.length ?? 0
-  if (count < 2)
-    return
-  const cur = activeIdx.value ?? count - 1
-  let nextIdx: number | null = null
-  if (event.key === 'ArrowRight' || event.key === 'ArrowUp')
-    nextIdx = Math.min(count - 1, cur + 1)
-  else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown')
-    nextIdx = Math.max(0, cur - 1)
-  else if (event.key === 'Home')
-    nextIdx = 0
-  else if (event.key === 'End')
-    nextIdx = count - 1
-
+  const nextIdx = resolveChartKeydownIndex(event.key, activeIdx.value, chart.value?.mapped.length ?? 0)
   if (nextIdx === null)
     return
   event.preventDefault()

@@ -431,4 +431,177 @@ describe('purchase-order (step-by-step from 800 souls)', () => {
     // T4 incremental cost subtracts BOTH direct components: 6400 - (1600 + 800) = 4000
     expect(steps[idxT4]!.incrementalCost).toBe(4000)
   })
+
+  it('credits 50% temp sell refund, skips temp bridges in Street Brawl, and avoids double-consuming a shared T1 component', () => {
+    const sharedT1 = mkItem(100, 'item_100', 'Shared T1', 'weapon', 1, 800, [])
+    const tempT1 = mkItem(101, 'item_101', 'Temp Regen', 'vitality', 1, 800, [])
+    const sibA = mkItem(102, 'item_102', 'Sibling A', 'weapon', 3, 3200, ['item_100'])
+    const sibB = mkItem(103, 'item_103', 'Sibling B', 'weapon', 3, 3200, ['item_100'])
+    const extra1 = mkItem(104, 'item_104', 'Extra 1', 'spirit', 3, 3200, [])
+    const extra2 = mkItem(105, 'item_105', 'Extra 2', 'vitality', 3, 3200, [])
+    const catalog: DeadlockCatalog = {
+      heroes: {
+        1: {
+          id: 1,
+          className: 'hero_test',
+          name: 'Hero',
+          heroType: 'marksman',
+          cardImage: '',
+          smallImage: '',
+          verticalImage: '',
+          backgroundImage: '',
+          nameSvg: null,
+          accentColor: null,
+          costBonuses: DEFAULT_HERO_COST_BONUSES,
+        },
+      },
+      items: {
+        100: sharedT1,
+        101: tempT1,
+        102: sibA,
+        103: sibB,
+        104: extra1,
+        105: extra2,
+      },
+      ranks: {},
+    }
+    const match: NormalizedMatch = {
+      matchId: 778,
+      durationS: 1500,
+      startTime: 1700000000,
+      winningTeam: 0,
+      gameMode: 1,
+      matchMode: 1,
+      averageBadge: 85,
+      players: [
+        {
+          accountId: 1,
+          personaName: 'Self',
+          avatarUrl: null,
+          playerSlot: 1,
+          team: 0,
+          heroId: 1,
+          kills: 1,
+          deaths: 1,
+          assists: 1,
+          netWorth: 20000,
+          lastHits: 50,
+          denies: 2,
+          assignedLane: 1,
+          level: 10,
+          rankBadge: 85,
+          items: [],
+          totals: {
+            playerDamage: 5000,
+            playerDamageTaken: 5000,
+            playerHealing: 0,
+            selfHealing: 0,
+            teammateHealing: 0,
+            healPrevented: 0,
+            damageMitigated: 0,
+            weaponPower: 20,
+            techPower: 20,
+            bulletKills: 1,
+            abilityKills: 0,
+            meleeKills: 0,
+          },
+        },
+      ],
+      damageMatrix: [],
+    }
+    const makeRec = (item: CatalogItem) => ({
+      item,
+      stage: 'mid' as const,
+      role: 'core' as const,
+      score: 1.5,
+      pickRatePct: 35,
+      metaWinRate: 53,
+      flowWinRateDelta: 1,
+      wpaLow: null,
+      wpaGrade: null,
+      matchupWinRate: null,
+      sampleSize: 300,
+      avgBuyTimeS: 900,
+      wasBought: false,
+      boughtAtS: null,
+      upgradesFrom: [],
+      tags: [],
+      reasons: ['Кор-слот'],
+    })
+
+    const normalSteps = buildPurchaseOrder({
+      recommendedBuild: [
+        makeRec(sibA),
+        makeRec(sibB),
+        makeRec(extra1),
+        makeRec(extra2),
+      ],
+      catalog,
+      upgradeGraph: buildUpgradeGraph(catalog.items),
+      flowData: null,
+      baselineStats: new Map([
+        [
+          101,
+          {
+            itemId: 101,
+            wins: 520,
+            losses: 480,
+            matches: 1000,
+            sold: 200,
+            avgBuyTimeS: 200,
+            avgSellTimeS: 1000,
+          },
+        ],
+      ]),
+      laneStats: new Map(),
+      threatProfile: buildThreatProfile(match, match.players[0]!, catalog),
+      actualBuyTimeMap: new Map(),
+      budget: 20000,
+      targetSlots: 4,
+    })
+
+    // Only one of the two siblings consumes Shared T1 (2400 incremental); the second buys full price (3200)
+    const stepA = normalSteps.find(s => s.item.id === 102)!
+    const stepB = normalSteps.find(s => s.item.id === 103)!
+    const costs = [stepA.incrementalCost, stepB.incrementalCost].sort((a, b) => a - b)
+    expect(costs).toEqual([2400, 3200])
+
+    // Temp item is replaced when hitting 4-slot cap and credits 400 (50% of 800) refund
+    const replacingStep = normalSteps.find(s => s.replacesTempItem === 'Temp Regen')
+    expect(replacingStep).toBeDefined()
+    expect(replacingStep!.reason).toContain('возврат 400')
+
+    // Street Brawl skips temporary lane bridge items completely
+    const brawlSteps = buildPurchaseOrder({
+      recommendedBuild: [
+        makeRec(sibA),
+        makeRec(extra1),
+        makeRec(extra2),
+      ],
+      catalog,
+      upgradeGraph: buildUpgradeGraph(catalog.items),
+      flowData: null,
+      baselineStats: new Map([
+        [
+          101,
+          {
+            itemId: 101,
+            wins: 520,
+            losses: 480,
+            matches: 1000,
+            sold: 200,
+            avgBuyTimeS: 200,
+            avgSellTimeS: 1000,
+          },
+        ],
+      ]),
+      laneStats: new Map(),
+      threatProfile: buildThreatProfile(match, match.players[0]!, catalog),
+      actualBuyTimeMap: new Map(),
+      budget: 20000,
+      targetSlots: 4,
+      isBrawlMode: true,
+    })
+    expect(brawlSteps.some(s => s.action === 'temporary')).toBe(false)
+  })
 })

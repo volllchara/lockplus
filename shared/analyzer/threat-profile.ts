@@ -18,6 +18,7 @@ import {
   SOFT_CC_NAMES,
 } from '../constants/analysis-thresholds'
 import { clamp, computeMedian } from '../utils/math'
+import { computeEffectiveLaneMap } from './coaching-laning'
 import {
   combineAntiHealStack,
   combineMultiplicativeResists,
@@ -297,6 +298,8 @@ function processSpecificOrLethalDamage(
   }
 
   if (statType === 4) {
+    if (SUMMARY_BUCKETS[sourceName] || IGNORED_SPECIFIC_SOURCES.has(sourceName))
+      return
     const type = classifyDamageSourceType(sourceName)
     for (const tp of targets) {
       if (tp.targetSlot !== targetSlot)
@@ -328,8 +331,14 @@ function processDamageStatRow(
     return
   }
 
-  if (statType === 3 && bucket && dealerIsEnemy) {
-    processMitigatedSummaryDamage(agg, bucket, dealerSlot, targets, slots)
+  if (statType === 3 && bucket) {
+    if (dealerIsEnemy) {
+      processMitigatedSummaryDamage(agg, bucket, dealerSlot, targets, slots)
+    }
+    else if (dealerSlot === slots.targetSlot || slots.allySlots.has(dealerSlot)) {
+      // Include mitigated outgoing damage (pre-mitigation) so armored enemies are never underweighted
+      processOutgoingSummaryDamage(agg, bucket, dealerSlot, targets, slots)
+    }
     return
   }
 
@@ -664,11 +673,11 @@ function computePlayerCombatEhp(
     const item = catalog.items[itemId]
     if (!item?.stats)
       continue
-    if (item.stats.bulletResist > 0)
+    if (item.stats.bulletResist !== 0)
       bResists.push(item.stats.bulletResist)
-    if (item.stats.spiritResist > 0)
+    if (item.stats.spiritResist !== 0)
       sResists.push(item.stats.spiritResist)
-    if (item.stats.meleeResist > 0)
+    if (item.stats.meleeResist !== 0)
       mResists.push(item.stats.meleeResist)
     bonusHealth += item.stats.bonusHealth
     barrier += item.stats.combatBarrier
@@ -1009,8 +1018,10 @@ export function buildThreatProfile(
     p => p.team === targetPlayer.team && p.accountId !== targetPlayer.accountId,
   )
   const teamPlayers = match.players.filter(p => p.team === targetPlayer.team)
-  const laneEnemies = targetPlayer.assignedLane > 0
-    ? enemies.filter(e => e.assignedLane === targetPlayer.assignedLane)
+  const effectiveLaneByAccount = computeEffectiveLaneMap(match)
+  const targetEffectiveLane = effectiveLaneByAccount.get(targetPlayer.accountId) ?? targetPlayer.assignedLane
+  const laneEnemies = targetEffectiveLane > 0
+    ? enemies.filter(e => (effectiveLaneByAccount.get(e.accountId) ?? e.assignedLane) === targetEffectiveLane)
     : []
   const durationMin = Math.max(1, match.durationS / 60)
 

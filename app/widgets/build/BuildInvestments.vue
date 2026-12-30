@@ -19,8 +19,8 @@ withDefaults(
 )
 
 const SPIKE_MARKERS: MeterMarker[] = [
-  { pct: (INVESTMENT_SPIKE_4800 / INVESTMENT_MAX_TRACK_SOULS) * 100, label: 'Порог 4 800 (главный спайк)', accent: true },
-  { pct: (INVESTMENT_SPIKE_16000 / INVESTMENT_MAX_TRACK_SOULS) * 100, label: 'Порог 16 000' },
+  { pct: (INVESTMENT_SPIKE_4800 / INVESTMENT_MAX_TRACK_SOULS) * 100, accent: true },
+  { pct: (INVESTMENT_SPIKE_16000 / INVESTMENT_MAX_TRACK_SOULS) * 100 },
 ]
 
 const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [

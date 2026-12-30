@@ -1,5 +1,6 @@
 import type {
   EnemyHeroItemStatEntry,
+  HeroCounterStatEntry,
   ItemStatEntry,
   ItemWpaEntry,
   ItemWpaStateEntry,
@@ -12,9 +13,9 @@ import { SUMMARY_DAMAGE_SOURCE_NAMES } from '../constants/analysis-thresholds'
 import { clamp } from '../utils/math'
 
 const STATE_WIN_PROB_BUCKETS: Record<MatchContextSignals['economyState'], ReadonlySet<number>> = {
-  behind: new Set([10, 20, 30, 40]),
+  behind: new Set([10, 20, 30]),
   even: new Set([40, 50]),
-  ahead: new Set([50, 60, 70, 80]),
+  ahead: new Set([60, 70, 80]),
 }
 
 const DEFAULT_BAYES_PRIOR_K = 120
@@ -130,18 +131,72 @@ interface EmpiricalBayesMatchupResult {
 }
 
 /**
- * Computes threat-weighted Empirical Bayes matchup lift across the specific enemy lineup:
- *   p_hat_e = (wins_e + K * p_0) / (matches_e + K)
- *   vsDelta = sum(w_e * (p_hat_e - p_0))
- * Eliminates small-sample explosions AND prevents popular enemies from drowning out key threats.
+ * Estimates the hero's average item-level winrate against each enemy hero from bucketed rows,
+ * serving as a zero-extra-request baseline fallback when `heroCountersStats` is unavailable.
+ */
+export function computeEnemyBucketBaselineWr(
+  rows: EnemyHeroItemStatEntry[],
+): { byEnemy: Map<number, number>, heroOverallWr: number } {
+  const acc = new Map<number, { wins: number, matches: number, itemIds: Set<number> }>()
+  let totalWins = 0
+  let totalMatches = 0
+
+  for (const row of rows) {
+    if (row.matches <= 0 || row.enemyHeroId <= 0)
+      continue
+    const prev = acc.get(row.enemyHeroId) ?? {
+      wins: 0,
+      matches: 0,
+      itemIds: new Set<number>(),
+    }
+    prev.wins += row.wins
+    prev.matches += row.matches
+    prev.itemIds.add(row.itemId)
+    acc.set(row.enemyHeroId, prev)
+    totalWins += row.wins
+    totalMatches += row.matches
+  }
+
+  const heroOverallWr = totalMatches > 0
+    ? totalWins / totalMatches
+    : 0.5
+  const byEnemy = new Map<number, number>()
+  for (const [enemyHeroId, tot] of acc) {
+    // Only trust item-level average as enemy base-rate when >= 10 distinct items are observed
+    // (avoids self-cancellation when sparse buckets contain only 1-2 counter items)
+    if (tot.matches >= 100 && tot.itemIds.size >= 10) {
+      byEnemy.set(enemyHeroId, (tot.wins + 40 * heroOverallWr) / (tot.matches + 40))
+    }
+  }
+  return { byEnemy, heroOverallWr }
+}
+
+/**
+ * Computes threat-weighted Difference-in-Differences Empirical Bayes matchup lift:
+ *   p_expected(I, e) = clamp(p_0(I) + (p(H, e) - p(H)), 0.15, 0.85)
+ *   p_hat(I, e)      = (wins(I, e) + K * p_expected) / (matches(I, e) + K)
+ *   vsDelta          = sum(w_e * (p_hat(I, e) - p_expected(I, e)))
+ * Removes hero-vs-enemy base-rate confounding (Simpson's paradox) so proven counter-items
+ * against hard matchups receive positive lift rather than inheriting the enemy's counter WR.
  */
 export function computeEmpiricalBayesMatchupLift(params: {
   baseStat: ItemStatEntry | undefined
   perEnemyStats: Map<number, ItemStatEntry> | undefined
   enemyWeights: Map<number, number>
+  heroCounterByEnemy?: Map<number, HeroCounterStatEntry>
+  enemyBucketBaselineWr?: Map<number, number>
+  heroBaselineWr?: number
   priorStrengthK?: number
 }): EmpiricalBayesMatchupResult {
-  const { baseStat, perEnemyStats, enemyWeights, priorStrengthK = DEFAULT_BAYES_PRIOR_K } = params
+  const {
+    baseStat,
+    perEnemyStats,
+    enemyWeights,
+    heroCounterByEnemy,
+    enemyBucketBaselineWr,
+    heroBaselineWr,
+    priorStrengthK = DEFAULT_BAYES_PRIOR_K,
+  } = params
 
   if (!baseStat || baseStat.matches <= 0 || !perEnemyStats || perEnemyStats.size === 0) {
     return {
@@ -164,8 +219,21 @@ export function computeEmpiricalBayesMatchupLift(params: {
     if (!stat || stat.matches <= 0)
       continue
 
-    const shrunkWr = (stat.wins + priorStrengthK * p0) / (stat.matches + priorStrengthK)
-    const lift = shrunkWr - p0
+    const counterRow = heroCounterByEnemy?.get(enemyHeroId)
+    let baseRateOffset = 0
+    if (counterRow && counterRow.matches >= 25) {
+      const pHero = counterRow.heroWinRate || heroBaselineWr || 0.5
+      const pHeroEnemy = (counterRow.wins + 25 * pHero) / (counterRow.matches + 25)
+      baseRateOffset = pHeroEnemy - pHero
+    }
+    else if (enemyBucketBaselineWr?.has(enemyHeroId)) {
+      const pHero = heroBaselineWr ?? 0.5
+      baseRateOffset = enemyBucketBaselineWr.get(enemyHeroId)! - pHero
+    }
+
+    const pExpected = clamp(p0 + baseRateOffset, 0.15, 0.85)
+    const shrunkWr = (stat.wins + priorStrengthK * pExpected) / (stat.matches + priorStrengthK)
+    const lift = shrunkWr - pExpected
     deltaSum += weight * lift
     weightedWrSum += weight * shrunkWr
     coveredWeight += weight
@@ -285,10 +353,17 @@ export function buildStateConditionedWpaMap(params: {
 
     if (pooled) {
       const alpha = pooled.effectivePurchases / (pooled.effectivePurchases + priorEffPurchases)
-      // Recover overall SE consistent with overall.wpaLow so effectiveWpaLow is continuous as alpha -> 0
-      const overallSe = Math.max(0.25, (overall.wpa - overall.wpaLow - WPA_CONFOUNDER_MARGIN_PP) / 1.96)
+      // Prefer native upstream standard_error; fall back to recovering from wpaLow if absent
+      const overallSe = Math.max(
+        0.25,
+        overall.standardError ?? (overall.wpa - overall.wpaLow - WPA_CONFOUNDER_MARGIN_PP) / 1.96,
+      )
       const shrunkWpa = alpha * pooled.wpa + (1 - alpha) * overall.wpa
-      const shrunkSe = Math.hypot(alpha * pooled.se, (1 - alpha) * overallSe)
+      // Account for positive covariance Cov(X_state, X_overall) ~= Var(X_overall) since state is a subset of overall
+      const shrunkSe = Math.sqrt(
+        alpha * alpha * pooled.se * pooled.se
+        + (1 - alpha * alpha) * overallSe * overallSe,
+      )
       const effectiveWpaLow = shrunkWpa - 1.96 * shrunkSe - WPA_CONFOUNDER_MARGIN_PP
       result.set(itemId, {
         effectiveWpaLow: Number(effectiveWpaLow.toFixed(2)),

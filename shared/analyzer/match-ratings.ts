@@ -40,7 +40,6 @@ import {
   RATING_ROLE_WEIGHTS,
   RATING_SCORE_BASE,
   RATING_SCORE_SPREAD,
-  SAFE_TO_LEAVE_GRACE_S,
   SVP_MIN_SCORE,
   SVP_MIN_TEAM_DELTA,
 } from '../constants/analysis-thresholds'
@@ -58,6 +57,7 @@ import {
   interpolateSnapshotAtTime,
   resolveGuardianOutcome,
 } from './coaching-laning'
+import { isStandardShopItem, isStreetBrawlTier5Item } from './item-eligibility'
 import {
   buildOffMetaFlair,
   computePlayerOutgoingDamageMap,
@@ -193,14 +193,17 @@ export function computePlayerHardCcSecondsMap(match: NormalizedMatch): Map<numbe
 function computeBuildShares(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
-): { investTotal: number, vitalityShare: number, weaponShare: number } {
+): { investTotal: number, vitalityShare: number, weaponShare: number, spiritShare: number } {
   const invest = { weapon: 0, vitality: 0, spirit: 0 }
+  const seen = new Set<number>()
   for (const entry of player.items) {
-    if (entry.soldTimeS !== 0)
+    if (entry.soldTimeS !== 0 || seen.has(entry.itemId))
       continue
     const item = catalog.items[entry.itemId]
-    if (item?.shopable)
+    if (isStandardShopItem(item, 4) && !isStreetBrawlTier5Item(item)) {
+      seen.add(entry.itemId)
       invest[item.slotType] += item.cost
+    }
   }
   const investTotal = invest.weapon + invest.vitality + invest.spirit
   return {
@@ -210,6 +213,9 @@ function computeBuildShares(
       : 0,
     weaponShare: investTotal > 0
       ? invest.weapon / investTotal
+      : 0,
+    spiritShare: investTotal > 0
+      ? invest.spirit / investTotal
       : 0,
   }
 }
@@ -225,15 +231,17 @@ export function resolvePlayerRoleProfile(
   const hero = catalog.heroes[player.heroId]
   const kit = hero?.kit
   const heroType = hero?.heroType ?? null
-  const { investTotal, vitalityShare, weaponShare } = computeBuildShares(player, catalog)
+  const { investTotal, vitalityShare, weaponShare, spiritShare } = computeBuildShares(player, catalog)
 
-  if (investTotal >= 4800 && weaponShare >= 0.46)
-    return 'carry'
-  if (heroType === 'healer')
+  if (heroType === 'healer' && (investTotal < 9600 || (weaponShare < 0.5 && spiritShare < 0.55)))
     return 'support'
-  if (heroType === 'brawler' || (kit && kit.baseMaxHealth >= 700 && kit.hasHardCcKit))
+  if (heroType === 'brawler' && weaponShare < 0.56)
     return 'frontline'
-  const isCarryArchetype = heroType === 'marksman' || heroType === 'assassin'
+  if (investTotal >= 4800 && (weaponShare >= 0.46 || (spiritShare >= 0.5 && heroType !== 'healer')))
+    return 'carry'
+  if (kit && kit.baseMaxHealth >= 700 && kit.hasHardCcKit && vitalityShare >= 0.34)
+    return 'frontline'
+  const isCarryArchetype = heroType === 'marksman' || heroType === 'assassin' || heroType === 'mystic'
   if (vitalityShare >= 0.60 || (vitalityShare >= 0.48 && !isCarryArchetype))
     return 'frontline'
   if (isCarryArchetype)
@@ -243,13 +251,31 @@ export function resolvePlayerRoleProfile(
   return 'balanced'
 }
 
+function projectDeathPosNorm(
+  pos: { x: number, y: number } | null | undefined,
+  mapRadius: number,
+): { xNorm: number, yNorm: number } | null {
+  if (!pos)
+    return null
+  const rawX = (pos.x + mapRadius) / (2 * mapRadius)
+  const rawY = 1 - (pos.y + mapRadius) / (2 * mapRadius)
+  const dx = rawX - 0.5
+  const dy = rawY - 0.5
+  const dist = Math.hypot(dx, dy)
+  const scale = dist > 0.455 && dist > 0
+    ? 0.455 / dist
+    : 1
+  return { xNorm: 0.5 + dx * scale, yNorm: 0.5 + dy * scale }
+}
+
 function overlapsAllyObjectiveLoss(
   deathTimeS: number,
   deathDurationS: number,
   match: NormalizedMatch,
   playerTeam: 0 | 1,
+  deathPosNorm?: { xNorm: number, yNorm: number } | null,
 ): boolean {
-  if (overlapsEnemyMidBossKill(deathTimeS, deathDurationS, match, playerTeam))
+  if (overlapsEnemyMidBossKill(deathTimeS, deathDurationS, match, playerTeam, deathPosNorm))
     return true
 
   const respawnTimeS = deathTimeS + Math.max(15, deathDurationS)
@@ -310,7 +336,7 @@ function extractDeathMetrics(
       earlyDeaths += 1
     if (d.gameTimeS > MID_PHASE_CUTOFF_S)
       lateDeaths += 1
-    if (!isBrawlMode && overlapsAllyObjectiveLoss(d.gameTimeS, d.deathDurationS, match, player.team))
+    if (!isBrawlMode && overlapsAllyObjectiveLoss(d.gameTimeS, d.deathDurationS, match, player.team, projectDeathPosNorm(d.deathPos, mapRadius)))
       deathsBeforeEnemyObjective += 1
     if (isEnemyHalfBurstDeath(d, player.team, mapRadius, catalog.map?.teamCoreYNorm))
       burstDeathsEnemyHalf += 1
@@ -411,7 +437,7 @@ function extractAllPlayerMetrics(
     const teamSum = teamTotals[player.team]
     const lastSnap = player.statSnapshots?.at(-1)
     const { lobbyAvgUnspentSouls } = computeLobbyUnspentMedians(match, player.accountId, durationMin)
-    const { lostSouls: itemChurnLostSouls } = computeItemChurn(player, catalog, match.durationS)
+    const { lostSouls: itemChurnLostSouls } = computeItemChurn(player, catalog, match.durationS, match.unlockedSlotsByTeam?.[player.team])
     const deathStats = extractDeathMetrics(match, player, catalog, isBrawlMode)
     const laneStats = extractLaneMetricsForPlayer(match, player, catalog, canScoreLaning, effectiveLaneByAccount)
 
@@ -538,8 +564,8 @@ function computeBlendedZ(params: {
     ? -1
     : 1
   const zLobby = sign * computeRobustZ(value, lobbyValues, minScale)
-  const zLocal = teamDebias && teamValues.length >= 3
-    ? 0.55 * zLobby + 0.45 * (sign * computeRobustZ(value, teamValues, minScale))
+  const zLocal = teamDebias && teamValues.length >= 5
+    ? clamp((0.55 * zLobby + 0.45 * (sign * computeRobustZ(value, teamValues, minScale))) / 0.94, -3, 3)
     : zLobby
 
   if (benchmark && benchmarkMatches >= HERO_BENCHMARK_MIN_MATCHES && Number.isFinite(benchmark.avg)) {
@@ -561,8 +587,10 @@ function resolveActiveWeights(
   const base = { ...RATING_ROLE_WEIGHTS[roleProfile] }
   if (!canScoreLaning)
     base.laning = 0
-  if (isBrawlMode)
+  if (isBrawlMode) {
     base.objectives = 0
+    base.economy *= 0.45
+  }
 
   const sum = Object.values(base).reduce((s, w) => s + w, 0)
   if (sum <= 0)
@@ -675,6 +703,7 @@ function computeCombatPillarZ(
     benchmark: bench?.playerDamagePerMin,
     benchmarkMatches: bench?.matches,
     fallbackCv: HERO_BENCHMARK_FALLBACK_CV.playerDamagePerMin,
+    teamDebias: true,
   })
   const dpsZ = computeBlendedZ({
     value: row.metrics.damagePerSoul,
@@ -685,13 +714,18 @@ function computeCombatPillarZ(
     benchmarkMatches: bench?.matches,
     fallbackCv: HERO_BENCHMARK_FALLBACK_CV.damagePerSoul,
   })
-  const kpZ = computeRobustZ(
+  const rawKpZ = computeRobustZ(
     row.metrics.killParticipationPct,
     allRows.map(r => r.metrics.killParticipationPct),
     MIN_SCALES.killParticipationPct,
   )
+  // Protect dedicated split-pushers carrying team objective pressure from unfair KP penalties
+  const isStrongObjectivePusher = row.metrics.bossDamageSharePct >= 30 && row.bossDamagePerMin >= 150
+  const kpZ = isStrongObjectivePusher && rawKpZ < -0.35
+    ? -0.35
+    : rawKpZ
   return {
-    z: clamp(dmgZ * 0.50 + dpsZ * 0.25 + kpZ * 0.25, -2.8, 2.8),
+    z: clamp((dmgZ * 0.50 + dpsZ * 0.25 + kpZ * 0.25) / 0.88, -2.8, 2.8),
     dmgZ,
     dpsZ,
     kpZ,
@@ -742,8 +776,20 @@ function computeUtilityPillarZ(
     fallbackCv: HERO_BENCHMARK_FALLBACK_CV.healPreventedPerMin,
   })
 
+  // Role-adapted sub-weights + sub-pillar variance renormalization so supports/tanks match carry SD
+  let raw: number
+  if (row.roleProfile === 'support') {
+    raw = healZ * 0.36 + barrierZ * 0.16 + ccZ * 0.28 + mitZ * 0.10 + antiHealZ * 0.10
+  }
+  else if (row.roleProfile === 'frontline') {
+    raw = mitZ * 0.38 + ccZ * 0.36 + antiHealZ * 0.14 + barrierZ * 0.08 + healZ * 0.04
+  }
+  else {
+    raw = ccZ * 0.34 + mitZ * 0.26 + antiHealZ * 0.18 + healZ * 0.14 + barrierZ * 0.08
+  }
+
   return {
-    z: clamp(ccZ * 0.32 + healZ * 0.22 + barrierZ * 0.08 + mitZ * 0.24 + antiHealZ * 0.14, -2.8, 2.8),
+    z: clamp(raw / 0.68, -2.8, 2.8),
     ccZ,
     healZ,
     barrierZ,
@@ -793,6 +839,7 @@ function computeSurvivalPillarZ(
   allRows: RawPlayerExtracted[],
   teamRows: RawPlayerExtracted[],
   bench: HeroRoleBenchmark | undefined,
+  durationS: number,
 ): {
   z: number
   deadTimeZ: number
@@ -821,32 +868,46 @@ function computeSurvivalPillarZ(
     teamDebias: true,
     invert: true,
   })
-  const lateDeathsZ = -computeRobustZ(
-    row.metrics.lateDeaths,
-    allRows.map(r => r.metrics.lateDeaths),
-    MIN_SCALES.lateDeaths,
-  )
+  const hasLatePhase = durationS > 1200
+  const lateDeathsZ = hasLatePhase
+    ? -computeRobustZ(
+        row.metrics.lateDeaths,
+        allRows.map(r => r.metrics.lateDeaths),
+        MIN_SCALES.lateDeaths,
+      )
+    : 0
   const goldLossZ = -computeRobustZ(
     row.goldDeathLossPerMin,
     allRows.map(r => r.goldDeathLossPerMin),
     MIN_SCALES.goldDeathLossPerMin,
   )
-  // Center pre-objective deaths against lobby median so normal losses do not incur a systematic negative mean bias
-  const preObjZ = -computeRobustZ(
-    row.metrics.deathsBeforeEnemyObjective,
-    allRows.map(r => r.metrics.deathsBeforeEnemyObjective),
-    MIN_SCALES.preObjDeaths,
-  )
+  const preObjZ = computeBlendedZ({
+    value: row.metrics.deathsBeforeEnemyObjective,
+    lobbyValues: allRows.map(r => r.metrics.deathsBeforeEnemyObjective),
+    teamValues: teamRows.map(r => r.metrics.deathsBeforeEnemyObjective),
+    minScale: MIN_SCALES.preObjDeaths,
+    teamDebias: true,
+    invert: true,
+  })
   const burstPenalty = row.metrics.burstDeathsEnemyHalf >= 2
     ? -Math.min(0.8, (row.metrics.burstDeathsEnemyHalf - 1) * 0.35)
     : 0
 
+  const rawZ = hasLatePhase
+    ? deadTimeZ * 0.40 + deathsRateZ * 0.24 + lateDeathsZ * 0.14 + goldLossZ * 0.10 + preObjZ * 0.12 + burstPenalty * 0.25
+    : deadTimeZ * 0.46 + deathsRateZ * 0.30 + goldLossZ * 0.10 + preObjZ * 0.14 + burstPenalty * 0.25
+
+  // AFK guard: players sitting inactive in base with 0 deaths must not earn free +2 sigma survival
+  const isLikelyAfk = row.player.deaths === 0
+    && row.metrics.playerDamagePerMin < 120
+    && row.metrics.soulsPerMin < 350
+    && durationS >= 600
+  const z = isLikelyAfk
+    ? Math.min(0, rawZ)
+    : clamp(rawZ, -2.8, 2.8)
+
   return {
-    z: clamp(
-      deadTimeZ * 0.40 + deathsRateZ * 0.24 + lateDeathsZ * 0.14 + goldLossZ * 0.10 + preObjZ * 0.12 + burstPenalty * 0.25,
-      -2.8,
-      2.8,
-    ),
+    z,
     deadTimeZ,
     deathsRateZ,
     lateDeathsZ,
@@ -983,11 +1044,12 @@ function classifyAbandons(
   if (earliestAbandonS === null)
     return { earliestAbandonS, kindByAccount }
 
+  const PRIMARY_LEAVER_SIMULTANEOUS_S = 5
   for (const row of rows) {
     const t = row.abandonMatchTimeS
     if (t === null || durationS - t <= ABANDON_FINAL_BUFFER_S)
       continue
-    const isPrimary = t <= earliestAbandonS + SAFE_TO_LEAVE_GRACE_S
+    const isPrimary = t <= earliestAbandonS + PRIMARY_LEAVER_SIMULTANEOUS_S
     kindByAccount.set(row.player.accountId, isPrimary ? 'leaver' : 'left_safe')
   }
   return { earliestAbandonS, kindByAccount }
@@ -1189,7 +1251,7 @@ function assignMvpAndSvp(
   abandons: AbandonClassification,
 ): { mvpAccountId: number | null, svpAccountId: number | null } {
   const winners = [...teamRatings[winningTeam]]
-    .filter(r => abandons.kindByAccount.get(r.accountId) !== 'leaver')
+    .filter(r => !abandons.kindByAccount.has(r.accountId))
     .sort((a, b) => b.score - a.score)
   let mvpAccountId: number | null = null
   if (winners[0] && winners[0].score >= MVP_MIN_SCORE) {
@@ -1201,7 +1263,7 @@ function assignMvpAndSvp(
     ? 1
     : 0
   const losers = [...teamRatings[losingTeam]]
-    .filter(r => abandons.kindByAccount.get(r.accountId) !== 'leaver')
+    .filter(r => !abandons.kindByAccount.has(r.accountId))
     .sort((a, b) => b.score - a.score)
   let svpAccountId: number | null = null
   if (losers[0] && (losers[0].score >= SVP_MIN_SCORE || losers[0].teamMedianDelta >= SVP_MIN_TEAM_DELTA)) {
@@ -1323,9 +1385,17 @@ function assignMatchVerdicts(params: {
     0: ratings.filter(r => r.team === 0),
     1: ratings.filter(r => r.team === 1),
   }
+  const activeTeamScores = (team: 0 | 1) => {
+    const active = teamRatings[team]
+      .filter(r => !abandons.kindByAccount.has(r.accountId))
+      .map(r => r.score)
+    return active.length >= 2
+      ? active
+      : teamRatings[team].map(r => r.score)
+  }
   const teamMedians: Record<0 | 1, number> = {
-    0: computeMedian(teamRatings[0].map(r => r.score)),
-    1: computeMedian(teamRatings[1].map(r => r.score)),
+    0: computeMedian(activeTeamScores(0)),
+    1: computeMedian(activeTeamScores(1)),
   }
 
   for (const r of ratings)
@@ -1383,13 +1453,18 @@ export function computeMatchPlayerRatings(params: {
     hardCcBySlot,
     effectiveLaneByAccount,
   )
+  const abandons = classifyAbandons(allRows, match.durationS)
+  // Exclude abandoned players from lobby/team reference distributions so leavers do not skew z-scores
+  const activeLobbyRows = allRows.filter(r => !abandons.kindByAccount.has(r.player.accountId))
+  const refLobbyRows = activeLobbyRows.length >= 4
+    ? activeLobbyRows
+    : allRows
   const rowsByTeam: Record<0 | 1, RawPlayerExtracted[]> = {
-    0: allRows.filter(r => r.player.team === 0),
-    1: allRows.filter(r => r.player.team === 1),
+    0: refLobbyRows.filter(r => r.player.team === 0),
+    1: refLobbyRows.filter(r => r.player.team === 1),
   }
   const rowsByAccount = new Map(allRows.map(r => [r.player.accountId, r]))
   const attributionByAccount = new Map<number, PlayerRatingAttribution>()
-  const abandons = classifyAbandons(allRows, match.durationS)
   let usedHeroBenchmarks = false
 
   const ratings: PlayerPerformanceRating[] = allRows.map((row) => {
@@ -1398,12 +1473,12 @@ export function computeMatchPlayerRatings(params: {
       usedHeroBenchmarks = true
 
     const teamRows = rowsByTeam[row.player.team]
-    const laningRes = computeLaningPillarZ(row, allRows, canScoreLaning)
-    const economyRes = computeEconomyPillarZ(row, allRows, teamRows, bench, isBrawlMode)
-    const combatRes = computeCombatPillarZ(row, allRows, teamRows, bench)
-    const utilityRes = computeUtilityPillarZ(row, allRows, teamRows, bench)
-    const objectivesRes = computeObjectivesPillarZ(row, allRows, teamRows, bench, isBrawlMode)
-    const survivalRes = computeSurvivalPillarZ(row, allRows, teamRows, bench)
+    const laningRes = computeLaningPillarZ(row, refLobbyRows, canScoreLaning)
+    const economyRes = computeEconomyPillarZ(row, refLobbyRows, teamRows, bench, isBrawlMode)
+    const combatRes = computeCombatPillarZ(row, refLobbyRows, teamRows, bench)
+    const utilityRes = computeUtilityPillarZ(row, refLobbyRows, teamRows, bench)
+    const objectivesRes = computeObjectivesPillarZ(row, refLobbyRows, teamRows, bench, isBrawlMode)
+    const survivalRes = computeSurvivalPillarZ(row, refLobbyRows, teamRows, bench, match.durationS)
 
     const pillarZ: Record<PlayerRatingPillarKey, number | null> = {
       laning: laningRes.z,
@@ -1483,8 +1558,13 @@ export function computeMatchPlayerRatings(params: {
 
     const zNorm = clamp(zComposite / compScale, -2.8, 2.8)
     let score = Math.round(clamp(RATING_SCORE_BASE + RATING_SCORE_SPREAD * zNorm, 10, 99))
-    if (abandons.kindByAccount.get(row.player.accountId) === 'leaver')
+    const abandonKind = abandons.kindByAccount.get(row.player.accountId)
+    if (abandonKind === 'leaver')
       score = Math.min(score, 32)
+    const rawFactors = buildRatingFactors(row, pillarZ, attribution)
+    const factors = abandonKind === 'leaver'
+      ? rawFactors.filter(f => !(f.pillar === 'survival' && f.direction === 'positive'))
+      : rawFactors
 
     return {
       accountId: row.player.accountId,
@@ -1499,7 +1579,7 @@ export function computeMatchPlayerRatings(params: {
       abandonMatchTimeS: row.abandonMatchTimeS,
       isRuiner: false,
       ruinReasons: [],
-      factors: buildRatingFactors(row, pillarZ, attribution),
+      factors,
       metrics: row.metrics,
     }
   })

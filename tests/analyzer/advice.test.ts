@@ -154,8 +154,8 @@ describe('unified advice engine (advice.ts)', () => {
 
     const spike = insights.find(i => i.id === 'spike-4800-weapon')
     expect(spike).toBeDefined()
-    expect(spike!.detail).toContain('+46%')
-    expect(spike!.detail).toContain('(+28%)')
+    expect(spike!.detail).toContain('+49%')
+    expect(spike!.detail).toContain('(+29%)')
     expect(spike!.detail).not.toContain('+100%')
 
     const antiHeal = insights.find(i => i.id === 'anti-heal')

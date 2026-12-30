@@ -7,6 +7,7 @@ import {
   combineMultiplicativeResists,
   computeAdditiveShredDpsGainPct,
   computeEffectiveHp,
+  computeResistIgnoreDpsGainPct,
   deriveHeroKitProfile,
   extractItemCombatStats,
 } from '../../shared/analyzer/item-stats'
@@ -276,5 +277,32 @@ describe('deriveHeroKitProfile and hero trait classification', () => {
       componentClasses: [],
     }
     expect(getItemTags(plainHpItem)).not.toContain('sustain_source')
+  })
+
+  it('preserves signed negative resists/HP penalties, caps multiplicative resist at 85%, and models AP Rounds resist-ignore separately', () => {
+    const glassCannon = extractItemCombatStats({
+      class_name: 'upgrade_glass_cannon',
+      properties: {
+        BonusBaseHealth: { value: '-15' },
+        BulletResist: { value: '-10' },
+      },
+    })
+    expect(glassCannon.bonusBaseHealthPct).toBe(-15)
+    expect(glassCannon.bulletResist).toBe(-10)
+
+    // Resist cap aligned with Deadlock's 85% effective ceiling
+    expect(combineMultiplicativeResists([60, 60, 60])).toBeLessThanOrEqual(85)
+
+    // Armor Piercing Rounds ignores enemy bullet resist (0% DPS gain vs 0% armor, positive vs stacked armor)
+    const apRounds = extractItemCombatStats({
+      class_name: 'upgrade_aprounds',
+      properties: {
+        ProcChance: { value: '60' },
+      },
+    })
+    expect(apRounds.bulletShredPct).toBe(0)
+    expect(apRounds.bulletResistIgnorePct).toBeGreaterThan(0)
+    expect(computeResistIgnoreDpsGainPct(0, 60)).toBe(0)
+    expect(computeResistIgnoreDpsGainPct(40, 60)).toBeGreaterThan(30)
   })
 })

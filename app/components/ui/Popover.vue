@@ -268,8 +268,6 @@ watch(isOpen, (open) => {
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-popover);
 
-    @include focus-ring;
-
     &::before {
       content: '';
       position: absolute;

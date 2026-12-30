@@ -2,11 +2,9 @@
 import type {
   MatchBuildAnalysis,
   PlayerPerformanceRating,
-  PlayerRatingPillarKey,
 } from '~~/shared/types/deadlock'
 import { ChefHat } from '@lucide/vue'
 import {
-  formatPillarLabel,
   formatRoleLabel,
   formatSoulsExact,
   formatVerdictLabel,
@@ -31,36 +29,7 @@ const props = withDefaults(
   },
 )
 
-const PILLAR_ORDER: readonly PlayerRatingPillarKey[] = [
-  'combat',
-  'economy',
-  'laning',
-  'objectives',
-  'survival',
-  'utility',
-]
-
 const primaryVerdict = computed(() => resolvePrimaryVerdict(props.rating ?? undefined))
-
-const activePillars = computed(() => {
-  if (!props.rating)
-    return []
-  return PILLAR_ORDER
-    .map(key => ({
-      key,
-      label: formatPillarLabel(key),
-      score: props.rating!.pillars[key],
-    }))
-    .filter((entry): entry is { key: PlayerRatingPillarKey, label: string, score: number } => entry.score !== null)
-})
-
-function pillarTone(score: number): 'vitality' | 'weapon' | 'danger' {
-  if (score >= 70)
-    return 'vitality'
-  if (score >= 48)
-    return 'weapon'
-  return 'danger'
-}
 
 const archetypeSummary = computed(() => {
   const flair = props.analysis.offMetaFlair
@@ -181,26 +150,16 @@ const rankSampleSub = computed(() => {
         {{ archetypeSummary }}
       </p>
 
-      <!-- 6-Pillar Rating Breakdown with Striped Engraved Gauges -->
+      <!-- Compact Match Rating Summary (detailed pillar breakdown lives in Overview) -->
       <section v-if="rating" class="match-hero-dossier__rating-block" aria-label="Оценка матча">
         <div class="match-hero-dossier__rating-head">
-          <span class="match-hero-dossier__rating-lbl">Оценка матча</span>
+          <span class="match-hero-dossier__rating-lbl">Оценка в лобби</span>
           <strong class="match-hero-dossier__rating-score">{{ rating.score }} / 99</strong>
         </div>
         <p class="match-hero-dossier__rating-role">
           {{ formatRoleLabel(rating.roleProfile) }}
-          · {{ rating.teamMedianDelta >= 0 ? '+' : '' }}{{ rating.teamMedianDelta }} от медианы
+          · {{ rating.teamMedianDelta >= 0 ? '+' : '' }}{{ rating.teamMedianDelta }} от медианы команды
         </p>
-
-        <ul v-if="activePillars.length > 0" class="match-hero-dossier__pillars">
-          <li v-for="p in activePillars" :key="p.key" class="match-hero-dossier__pillar">
-            <div class="match-hero-dossier__pillar-row">
-              <span>{{ p.label }}</span>
-              <strong>{{ p.score }}</strong>
-            </div>
-            <UiMeter :value="p.score" :tone="pillarTone(p.score)" height="xs" striped />
-          </li>
-        </ul>
       </section>
 
       <!-- Ledger Block: Build Efficiency & EHP -->
@@ -443,39 +402,6 @@ const rankSampleSub = computed(() => {
     font-size: var(--text-2xs);
     line-height: 1.3;
     color: var(--color-text-muted);
-    padding-bottom: var(--space-2xs);
-    border-bottom: 1px solid var(--color-border-subtle);
-  }
-
-  &__pillars {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-xs) var(--space-sm);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  &__pillar {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  &__pillar-row {
-    @include tabular-nums;
-
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3xs);
-    font-size: var(--text-2xs);
-    color: var(--color-text-secondary);
-
-    strong {
-      font-weight: 600;
-      color: var(--color-text-primary);
-    }
   }
 
   &__build-block {

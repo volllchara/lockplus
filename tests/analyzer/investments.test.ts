@@ -40,9 +40,9 @@ describe('investments', () => {
     const at3200 = evaluateInvestmentBonus(DEFAULT_HERO_COST_BONUSES.weapon, 3200)
     const at4800 = evaluateInvestmentBonus(DEFAULT_HERO_COST_BONUSES.weapon, 4800)
 
-    expect(at3200.bonus).toBe(18)
-    expect(at4800.bonus).toBe(46)
-    expect(at4800.bonus - at3200.bonus).toBe(28)
+    expect(at3200.bonus).toBe(20)
+    expect(at4800.bonus).toBe(49)
+    expect(at4800.bonus - at3200.bonus).toBe(29)
 
     const summary = summarizeBuildInvestments(
       [
@@ -55,7 +55,7 @@ describe('investments', () => {
 
     expect(summary.weapon.hitSpike4800).toBe(true)
     expect(summary.weapon.inDeadZoneBefore4800).toBe(false)
-    expect(summary.weapon.spike4800Bonus).toBe(46)
+    expect(summary.weapon.spike4800Bonus).toBe(49)
     expect(summary.vitality.spike4800Bonus).toBe(38)
     expect(summary.spirit.hitSpike4800).toBe(false)
     expect(summary.spirit.inDeadZoneBefore4800).toBe(true)

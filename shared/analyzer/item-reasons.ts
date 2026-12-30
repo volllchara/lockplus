@@ -10,6 +10,12 @@ import { INVESTMENT_SPIKE_4800 } from '../constants/analysis-thresholds'
 import { formatCountRu } from '../utils/pluralize'
 import { COUNTER_KEYS } from './optimizer'
 
+const SLOT_LABELS_RU: Record<ItemSlotType, string> = {
+  weapon: 'Оружие',
+  vitality: 'Живучесть',
+  spirit: 'Мистика',
+}
+
 export function classifyStageByTierOrTime(
   tier: number,
   timeS: number | null,
@@ -26,7 +32,7 @@ export function classifyStageByTierOrTime(
   }
   if (tier <= 1)
     return 'early'
-  if (tier <= 2)
+  if (tier <= 3)
     return 'mid'
   return 'late'
 }
@@ -43,9 +49,12 @@ export function classifySlotRole(
       maxCounterDrive = drive
   }
 
-  if (cand.pickRate >= 0.45 && maxCounterDrive < 0.65)
+  // Allow popular counter items (e.g. Toxic Bullets, Spirit Shielding) to keep 'counter' role when threat is strong
+  if (maxCounterDrive >= 0.48)
+    return 'counter'
+  if (cand.pickRate >= 0.45 && maxCounterDrive < 0.48)
     return 'core'
-  if (maxCounterDrive >= 0.4)
+  if (maxCounterDrive >= 0.38)
     return 'counter'
 
   const slotInv = recInvestments[cand.item.slotType]
@@ -107,10 +116,10 @@ function resolveWpaStateHint(cand: CandidateItem, threat: ThreatProfile): string
 function buildStatisticalProofReason(cand: CandidateItem, threat: ThreatProfile): string | null {
   if (cand.topCounteredEnemy && cand.topCounteredEnemy.liftPct >= 1.4)
     return `Сильно против ${cand.topCounteredEnemy.heroName} (+${cand.topCounteredEnemy.liftPct.toFixed(1)}% WR)`
-  if (cand.wpaLow !== null && cand.wpaLow >= 0.4)
-    return `+${cand.wpaLow.toFixed(1)} pp WPA (${resolveWpaStateHint(cand, threat)})`
   if (cand.matchupWinRate !== null && cand.metaWinRate !== null && cand.matchupWinRate - cand.metaWinRate >= 1.2)
     return `+${(cand.matchupWinRate - cand.metaWinRate).toFixed(1)}% WR против пика`
+  if (cand.wpaLow !== null && cand.wpaLow >= 0.4)
+    return `+${cand.wpaLow.toFixed(1)}% WPA (${resolveWpaStateHint(cand, threat)})`
   if (cand.flowDelta !== null && cand.flowDelta >= 1.0)
     return `+${cand.flowDelta.toFixed(1)}% к винрейту`
   return null
@@ -124,9 +133,9 @@ export function buildItemReasons(
 ): string[] {
   const reasons: string[] = []
   const proofReason = buildStatisticalProofReason(cand, threat)
+  const counterReasons = buildCounterReasons(cand, threat)
 
-  if (role === 'counter') {
-    const counterReasons = buildCounterReasons(cand, threat)
+  if (role === 'counter' || (role === 'core' && counterReasons.length > 0)) {
     reasons.push(...counterReasons.slice(0, proofReason
       ? 1
       : 2))
@@ -134,17 +143,16 @@ export function buildItemReasons(
 
   if (role === 'investment') {
     const inv = recInvestments[cand.item.slotType]
-    reasons.push(`Закрывает 4.8k ${cand.item.slotType.toUpperCase()} (+${inv.spike4800Bonus}${inv.bonusUnit})`)
+    reasons.push(`Закрывает спайк 4.8k (${SLOT_LABELS_RU[cand.item.slotType]}: +${inv.spike4800Bonus}${inv.bonusUnit})`)
   }
 
   if (proofReason)
     reasons.push(proofReason)
 
   if (reasons.length === 0) {
-    const pickPct = Math.round(cand.pickRate * 100)
-    reasons.push(pickPct >= 30
-      ? `Кор-слот (${pickPct}% пик)`
-      : 'Усиливает основную ветку')
+    reasons.push(cand.pickRate >= 0.3
+      ? `Ключевой слот ветки "${SLOT_LABELS_RU[cand.item.slotType]}"`
+      : `Усиливает ветку "${SLOT_LABELS_RU[cand.item.slotType]}"`)
   }
 
   return reasons

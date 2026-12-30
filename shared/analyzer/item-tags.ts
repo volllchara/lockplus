@@ -369,8 +369,9 @@ function deriveUtilityTagsFromStats(
     addWeight(weights, 'anti_cc', clamp(0.48 + stats.statusResist / 65, 0.58, 0.92))
   }
 
-  if (stats.bulletShredPct >= 6) {
-    addWeight(weights, 'bullet_shred', clamp(0.52 + stats.bulletShredPct / 28, 0.6, 1.0))
+  const effectiveBulletShred = Math.max(stats.bulletShredPct, stats.bulletResistIgnorePct ?? 0)
+  if (effectiveBulletShred >= 6) {
+    addWeight(weights, 'bullet_shred', clamp(0.52 + effectiveBulletShred / 28, 0.6, 1.0))
   }
   if (stats.spiritShredPct >= 6) {
     addWeight(weights, 'spirit_shred', clamp(0.52 + stats.spiritShredPct / 28, 0.6, 1.0))

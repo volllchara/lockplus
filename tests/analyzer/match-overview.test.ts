@@ -301,6 +301,135 @@ describe('buildMatchOverview', () => {
     expect(overview.teams[1].flexSlotDeficitMin).toBe(10)
     expect(overview.lanes).toHaveLength(3)
     expect(overview.rootCausesByTeam[1].some(c => c.category === 'mid_boss' || c.category === 'objectives')).toBe(true)
+
+    // Winner (Team 0) lost laning but won via comeback -> must show positive win factors, NEVER laning-deficit
+    const winnerFactors = overview.rootCausesByTeam[0]
+    expect(winnerFactors.length).toBeGreaterThan(0)
+    expect(winnerFactors.some(c => c.id === 'laning-deficit' || c.title.includes('Проигранная'))).toBe(false)
+    expect(winnerFactors.some(c => c.category === 'turning_point' && c.metricLabel.startsWith('+'))).toBe(true)
+    expect(winnerFactors.some(c => c.category === 'mid_boss' || c.category === 'objectives')).toBe(true)
+  })
+
+  it('produces positive combat, economy, and objective win factors for comeback winner without leaking deficits', () => {
+    const players: MatchPlayer[] = []
+    const lanes = [1, 1, 3, 3, 4, 4]
+    for (let i = 0; i < 6; i++) {
+      // Team 0 loses laning (-4800 total at 9m), then dominates economy, objectives, Hard CC, and tavern time
+      const winner = makePlayer(i + 1, 0, lanes[i]!, [
+        [0, 0],
+        [540, 7200],
+        [900, 14000],
+        [1200, 26000],
+        [1800, 42000],
+      ])
+      winner.totals.bossDamage = 9000
+      winner.statSnapshots![winner.statSnapshots!.length - 1]!.goldLaneCreep = 18000
+      winner.deathDetails = [
+        {
+          gameTimeS: 600,
+          timeToKillS: 5,
+          killerSlot: 7,
+          deathDurationS: 25,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+      ]
+      players.push(winner)
+
+      const loser = makePlayer(i + 7, 1, lanes[i]!, [
+        [0, 0],
+        [540, 8000],
+        [900, 13000],
+        [1200, 19000],
+        [1800, 32000],
+      ])
+      loser.totals.bossDamage = 3000
+      loser.statSnapshots![loser.statSnapshots!.length - 1]!.goldLaneCreep = 12000
+      loser.deathDetails = [
+        {
+          gameTimeS: 1250,
+          timeToKillS: 3,
+          killerSlot: 1,
+          deathDurationS: 60,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+        {
+          gameTimeS: 1500,
+          timeToKillS: 3,
+          killerSlot: 1,
+          deathDurationS: 65,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+      ]
+      players.push(loser)
+    }
+
+    const match: NormalizedMatch = {
+      matchId: 6003,
+      durationS: 1800,
+      startTime: 1735000000,
+      winningTeam: 0,
+      gameMode: 1,
+      matchMode: 4,
+      averageBadge: 71,
+      unlockedSlotsByTeam: [12, 9],
+      objectives: [
+        {
+          team: 1,
+          objectiveId: 5,
+          kind: 'walker',
+          lane: 1,
+          destroyedTimeS: 1000,
+          firstDamageTimeS: 960,
+          playerDamage: 8000,
+          creepDamage: 1000,
+        },
+        {
+          team: 1,
+          objectiveId: 7,
+          kind: 'walker',
+          lane: 3,
+          destroyedTimeS: 1100,
+          firstDamageTimeS: 1050,
+          playerDamage: 8000,
+          creepDamage: 1000,
+        },
+      ],
+      midBoss: [
+        { teamKilled: 0, teamClaimed: 0, destroyedTimeS: 1300 },
+        { teamKilled: 0, teamClaimed: 0, destroyedTimeS: 1650 },
+      ],
+      players,
+      damageMatrix: [
+        {
+          dealerSlot: 1,
+          sources: [
+            {
+              sourceName: 'Citadel_Graph_CrowdControl_Stun',
+              statType: 0,
+              targets: [
+                { targetSlot: 7, finalValue: 80 },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const overview = buildMatchOverview({
+      match,
+      catalog: makeCatalog(),
+    })
+
+    const winFactors = overview.rootCausesByTeam[0]
+    expect(winFactors.length).toBeGreaterThanOrEqual(3)
+    expect(winFactors.some(c => c.id === 'laning-deficit' || c.title.includes('Проигранная'))).toBe(false)
+    expect(winFactors.some(c => c.category === 'mid_boss' && c.metricLabel.startsWith('2:0'))).toBe(true)
+    expect(winFactors.some(c => c.category === 'objectives' || c.category === 'economy' || c.category === 'combat')).toBe(true)
+
+    // Loser (Team 1) retains deficit causes
+    const loseFactors = overview.rootCausesByTeam[1]
+    expect(loseFactors.some(c => c.id === 'mid-boss')).toBe(true)
+    expect(loseFactors.some(c => c.id === 'laning-deficit')).toBe(false)
   })
 
   it('cleanly omits lanes, Flex-slots, and structure events in Street Brawl', () => {
@@ -349,5 +478,6 @@ describe('buildMatchOverview', () => {
     expect(overview.lanes).toEqual([])
     expect(overview.events).toEqual([])
     expect(overview.rootCausesByTeam[0].every(c => c.category !== 'laning' && c.category !== 'objectives' && c.category !== 'mid_boss')).toBe(true)
+    expect(overview.rootCausesByTeam[1].every(c => c.category !== 'laning' && c.category !== 'objectives' && c.category !== 'mid_boss')).toBe(true)
   })
 })

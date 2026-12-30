@@ -7,6 +7,8 @@ import type {
   MatchOverviewSummary,
   MatchRosterResponse,
 } from '~~/shared/types/deadlock'
+import { computeEffectiveLaneMap } from '~~/shared/analyzer/coaching-laning'
+import { isStandardShopItem } from '~~/shared/analyzer/item-eligibility'
 import { buildMatchOverviewInteractions } from '~~/shared/analyzer/match-interactions'
 import { buildMatchOverview } from '~~/shared/analyzer/match-overview'
 import {
@@ -40,7 +42,11 @@ const replayCache = new BoundedTtlCache<MatchOverviewInteractions>(24)
 const analysisCache = new BoundedTtlCache<MatchBuildAnalysis>(48)
 const inFlightAnalyses = new CancellableInFlightMap<MatchBuildAnalysis>()
 
-function buildPopularItemsFallback(hero: CatalogHero | undefined): ItemStatEntry[] {
+function buildPopularItemsFallback(
+  hero: CatalogHero | undefined,
+  itemsById: Record<number, import('~~/shared/types/deadlock').CatalogItem>,
+  maxAllowedTier: number,
+): ItemStatEntry[] {
   if (!hero?.popularItems)
     return []
   const byId = new Map<number, { pickPct: number, winratePct: number, avgBuyTimeS: number }>()
@@ -52,6 +58,8 @@ function buildPopularItemsFallback(hero: CatalogHero | undefined): ItemStatEntry
 
   for (const [list, buyTimeS] of buckets) {
     for (const entry of list) {
+      if (!isStandardShopItem(itemsById[entry.itemId], maxAllowedTier))
+        continue
       const prev = byId.get(entry.itemId)
       if (!prev || entry.pickPct > prev.pickPct) {
         byId.set(entry.itemId, {
@@ -163,7 +171,13 @@ export async function loadMatchRosterAndOverview(
         assists: p.assists,
         netWorth: p.netWorth,
         lastHits: p.lastHits,
-        itemCount: p.items.filter(i => i.soldTimeS === 0 && catalog.items[i.itemId]?.shopable).length,
+        itemCount: new Set(
+          p.items
+            .filter(i => i.soldTimeS === 0 && isStandardShopItem(catalog.items[i.itemId], match.gameMode === 4
+              ? 5
+              : 4))
+            .map(i => i.itemId),
+        ).size,
         hero: {
           id: hero.id,
           name: hero.name,
@@ -247,14 +261,16 @@ export async function loadMatchBuildAnalysis(
 
       const enemies = match.players.filter(p => p.team !== targetPlayer.team)
       const enemyHeroIds = enemies.map(p => p.heroId)
-      const laneEnemyHeroIds = targetPlayer.assignedLane > 0
+      const effectiveLaneByAccount = computeEffectiveLaneMap(match)
+      const targetLane = effectiveLaneByAccount.get(targetPlayer.accountId) ?? targetPlayer.assignedLane
+      const laneEnemyHeroIds = targetLane > 0
         ? enemies
-            .filter(p => p.assignedLane === targetPlayer.assignedLane)
+            .filter(p => (effectiveLaneByAccount.get(p.accountId) ?? p.assignedLane) === targetLane)
             .map(p => p.heroId)
         : []
-      const laneAllyHeroIds = targetPlayer.assignedLane > 0
+      const laneAllyHeroIds = targetLane > 0
         ? match.players
-            .filter(p => p.team === targetPlayer.team && p.assignedLane === targetPlayer.assignedLane)
+            .filter(p => p.team === targetPlayer.team && (effectiveLaneByAccount.get(p.accountId) ?? p.assignedLane) === targetLane)
             .map(p => p.heroId)
         : []
 
@@ -278,8 +294,11 @@ export async function loadMatchBuildAnalysis(
       ])
 
       const usedPopularFallback = analytics.baselineStats.length === 0
+      const maxAllowedTier = match.gameMode === 4
+        ? 5
+        : 4
       const baselineItemStats = usedPopularFallback
-        ? buildPopularItemsFallback(catalog.heroes[targetPlayer.heroId])
+        ? buildPopularItemsFallback(catalog.heroes[targetPlayer.heroId], catalog.items, maxAllowedTier)
         : analytics.baselineStats
 
       const result = analyzeMatchBuild({
@@ -301,6 +320,7 @@ export async function loadMatchBuildAnalysis(
         buffAnalytics: analytics.buffAnalytics,
         metricsBenchmarks: analytics.metricsBenchmarks,
         laneMatchupBenchmark: analytics.laneMatchupBenchmark,
+        heroCounterStats: analytics.heroCounterStats,
         playerBaseline,
         minBadgeUsed: analytics.effectiveMinBadge,
         rankTierExpanded: analytics.rankTierExpanded,

@@ -79,7 +79,7 @@ export function combineMultiplicativeResists(resistsPct: number[]): number {
     remaining *= (1 - clamped)
   }
   const combined = (1 - remaining) * 100
-  return Number(Math.max(-50, Math.min(95, combined)).toFixed(2))
+  return Number(Math.max(-50, Math.min(85, combined)).toFixed(2))
 }
 
 /**
@@ -130,6 +130,21 @@ export function computeAdditiveShredDpsGainPct(targetResistPct: number, shredPct
   return Number((((shreddedMult / baseMult) - 1) * 100).toFixed(2))
 }
 
+/**
+ * Computes percentage DPS increase from positive-resist ignoring mechanics (e.g. Armor Piercing Rounds).
+ * Unlike additive shred, ignoring resist grants 0% DPS gain against 0% or negative resist targets.
+ */
+export function computeResistIgnoreDpsGainPct(targetResistPct: number, ignorePct: number): number {
+  if (targetResistPct <= 0 || ignorePct <= 0)
+    return 0
+  const clampedResist = Math.min(85, targetResistPct)
+  const clampedIgnore = Math.min(100, ignorePct)
+  const baseMult = Math.max(0.15, 1 - clampedResist / 100)
+  const effectiveResist = clampedResist * (1 - clampedIgnore / 100)
+  const ignoredMult = Math.max(0.15, 1 - effectiveResist / 100)
+  return Number((((ignoredMult / baseMult) - 1) * 100).toFixed(2))
+}
+
 // Special C++-coded mechanics that aren't expressed as standard numeric modifier properties
 const ANTI_CC_ACTIVE_CLASSES = new Set<string>([
   'upgrade_unstoppable',
@@ -174,8 +189,8 @@ const SELF_HEAL_PROP_KEYS = [
 const SELF_PENALTY_GUARD_PROPS = ['DeathImmunityDuration', 'BonusGoldPerMinute'] as const
 
 function extractBulletResist(props: Record<string, RawItemPropertyLike>, className: string): number {
-  const rawBase = Math.max(0, readProp(props, 'BulletResist'))
-  const base = isConditionalProp(props, 'BulletResist')
+  const rawBase = readProp(props, 'BulletResist')
+  const base = rawBase > 0 && isConditionalProp(props, 'BulletResist')
     ? rawBase * 0.45
     : rawBase
   const belowThreshold = Math.max(0, readProp(props, 'BulletResistBelowThreshold')) * 0.5
@@ -200,8 +215,8 @@ function extractBulletResist(props: Record<string, RawItemPropertyLike>, classNa
 }
 
 function extractSpiritResist(props: Record<string, RawItemPropertyLike>, className: string): number {
-  const rawBase = Math.max(0, readProp(props, 'TechResist'))
-  const isTempActiveResist = isConditionalProp(props, 'TechResist') || className === 'upgrade_fury_trance'
+  const rawBase = readProp(props, 'TechResist')
+  const isTempActiveResist = rawBase > 0 && (isConditionalProp(props, 'TechResist') || className === 'upgrade_fury_trance')
   const base = isTempActiveResist
     ? rawBase * 0.45
     : rawBase
@@ -222,14 +237,17 @@ function extractSpiritResist(props: Record<string, RawItemPropertyLike>, classNa
   ])
 }
 
-function extractShreds(props: Record<string, RawItemPropertyLike>, className: string): { bullet: number, spirit: number } {
+function extractShreds(
+  props: Record<string, RawItemPropertyLike>,
+  className: string,
+): { bullet: number, bulletIgnore: number, spirit: number } {
   const bulletShred = Math.max(
     Math.abs(Math.min(0, readProp(props, 'BulletArmorReduction'))),
     Math.abs(Math.min(0, readProp(props, 'BulletResistReduction'))),
-    className === 'upgrade_aprounds'
-      ? Math.round(readProp(props, 'ProcChance') * 0.45)
-      : 0,
   )
+  const bulletIgnore = className === 'upgrade_aprounds'
+    ? Math.round(readProp(props, 'ProcChance') * 0.45)
+    : 0
   const spiritBaseShred = Math.max(
     Math.abs(Math.min(0, readProp(props, 'TechArmorDamageReduction'))),
     Math.abs(Math.min(0, readProp(props, 'MagicResistReduction'))),
@@ -240,6 +258,7 @@ function extractShreds(props: Record<string, RawItemPropertyLike>, className: st
     : 0
   return {
     bullet: Number(bulletShred.toFixed(1)),
+    bulletIgnore: Number(bulletIgnore.toFixed(1)),
     spirit: Number((spiritBaseShred + escalatingExtra).toFixed(1)),
   }
 }
@@ -256,10 +275,11 @@ export function extractItemCombatStats(raw: RawUpgradeAssetLike): ItemCombatStat
 
   const bulletResist = extractBulletResist(props, raw.class_name)
   const spiritResist = extractSpiritResist(props, raw.class_name)
-  const meleeResist = Math.max(0, readProp(props, 'MeleeResistPercent'))
+  const meleeResist = readProp(props, 'MeleeResistPercent')
 
-  const bonusHealth = Math.max(0, readProp(props, 'BonusHealth'))
-  const bonusBaseHealthPct = Math.max(0, readProp(props, 'BonusBaseHealth'))
+  // Preserve signed HP/base-HP modifiers (e.g. Glass Cannon / Broker downsides)
+  const bonusHealth = readProp(props, 'BonusHealth')
+  const bonusBaseHealthPct = readProp(props, 'BonusBaseHealth')
   const combatBarrier = Math.max(
     0,
     readProp(props, 'CombatBarrier'),
@@ -347,6 +367,7 @@ export function extractItemCombatStats(raw: RawUpgradeAssetLike): ItemCombatStat
     slowResist,
     antiHealPct,
     bulletShredPct: shreds.bullet,
+    bulletResistIgnorePct: shreds.bulletIgnore,
     spiritShredPct: shreds.spirit,
     fireRateSlowPct,
     bulletLifestealPct,

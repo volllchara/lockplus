@@ -13,7 +13,8 @@ export interface UpgradeGraph {
 export function buildUpgradeGraph(items: Record<number, CatalogItem>): UpgradeGraph {
   const byClass = new Map<string, CatalogItem>()
   for (const item of Object.values(items)) {
-    byClass.set(item.className, item)
+    if (!item.disabled && item.shopable)
+      byClass.set(item.className, item)
   }
 
   const directComponentsById = new Map<number, CatalogItem[]>()

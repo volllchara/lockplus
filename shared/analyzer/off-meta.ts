@@ -8,9 +8,10 @@ import type {
   OffMetaFlairKind,
 } from '../types/deadlock'
 import { formatCountRu } from '../utils/pluralize'
+import { isStandardShopItem, isStreetBrawlTier5Item } from './item-eligibility'
 
 const MIN_OFF_META_INVENTORY_SOULS = 9600
-const MELEE_OFFENSE_ITEM_PATTERN = /melee_charge|melee_lifesteal|lifestrike|spirit_strike|spirit_snatch|crushing_fists|heavy_melee/i
+const MELEE_OFFENSE_ITEM_PATTERN = /melee_charge|melee_lifesteal|lifestrike|spirit_strike|spirit_snatch|crushing_fists|heavy_melee|acolytes_glove|boxing_glove|runed_gauntlets|melee_rebuttal/i
 
 export interface OffMetaDetection {
   archetype: OffMetaArchetype
@@ -37,7 +38,7 @@ function accumulateDealerDamage(
 ): OutgoingDamageSplit {
   const split: OutgoingDamageSplit = { bullet: 0, spirit: 0, melee: 0 }
   for (const src of sources) {
-    if (src.statType !== 0)
+    if (src.statType !== 0 && src.statType !== 3)
       continue
     const bucket = DAMAGE_BUCKET_BY_SOURCE[src.sourceName]
     if (!bucket)
@@ -87,7 +88,7 @@ function scanOwnedOffMetaSignals(
     if (entry.soldTimeS !== 0 || seen.has(entry.itemId))
       continue
     const item = catalog.items[entry.itemId]
-    if (!item?.shopable)
+    if (!isStandardShopItem(item, 4) || isStreetBrawlTier5Item(item))
       continue
     seen.add(entry.itemId)
     invest[item.slotType] += item.cost

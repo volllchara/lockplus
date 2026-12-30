@@ -184,11 +184,11 @@ function computeCombatScore(params: {
       score += clamp(bossRatio * 14, -12, 0)
   }
 
-  // Guard split-pushers and 0-kill team games: never penalize undefined 0/0 KP
+  // Guard split-pushers and low-kill team games: never penalize undefined 0/0 KP or sparse 5-kill games
   const isStrongObjectivePusher = !isBrawlMode && benchBossDamage !== null && bossDamage >= benchBossDamage * 1.15
-  if (teamKills > 0 && killParticipationPct < 38 && !isStrongObjectivePusher)
+  if (teamKills >= 8 && killParticipationPct < 38 && !isStrongObjectivePusher)
     score -= clamp((38 - killParticipationPct) * 0.45, 0, 10)
-  else if (teamKills > 0 && killParticipationPct >= 58)
+  else if (teamKills >= 5 && killParticipationPct >= 58)
     score += Math.min(6, (killParticipationPct - 55) * 0.25)
 
   score += scoreMechanicsDelta(params)
@@ -269,8 +269,20 @@ export function buildCombatSection(params: {
 
   const heroHitRatePct = player.customStats?.heroHitRatePct ?? null
   const headshotRatePct = player.customStats?.headshotRatePct ?? null
-  const accuracyPercentile = estimateMetricPercentile(heroHitRatePct, metricsBenchmarks?.accuracy, true)
-  const critPercentile = estimateMetricPercentile(headshotRatePct, metricsBenchmarks?.critShotRate, true)
+  const shotsTotal = (player.totals.shotsHit ?? 0) + (player.totals.shotsMissed ?? 0)
+  const isGunOrHybrid = threatProfile.outgoingDamage.dominantType !== 'spirit'
+    || threatProfile.context.playerArchetype === 'weapon'
+  // Compare ClickHouse all-target `accuracy` against player's all-target shot accuracy (never hero-only HeroHitRate!)
+  const accuracySamplePct = player.customStats?.allShotsAccuracyPct
+    ?? (shotsTotal > 0
+      ? Number((((player.totals.shotsHit ?? 0) / shotsTotal) * 100).toFixed(1))
+      : null)
+  const accuracyPercentile = isGunOrHybrid && (shotsTotal === 0 || shotsTotal >= 150)
+    ? estimateMetricPercentile(accuracySamplePct, metricsBenchmarks?.accuracy, true)
+    : null
+  const critPercentile = isGunOrHybrid && ((player.totals.heroBulletsHit ?? 0) === 0 || (player.totals.heroBulletsHit ?? 0) >= 30)
+    ? estimateMetricPercentile(headshotRatePct, metricsBenchmarks?.critShotRate, true)
+    : null
 
   const { maxFalloffPct, applicable: falloffApplicable } = computeGunFalloff(player, threatProfile)
   const parrySuccess = player.customStats?.parrySuccess ?? 0

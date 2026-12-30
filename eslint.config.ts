@@ -16,6 +16,7 @@ export default antfu(
     ignores: [
       '.nuxt/**',
       '.output/**',
+      'docs/ai/audits/**',
       'public/game-assets/**',
       'shared/generated/**',
       '**/*.css',

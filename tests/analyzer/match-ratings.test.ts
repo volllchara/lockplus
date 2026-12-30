@@ -942,4 +942,64 @@ describe('computeMatchPlayerRatings', () => {
     expect(passengerRating.ruinReasons.some(r => r.includes('недотрат'))).toBe(true)
     expect(passengerRating.ruinReasons.some(r => r.includes('перепродаж'))).toBe(true)
   })
+
+  it('distinguishes primary leaver (5s window) from safe-to-leave teammate, caps passive AFK survival, and tags Spirit mystic carry', () => {
+    const match = makeBalancedMatch()
+    const catalog = makeBaseCatalog()
+    // Hero 1 is a Spirit mystic carry (should be 'carry', not 'balanced')
+    catalog.heroes[1] = makeHero(1, { name: 'Pocket', heroType: 'mystic' })
+    catalog.items = {
+      201: {
+        id: 201,
+        className: 'upgrade_boundless_spirit',
+        name: 'Boundless Spirit',
+        slotType: 'spirit',
+        tier: 4,
+        cost: 6400,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+    }
+
+    const mysticCarry = match.players.find(p => p.playerSlot === 1)!
+    mysticCarry.items = [
+      { itemId: 201, gameTimeS: 1000, soldTimeS: 0 },
+    ]
+
+    // Primary leaver abandons at 600s; teammate leaves safely at 630s (>5s after first abandon)
+    const primaryLeaver = match.players.find(p => p.playerSlot === 7)!
+    primaryLeaver.abandonMatchTimeS = 600
+    primaryLeaver.deaths = 0
+    primaryLeaver.kills = 0
+    primaryLeaver.assists = 0
+    primaryLeaver.totals = { ...primaryLeaver.totals, playerDamage: 1500 }
+
+    const safeLeaver = match.players.find(p => p.playerSlot === 8)!
+    safeLeaver.abandonMatchTimeS = 630
+
+    // Passive 0-death AFK player sitting in base on winning team
+    const afkPlayer = match.players.find(p => p.playerSlot === 6)!
+    afkPlayer.kills = 0
+    afkPlayer.deaths = 0
+    afkPlayer.assists = 0
+    afkPlayer.netWorth = 6000
+    afkPlayer.totals = { ...afkPlayer.totals, playerDamage: 1500, bossDamage: 0 }
+
+    const res = computeMatchPlayerRatings({ match, catalog })
+    const rCarry = res.ratings.find(r => r.accountId === mysticCarry.accountId)!
+    const rPrimary = res.ratings.find(r => r.accountId === primaryLeaver.accountId)!
+    const rSafe = res.ratings.find(r => r.accountId === safeLeaver.accountId)!
+    const rAfk = res.ratings.find(r => r.accountId === afkPlayer.accountId)!
+
+    expect(rCarry.roleProfile).toBe('carry')
+    expect(rPrimary.verdicts).toContain('leaver')
+    expect(rPrimary.factors.every(f => f.pillar !== 'survival' || f.direction !== 'positive')).toBe(true)
+    expect(rSafe.verdicts).toContain('left_safe')
+    expect(rSafe.verdicts).not.toContain('leaver')
+    expect(rAfk.pillars.survival).toBeLessThanOrEqual(58)
+  })
 })

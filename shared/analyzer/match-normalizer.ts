@@ -487,6 +487,7 @@ export function normalizePlayerItemsAndAbilities(
         gameTimeS: it.game_time_s ?? 0,
         level: decodeAbilityLevelFromUpgradeInfo(it.upgrade_info),
       })
+      continue
     }
 
     const soldTimeS = it.sold_time_s ?? 0
@@ -499,7 +500,7 @@ export function normalizePlayerItemsAndAbilities(
       flags: it.flags,
       imbuedAbilityId: it.imbued_ability_id || undefined,
       upgradeInfo: it.upgrade_info,
-      isUpgraded: soldTimeS > 0 && flags === 1,
+      isUpgraded: soldTimeS > 0 && (flags & 1) !== 0,
       isCorrupted: (upgradeInfo & CORRUPTED_UPGRADE_INFO_BIT) !== 0,
     })
   }
@@ -536,6 +537,11 @@ export function normalizePlayerStatSnapshots(
   return rawStats.map((s) => {
     const { gold: gs, orbs: go } = indexGoldSources(s.gold_sources)
     const hasTopLevelGoldPlayer = typeof s.gold_player === 'number'
+    let goldOther = 0
+    for (const [srcId, amount] of gs) {
+      if (srcId >= 13 && amount > 0)
+        goldOther += amount
+    }
     return {
       timeStampS: s.time_stamp_s ?? 0,
       netWorth: s.net_worth ?? 0,
@@ -580,6 +586,7 @@ export function normalizePlayerStatSnapshots(
       goldDenied: s.gold_denied ?? gs.get(7) ?? 0,
       goldDeathLoss: s.gold_death_loss ?? gs.get(8) ?? 0,
       goldTeamBonus: (gs.get(9) ?? 0) + (gs.get(10) ?? 0) + (gs.get(11) ?? 0),
+      goldOther,
     }
   })
 }
@@ -658,6 +665,14 @@ export function normalizePlayerBuffs(
     })
 }
 
+function normalizePercentStat(raw: number | undefined): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0)
+    return null
+  return Number((raw <= 1
+    ? raw * 100
+    : raw).toFixed(1))
+}
+
 export function extractPlayerCustomStats(
   lastStat: RawPlayerStatPayload | undefined,
   statNameById: Map<number, string>,
@@ -675,21 +690,24 @@ export function extractPlayerCustomStats(
   }
 
   const shotsTotal = (lastStat.shots_hit ?? 0) + (lastStat.shots_missed ?? 0)
-  const fallbackHitRate = shotsTotal > 0
+  const allShotsAccuracyPct = shotsTotal > 0
     ? Number((((lastStat.shots_hit ?? 0) / shotsTotal) * 100).toFixed(1))
     : null
+  const normalizedHeroHitRate = normalizePercentStat(byName.get('Bullet Stats##HeroHitRate'))
   const heroHits = lastStat.hero_bullets_hit ?? 0
   const fallbackHeadshotRate = heroHits > 0
     ? Number((((lastStat.hero_bullets_hit_crit ?? 0) / heroHits) * 100).toFixed(1))
     : null
+  const normalizedHeadshotRate = normalizePercentStat(byName.get('Bullet Stats##HeadshotRate'))
 
   return {
     unspentGoldMinutes: byName.get('Unspent Gold Minutes') ?? 0,
     unspentApMinutes: byName.get('Unspent AP Minutes') ?? 0,
     parrySuccess: byName.get('Parry Success') ?? 0,
     parryMiss: byName.get('Parry Miss') ?? 0,
-    heroHitRatePct: byName.get('Bullet Stats##HeroHitRate') ?? fallbackHitRate,
-    headshotRatePct: byName.get('Bullet Stats##HeadshotRate') ?? fallbackHeadshotRate,
+    heroHitRatePct: normalizedHeroHitRate ?? allShotsAccuracyPct,
+    allShotsAccuracyPct,
+    headshotRatePct: normalizedHeadshotRate ?? fallbackHeadshotRate,
     falloffNo: byName.get('Enemy Hero Falloff##No Falloff') ?? 0,
     falloffPartial: byName.get('Enemy Hero Falloff##Partial Falloff') ?? 0,
     falloffMax: byName.get('Enemy Hero Falloff##Max Falloff') ?? 0,

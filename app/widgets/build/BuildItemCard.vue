@@ -18,6 +18,7 @@ const props = withDefaults(
     timeLabel?: string
     upgradesFrom?: string[]
     note?: string
+    isCorrupted?: boolean
   }>(),
   {
     headingTag: 'h4',
@@ -32,6 +33,7 @@ const props = withDefaults(
     timeLabel: '',
     upgradesFrom: () => [],
     note: '',
+    isCorrupted: false,
   },
 )
 
@@ -89,6 +91,7 @@ const formattedPickRate = computed(() => {
       </span>
 
       <span class="build-item-card__hood-right">
+        <span v-if="isCorrupted" class="build-item-card__hood-chip" title="Осквернённая версия предмета (Broker)">Оскв.</span>
         <span v-if="item.isActive" class="build-item-card__hood-chip" title="Активный предмет">Акт.</span>
         <span v-if="roleMeta" class="build-item-card__hood-chip">{{ roleMeta.label }}</span>
         <span class="build-item-card__hood-tier">

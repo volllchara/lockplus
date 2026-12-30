@@ -25,6 +25,7 @@ import type {
   PlayerHeroBaseline,
   PlayerHeroMetricsBenchmarks,
   PositioningCoachingSection,
+  RecommendedItem,
   ThreatProfile,
 } from '../types/deadlock'
 import {
@@ -45,6 +46,7 @@ import { buildCoachingActionPlan } from './advice'
 import { wilsonLowerBound } from './candidate-pool'
 import { buildCombatSection } from './coaching-combat'
 import { buildLaningSection, interpolateSnapshotAtTime } from './coaching-laning'
+import { isCorruptedReplacementPair, isStandardShopItem } from './item-eligibility'
 import { getItemTags } from './item-tags'
 
 function preparePerformanceCurve(curve: PerformanceCurvePoint[]): PerformanceCurvePoint[] {
@@ -85,9 +87,10 @@ function scaleEndBenchToDuration(
   if (!endBench || endBench.gameTimeS <= 0 || Math.abs(matchDurationS - endBench.gameTimeS) <= 30)
     return endBench
   const factor = clamp(matchDurationS / endBench.gameTimeS, 0.5, 1.6)
+  // Keep gameTimeS strictly proportional to scaled totals so benchSoulsPerMin stays unbiased
   return {
     ...endBench,
-    gameTimeS: matchDurationS,
+    gameTimeS: Math.round(endBench.gameTimeS * factor),
     netWorthAvg: endBench.netWorthAvg * factor,
     netWorthStd: endBench.netWorthStd * factor,
     killsAvg: scaleOpt(endBench.killsAvg, factor),
@@ -195,11 +198,22 @@ function buildEconomyCurve(
 ): EconomyCurvePoint[] {
   if (!snapshots || snapshots.length === 0 || durationS <= 0)
     return []
+  const firstTickS = curve[0]?.gameTimeS ?? Infinity
+  const lastPt = curve.at(-1)
   return snapshots.map((snap) => {
-    const bench = interpolateCurvePoint(curve, snap.timeStampS)
-    const benchNw = bench
-      ? Math.round(bench.netWorthAvg)
-      : null
+    let benchNw: number | null = null
+    if (curve.length > 0 && snap.timeStampS >= firstTickS - 45) {
+      if (lastPt && snap.timeStampS > lastPt.gameTimeS + 30 && lastPt.gameTimeS > 0) {
+        const factor = clamp(snap.timeStampS / lastPt.gameTimeS, 1, 1.6)
+        benchNw = Math.round(lastPt.netWorthAvg * factor)
+      }
+      else {
+        const bench = interpolateCurvePoint(curve, snap.timeStampS)
+        benchNw = bench
+          ? Math.round(bench.netWorthAvg)
+          : null
+      }
+    }
     return {
       minute: Math.max(1, Math.round(snap.timeStampS / 60)),
       playerNw: Math.round(snap.netWorth),
@@ -294,6 +308,7 @@ export function extractPlayerGoldSources(lastSnap: MatchPlayerStatSnapshot | und
     killsAndAssists: Math.round(killsAndAssists),
     objectives: Math.round(lastSnap.goldBoss + (lastSnap.goldBossOrb ?? 0)),
     breakablesAndUrn: Math.round(lastSnap.goldBreakable + lastSnap.goldTreasure),
+    itemsAndAbilities: Math.round(lastSnap.goldOther ?? 0),
     deathLoss: Math.round(lastSnap.goldDeathLoss),
   }
 }
@@ -402,41 +417,38 @@ export function computeItemChurn(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
   durationS: number,
-): { soldCount: number, lostSouls: number } {
+  unlockedSlots?: number,
+): { soldCount: number, lostSouls: number, soldItemNames: string[] } {
   const activeCount = new Set(
     player.items
-      .filter(i => i.soldTimeS === 0 && catalog.items[i.itemId]?.shopable)
+      .filter(i => i.soldTimeS === 0 && isStandardShopItem(catalog.items[i.itemId], 4))
       .map(i => i.itemId),
   ).size
 
-  const entriesByItemId = new Map<number, typeof player.items>()
-  for (const entry of player.items) {
-    const list = entriesByItemId.get(entry.itemId) ?? []
-    list.push(entry)
-    entriesByItemId.set(entry.itemId, list)
-  }
-
+  const slotCap = unlockedSlots ?? 12
   let soldCount = 0
   let lostSouls = 0
   let lateT1SwapCount = 0
+  const soldCandidates: Array<{ name: string, cost: number }> = []
 
   for (const entry of player.items) {
     if (entry.soldTimeS <= 0 || entry.isUpgraded || entry.isCorrupted)
       continue
     const item = catalog.items[entry.itemId]
-    if (!item || !item.shopable || item.cost <= 0)
+    if (!isStandardShopItem(item, 4))
       continue
 
-    const sameIdEntries = entriesByItemId.get(entry.itemId) ?? []
-    const isCorruptedReplacement = sameIdEntries.some(
-      other =>
-        other !== entry
-        && (other.isCorrupted || Math.abs(other.gameTimeS - entry.soldTimeS) <= 2),
-    )
-    if (isCorruptedReplacement)
+    // Forgive Valve's immediate shop undo window (100% refund)
+    if (entry.soldTimeS - entry.gameTimeS <= 10)
       continue
 
-    const isNormalLateT1SlotFree = item.tier === 1 && activeCount >= 11 && entry.soldTimeS >= 1620 && durationS >= 1680
+    if (isCorruptedReplacementPair(entry, player.items))
+      continue
+
+    const isNormalLateT1SlotFree = item.tier === 1
+      && activeCount >= Math.max(8, slotCap - 1)
+      && entry.soldTimeS >= 1080
+      && durationS >= 1200
     if (isNormalLateT1SlotFree && lateT1SwapCount < 2) {
       lateT1SwapCount += 1
       continue
@@ -444,9 +456,15 @@ export function computeItemChurn(
 
     soldCount += 1
     lostSouls += Math.round(item.cost * 0.5)
+    soldCandidates.push({ name: item.name, cost: item.cost })
   }
 
-  return { soldCount, lostSouls }
+  soldCandidates.sort((a, b) => b.cost - a.cost)
+  return {
+    soldCount,
+    lostSouls,
+    soldItemNames: soldCandidates.slice(0, 2).map(s => s.name),
+  }
 }
 
 function formatEconomySummary(soulsPerMin: number, benchSoulsPerMin: number | null): string {
@@ -566,7 +584,12 @@ function buildEconomySection(params: {
   const { count: permanentBuffsCount, topBuffs } = aggregateTopPermanentBuffs(player, catalog)
   const { benchPermanentBuffs, benchTempBuffs } = resolveBuffBenchmarks(buffAnalytics, endBench, durationMin, isBrawlMode)
   const tempBuffsCount = player.customStats?.tempPowerUps ?? 0
-  const { soldCount: itemChurnSoldCount, lostSouls: itemChurnLostSouls } = computeItemChurn(player, catalog, match.durationS)
+  const { soldCount: itemChurnSoldCount, lostSouls: itemChurnLostSouls, soldItemNames: itemChurnSoldNames } = computeItemChurn(
+    player,
+    catalog,
+    match.durationS,
+    match.unlockedSlotsByTeam?.[player.team],
+  )
 
   const score = computeEconomyScore({
     netWorthZScore,
@@ -598,6 +621,9 @@ function buildEconomySection(params: {
       benchTempBuffs,
       itemChurnSoldCount,
       itemChurnLostSouls,
+      itemChurnSoldNames: itemChurnSoldNames.length > 0
+        ? itemChurnSoldNames
+        : undefined,
       topBuffs,
       curveComparison: buildEconomyCurve(player.statSnapshots, match.durationS, curve),
       summary: formatEconomySummary(soulsPerMin, benchSoulsPerMin),
@@ -643,19 +669,33 @@ function resolveRecommendedUnlockOrder(
   tree: AbilityOrderTreeEntry[],
   catalog: DeadlockCatalog,
 ): Array<{ abilityId: number, name: string, image: string }> {
-  const unlockNodes = tree.filter((node) => {
-    if (node.abilities.length !== 4 || node.matches < MIN_ABILITY_TREE_MATCHES)
-      return false
-    return new Set(node.abilities).size === 4
-  })
-  if (unlockNodes.length === 0)
+  // Most meta builds take a T1 upgrade (1 AP) before unlocking their 4th ability (Ult at 3k),
+  // so inspect prefixes of length 4..6 that contain all 4 distinct abilities and extract first-appearance order.
+  const unlockCandidates = tree
+    .filter(node => node.abilities.length >= 4 && node.matches >= MIN_ABILITY_TREE_MATCHES)
+    .map((node) => {
+      const seen = new Set<number>()
+      const firstSeenOrder: number[] = []
+      for (const id of node.abilities) {
+        if (!seen.has(id)) {
+          seen.add(id)
+          firstSeenOrder.push(id)
+          if (firstSeenOrder.length === 4)
+            break
+        }
+      }
+      return { node, firstSeenOrder }
+    })
+    .filter(entry => entry.firstSeenOrder.length === 4)
+
+  if (unlockCandidates.length === 0)
     return []
 
-  const best = [...unlockNodes].sort(
-    (a, b) => wilsonLowerBound(b.wins, b.matches) - wilsonLowerBound(a.wins, a.matches),
+  const best = [...unlockCandidates].sort(
+    (a, b) => wilsonLowerBound(b.node.wins, b.node.matches) - wilsonLowerBound(a.node.wins, a.node.matches),
   )[0]!
 
-  return best.abilities.map((id) => {
+  return best.firstSeenOrder.map((id) => {
     const ab = catalog.abilities?.[id]
     return {
       abilityId: id,
@@ -796,6 +836,8 @@ function formatAbilitiesSummary(params: {
 function computeAbilitiesScore(params: {
   playerChoiceRow: AbilityMaxFirstRanking | null
   metaBestMaxFirst: AbilityMaxFirstRanking | null
+  maxedFirstAbilityId: number | null
+  durationS: number
   imbueAuditsCount: number
   avgUnspentAp: number | null
   lobbyAvgUnspentAp: number | null
@@ -804,6 +846,8 @@ function computeAbilitiesScore(params: {
   const {
     playerChoiceRow,
     metaBestMaxFirst,
+    maxedFirstAbilityId,
+    durationS,
     imbueAuditsCount,
     avgUnspentAp,
     lobbyAvgUnspentAp,
@@ -812,11 +856,13 @@ function computeAbilitiesScore(params: {
 
   let score = 74
   if (!isBrawlMode && playerChoiceRow && metaBestMaxFirst) {
-    const wrGap = metaBestMaxFirst.winRatePct - playerChoiceRow.winRatePct
-    if (playerChoiceRow.abilityId === metaBestMaxFirst.abilityId || wrGap <= 0.5)
-      score += 14
-    else
-      score += clamp(12 - wrGap * 4.0, -20, 10)
+    const wrGap = Math.max(0, metaBestMaxFirst.winRatePct - playerChoiceRow.winRatePct)
+    score += playerChoiceRow.abilityId === metaBestMaxFirst.abilityId
+      ? 14
+      : clamp(14 - wrGap * 6.5, -20, 14)
+  }
+  else if (!isBrawlMode && maxedFirstAbilityId === null && durationS >= 1320) {
+    score -= 8
   }
   if (imbueAuditsCount > 0)
     score -= Math.min(8, imbueAuditsCount * 4)
@@ -903,6 +949,8 @@ function buildAbilitiesSection(params: {
   const score = computeAbilitiesScore({
     playerChoiceRow,
     metaBestMaxFirst,
+    maxedFirstAbilityId,
+    durationS: match.durationS,
     imbueAuditsCount: imbueAudits.length,
     avgUnspentAp,
     lobbyAvgUnspentAp,
@@ -977,36 +1025,49 @@ export function overlapsEnemyMidBossKill(
   deathDurationS: number,
   match: NormalizedMatch,
   playerTeam: 0 | 1,
+  deathPosNorm?: { xNorm: number, yNorm: number } | null,
 ): boolean {
   const respawnTimeS = deathTimeS + Math.max(20, deathDurationS)
-  return (match.midBoss ?? []).some(
-    mb =>
-      mb.teamKilled !== playerTeam
-      && deathTimeS <= mb.destroyedTimeS
+  const isNearMidBossPit = deathPosNorm
+    ? Math.hypot(deathPosNorm.xNorm - 0.5, deathPosNorm.yNorm - 0.5) <= 0.14
+    : false
+  return (match.midBoss ?? []).some((mb) => {
+    const enemyBenefited = mb.teamClaimed !== null
+      ? mb.teamClaimed !== playerTeam
+      : mb.teamKilled !== playerTeam
+    if (!enemyBenefited || mb.teamKilled === playerTeam)
+      return false
+    const delta = mb.destroyedTimeS - deathTimeS
+    if (isNearMidBossPit && delta >= 0 && delta <= 15)
+      return false
+    return deathTimeS <= mb.destroyedTimeS
       && respawnTimeS >= mb.destroyedTimeS
-      && mb.destroyedTimeS - deathTimeS <= MID_BOSS_DEATH_WINDOW_S,
-  )
+      && delta <= MID_BOSS_DEATH_WINDOW_S
+  })
 }
 
 function computePositioningScore(params: {
   totalDeaths: number
   benchDeaths: number | null
   deathsStd: number | undefined
+  durationS: number
   burstDeaths: number
   burstWarnThreshold: number
   deathsBeforeEnemyMidBoss: number
 }): number {
-  const { totalDeaths, benchDeaths, deathsStd, burstDeaths, burstWarnThreshold, deathsBeforeEnemyMidBoss } = params
+  const { totalDeaths, benchDeaths, deathsStd, durationS, burstDeaths, burstWarnThreshold, deathsBeforeEnemyMidBoss } = params
   let score = 74
   if (benchDeaths !== null) {
     const std = Math.max(1.5, deathsStd ?? 2.2)
     score += clamp(((benchDeaths - totalDeaths) / std) * 14, -26, 20)
   }
   else {
-    score += clamp((6 - totalDeaths) * 6, -24, 18)
+    const durationMin = Math.max(10, durationS / 60)
+    const expectedDeaths = clamp(durationMin * 0.22, 3, 9)
+    score += clamp((expectedDeaths - totalDeaths) * 5.5, -24, 18)
   }
   if (burstDeaths >= burstWarnThreshold)
-    score -= (burstDeaths - burstWarnThreshold + 1) * 4
+    score -= Math.min(16, (burstDeaths - burstWarnThreshold + 1) * 4)
   if (deathsBeforeEnemyMidBoss > 0)
     score -= Math.min(10, deathsBeforeEnemyMidBoss * 6)
   return Math.round(clamp(score, 15, 100))
@@ -1071,8 +1132,17 @@ function buildDeathMapPoint(params: {
   const killerName = killer
     ? (catalog.heroes[killer.heroId]?.name ?? killer.personaName)
     : 'Противник'
-  const xNorm = clamp((death.deathPos.x + mapRadius) / (2 * mapRadius), 0.04, 0.96)
-  const yNorm = clamp(1 - (death.deathPos.y + mapRadius) / (2 * mapRadius), 0.04, 0.96)
+  // Match replay minimap radial projection (0.455) so death coordinates align across both minimaps
+  const rawX = (death.deathPos.x + mapRadius) / (2 * mapRadius)
+  const rawY = 1 - (death.deathPos.y + mapRadius) / (2 * mapRadius)
+  const dx = rawX - 0.5
+  const dy = rawY - 0.5
+  const dist = Math.hypot(dx, dy)
+  const scale = dist > 0.455 && dist > 0
+    ? 0.455 / dist
+    : 1
+  const xNorm = 0.5 + dx * scale
+  const yNorm = 0.5 + dy * scale
   const zone = classifyDeathZone(yNorm, playerTeam, catalog.map?.teamCoreYNorm)
 
   return {
@@ -1135,21 +1205,31 @@ function buildPositioningSection(params: {
     if (isBurst)
       burstDeaths += 1
 
-    const beforeEnemyMidBoss = !isBrawlMode && overlapsEnemyMidBossKill(d.gameTimeS, d.deathDurationS, match, player.team)
-    if (beforeEnemyMidBoss)
-      deathsBeforeEnemyMidBoss += 1
-
     const pt = buildDeathMapPoint({
       death: d,
       index: idx + 1,
       phase,
       isBurst,
-      beforeEnemyMidBoss,
+      beforeEnemyMidBoss: false,
       playerTeam: player.team,
       playerBySlot,
       catalog,
       mapRadius,
     })
+    const beforeEnemyMidBoss = !isBrawlMode && overlapsEnemyMidBossKill(
+      d.gameTimeS,
+      d.deathDurationS,
+      match,
+      player.team,
+      pt
+        ? { xNorm: pt.xNorm, yNorm: pt.yNorm }
+        : null,
+    )
+    if (beforeEnemyMidBoss) {
+      deathsBeforeEnemyMidBoss += 1
+      if (pt)
+        pt.beforeEnemyMidBoss = true
+    }
     if (pt) {
       if (pt.zone === 'enemy_side')
         deathsOnEnemyHalf += 1
@@ -1171,6 +1251,7 @@ function buildPositioningSection(params: {
     totalDeaths,
     benchDeaths,
     deathsStd: endBench?.deathsStd,
+    durationS: match.durationS,
     burstDeaths,
     burstWarnThreshold,
     deathsBeforeEnemyMidBoss,
@@ -1245,6 +1326,7 @@ export function buildMatchCoachingReport(params: {
   insights: BuildInsight[]
   buildAlignmentScore: number
   efficiencyBreakdown?: BuildEfficiencyBreakdown
+  recommendedBuild?: RecommendedItem<CatalogItem>[]
   performanceCurve?: PerformanceCurvePoint[]
   abilityMaxFirstStats?: AbilityMaxFirstEntry[]
   abilityOrderTree?: AbilityOrderTreeEntry[]
@@ -1262,6 +1344,7 @@ export function buildMatchCoachingReport(params: {
     insights,
     buildAlignmentScore,
     efficiencyBreakdown,
+    recommendedBuild,
     performanceCurve = [],
     abilityMaxFirstStats = [],
     abilityOrderTree = [],
@@ -1339,6 +1422,7 @@ export function buildMatchCoachingReport(params: {
     insights,
     buildAlignmentScore,
     efficiencyBreakdown,
+    recommendedBuild,
     durationS: match.durationS,
     boughtEarlyDefensiveT1: hasEarlyDefensiveOrSustainT1(targetPlayer, catalog),
     isBrawlMode,

@@ -7,7 +7,6 @@ export interface MeterSegment {
 
 export interface MeterMarker {
   pct: number
-  label?: string
   accent?: boolean
 }
 

@@ -2,15 +2,19 @@
 import type { BuildInsight } from '~~/shared/types/deadlock'
 import { formatSeverityLabel } from '~/utils/formatters'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     insights: BuildInsight[]
+    promotedIds?: string[]
     headingId?: string
   }>(),
   {
+    promotedIds: () => [],
     headingId: 'threat-insights-heading',
   },
 )
+
+const promotedSet = computed(() => new Set(props.promotedIds))
 </script>
 
 <template>
@@ -25,23 +29,31 @@ withDefaults(
         v-for="insight in insights"
         :key="insight.id"
         class="threat-insight"
-        :class="`threat-insight--${insight.severity}`"
+        :class="[
+          `threat-insight--${insight.severity}`,
+          { 'threat-insight--promoted': promotedSet.has(insight.id) },
+        ]"
       >
         <div class="threat-insight__icon">
           <CategoryIcon :name="insight.iconKey" :size="18" />
         </div>
 
         <div class="threat-insight__content">
-          <h3 class="threat-insight__title">
-            <span class="sr-only">Важность: {{ formatSeverityLabel(insight.severity) }}. </span>
-            {{ insight.title }}
-          </h3>
+          <div class="threat-insight__head">
+            <h3 class="threat-insight__title">
+              <span class="sr-only">Важность: {{ formatSeverityLabel(insight.severity) }}. </span>
+              {{ insight.title }}
+            </h3>
+            <UiBadge v-if="promotedSet.has(insight.id)" variant="tag" tone="accent" size="sm">
+              В плане роста
+            </UiBadge>
+          </div>
           <p class="threat-insight__detail">
             {{ insight.detail }}
           </p>
 
           <ul
-            v-if="insight.suggestedItems.length > 0"
+            v-if="insight.suggestedItems.length > 0 && !promotedSet.has(insight.id)"
             class="threat-insight__suggestions"
             aria-label="Рекомендуемые контр-предметы"
           >
@@ -86,6 +98,18 @@ withDefaults(
 
   &--low {
     border-left-color: var(--color-vitality);
+  }
+
+  &--promoted {
+    background: var(--color-bg-inset);
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2xs);
   }
 
   &__icon {

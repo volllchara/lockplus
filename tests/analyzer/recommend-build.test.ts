@@ -1098,4 +1098,95 @@ describe('analyzeMatchBuild (large pool & upgraded items)', () => {
     expect(result.threatProfile.incomingDamage.preMitigation?.bulletPct).toBeGreaterThanOrEqual(50)
     expect(result.efficiencyBreakdown?.threatCoveragePct).toBeGreaterThan(0)
   })
+
+  it('isolates Holiday Broker items into specialItems and preserves original buy time for Broker-corrupted standard items', () => {
+    const catalog = buildVindictaCatalog()
+    // Add 3 free Holiday Broker items to catalog
+    catalog.items[901] = {
+      id: 901,
+      className: 'upgrade_mistletoe',
+      name: 'Mistletoe',
+      slotType: 'spirit',
+      tier: 1,
+      cost: 0,
+      isActive: false,
+      shopable: true,
+      isEventItem: true,
+      image: '',
+      shopImage: '',
+      summary: '',
+      componentClasses: [],
+    }
+    catalog.items[902] = {
+      id: 902,
+      className: 'upgrade_coal',
+      name: 'Lump of Coal',
+      slotType: 'weapon',
+      tier: 1,
+      cost: 0,
+      isActive: true,
+      shopable: true,
+      isEventItem: true,
+      image: '',
+      shopImage: '',
+      summary: '',
+      componentClasses: [],
+    }
+    const { baseStats, flowData, pairStats } = buildVindictaStats()
+    // Even if ClickHouse stats include a Holiday item with huge pick/WR, it must never enter recommendedBuild
+    baseStats.push({
+      itemId: 901,
+      wins: 9500,
+      losses: 500,
+      matches: 10000,
+      sold: 0,
+      avgBuyTimeS: 600,
+      avgSellTimeS: 0,
+    })
+
+    const match = createVindictaMatch('spirit_heal_cc')
+    match.durationS = 1900
+    // Player holds 2 Holiday gifts + bought Healbane (33) early at 520s, then corrupted it via Broker at 1500s
+    match.players[0]!.items = [
+      { itemId: 2, gameTimeS: 500, soldTimeS: 0 },
+      { itemId: 3, gameTimeS: 800, soldTimeS: 0 },
+      {
+        itemId: 33,
+        gameTimeS: 520,
+        soldTimeS: 1500,
+        isUpgraded: false,
+      },
+      {
+        itemId: 33,
+        gameTimeS: 1501,
+        soldTimeS: 0,
+        isCorrupted: true,
+      },
+      { itemId: 901, gameTimeS: 700, soldTimeS: 0 },
+      { itemId: 902, gameTimeS: 900, soldTimeS: 0 },
+    ]
+
+    const result = analyzeMatchBuild({
+      match,
+      targetAccountId: 42,
+      catalog,
+      baselineItemStats: baseStats,
+      matchupItemStats: baseStats,
+      flowData,
+      pairStats,
+    })
+
+    // Holiday items are strictly isolated into specialItems (never in actualBuild or recommendedBuild)
+    expect(result.actualBuild.some(a => a.item.id === 901 || a.item.id === 902)).toBe(false)
+    expect(result.recommendedBuild.some(r => r.item.id === 901 || r.item.id === 902)).toBe(false)
+    expect(result.specialItems?.some(s => s.item.id === 901 && s.isEventItem)).toBe(true)
+    expect(result.specialItems?.some(s => s.item.id === 902 && s.isEventItem)).toBe(true)
+
+    // Corrupted Healbane stays in actualBuild, keeps original buy time (520s), and avoids false late-buy alert
+    const ownedHealbane = result.actualBuild.find(a => a.item.id === 33)
+    expect(ownedHealbane?.isCorrupted).toBe(true)
+    expect(ownedHealbane?.boughtAtS).toBe(520)
+    const antiHealInsight = result.insights.find(i => i.id === 'anti-heal')
+    expect(antiHealInsight?.title).not.toContain('поздно')
+  })
 })

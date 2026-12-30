@@ -409,22 +409,105 @@ function extractLaneWaveMetrics(
   }
 }
 
-/**
- * Resolves the effective early-game lane (`0-9m`) for every player in the match once,
- * so match overview, ratings, and personal coaching share identical lane assignments.
- */
-export function computeEffectiveLaneMap(match: NormalizedMatch): Map<number, number> {
+function inferLaneFromEarlyPaths(
+  match: NormalizedMatch,
+  player: MatchPlayer,
+): number | null {
+  const paths = match.matchPaths
+  if (!paths || paths.stepS <= 0 || paths.players.length === 0)
+    return null
+
+  const activeLanes = [
+    ...new Set(match.players.map(p => p.assignedLane).filter(l => l > 0)),
+  ].sort((a, b) => a - b)
+  if (activeLanes.length < 2)
+    return null
+
+  // Compute median early xNorm (60s..420s, excluding base yNorm > 0.86 / < 0.14) per player
+  const startIdx = Math.max(1, Math.floor(60 / paths.stepS))
+  const endIdx = Math.floor(420 / paths.stepS)
+  const playerTrack = paths.players.find(tp => tp.playerSlot === player.playerSlot)
+  if (!playerTrack)
+    return null
+
+  const xs: number[] = []
+  for (let i = startIdx; i <= Math.min(endIdx, playerTrack.samples.length - 1); i++) {
+    const sample = playerTrack.samples[i]
+    if (!sample || sample[2] === 0)
+      continue
+    const yNorm = sample[1] / 1000
+    if (yNorm < 0.14 || yNorm > 0.86)
+      continue
+    xs.push(sample[0] / 1000)
+  }
+  if (xs.length < 6)
+    return null
+
+  const medX = computeMedian(xs)
+  // On Deadlock's 3-lane map (left/mid/right), lane IDs are ordered left-to-right by sorted lane index
+  const idx = Math.min(activeLanes.length - 1, Math.max(0, Math.floor(medX * activeLanes.length)))
+  return activeLanes[idx] ?? null
+}
+
+function resolveSpatialLaneMap(match: NormalizedMatch): Map<number, number> | null {
+  const pathCountByTeam = { 0: 0, 1: 0 }
+  const pathLaneByAccount = new Map<number, number>()
+
+  for (const p of match.players) {
+    const pathLane = inferLaneFromEarlyPaths(match, p)
+    if (pathLane !== null) {
+      pathLaneByAccount.set(p.accountId, pathLane)
+      pathCountByTeam[p.team] += 1
+    }
+  }
+
+  if (pathCountByTeam[0] < 4 || pathCountByTeam[1] < 4)
+    return null
+
+  const map = new Map<number, number>()
+  for (const p of match.players)
+    map.set(p.accountId, pathLaneByAccount.get(p.accountId) ?? p.assignedLane)
+  return map
+}
+
+function resolveDamageMatrixLaneMap(match: NormalizedMatch): Map<number, number> {
+  const rawResults = new Map<number, { effectiveLane: number, laneSwapped: boolean }>()
+  const swappedByTeam: Record<0 | 1, number> = { 0: 0, 1: 0 }
+
+  for (const p of match.players) {
+    const res = detectEffectiveLane(match, p)
+    rawResults.set(p.accountId, res)
+    if (res.laneSwapped)
+      swappedByTeam[p.team] += 1
+  }
+
+  // If both teams show symmetric swaps in damage-matrix-only mode, keep Team 0 anchored to assignedLane
+  // so stationary players and swappers pair accurately instead of cross-inverting both sides.
+  const crossInversionSuspected = swappedByTeam[0] >= 2 && swappedByTeam[1] >= 2 && swappedByTeam[0] === swappedByTeam[1]
   const map = new Map<number, number>()
   for (const p of match.players) {
-    const { effectiveLane } = detectEffectiveLane(match, p)
+    if (crossInversionSuspected && p.team === 0) {
+      map.set(p.accountId, p.assignedLane)
+      continue
+    }
+    const res = rawResults.get(p.accountId)
     map.set(
       p.accountId,
-      effectiveLane > 0
-        ? effectiveLane
+      res && res.effectiveLane > 0
+        ? res.effectiveLane
         : p.assignedLane,
     )
   }
   return map
+}
+
+/**
+ * Resolves the effective early-game lane (`0-9m`) for every player in the match once,
+ * preferring early spatial trajectory corridors (`matchPaths`, immune to mutual enemy swap paradox)
+ * and falling back cleanly to damage-matrix swap detection when path data is absent.
+ */
+export function computeEffectiveLaneMap(match: NormalizedMatch): Map<number, number> {
+  return resolveSpatialLaneMap(match) ?? resolveDamageMatrixLaneMap(match)
 }
 
 export function buildLaningSection(params: {
@@ -435,6 +518,36 @@ export function buildLaningSection(params: {
   laneMatchupBenchmark?: LaneMatchupBenchmark | null
 }): { section: LaningCoachingSection, score: number } {
   const { match, player, catalog, bench9m, laneMatchupBenchmark } = params
+  const isBrawlMode = match.gameMode === 4
+  if (isBrawlMode || match.durationS < LANE_PHASE_CUTOFF_S) {
+    return {
+      section: {
+        laneName: isBrawlMode ? 'Street Brawl' : 'Линия',
+        laneOpponents: [],
+        laneSwapped: false,
+        netWorthAt9m: null,
+        laneDiffAt9m: null,
+        expectedMatchupDiff: null,
+        benchNetWorthAt9m: null,
+        laneGoldAt9m: null,
+        benchLaneGoldAt9m: null,
+        creepKillsAt9m: null,
+        benchCreepKillsAt9m: null,
+        possibleCreepsAt9m: null,
+        csEfficiencyPct: null,
+        deniesAt9m: null,
+        earlyDeaths: 0,
+        guardianOutcome: null,
+        guardianEventTimeS: null,
+        verdict: 'even',
+        summary: isBrawlMode
+          ? 'В Street Brawl нет классической лайн-фазы.'
+          : 'Матч завершился раньше 9-й минуты - оценка лайн-фазы не применяется.',
+      },
+      score: 68,
+    }
+  }
+
   const { effectiveLane, laneSwapped } = detectEffectiveLane(match, player)
   const effectiveLaneByAccount = computeEffectiveLaneMap(match)
   const laneName = catalog.lanes?.[effectiveLane]?.name

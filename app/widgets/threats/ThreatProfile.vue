@@ -161,9 +161,9 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           :aria-label="`${phase.label}: Bullet ${phase.data.bulletPct}%, Spirit ${phase.data.spiritPct}%, Melee ${phase.data.meleePct}%`"
         />
         <div class="threat-phase__pcts">
-          <span>B {{ phase.data.bulletPct }}%</span>
-          <span>S {{ phase.data.spiritPct }}%</span>
-          <span v-if="phase.data.meleePct > 0">M {{ phase.data.meleePct }}%</span>
+          <span>Bullet {{ phase.data.bulletPct }}%</span>
+          <span>Spirit {{ phase.data.spiritPct }}%</span>
+          <span v-if="phase.data.meleePct > 0">Melee {{ phase.data.meleePct }}%</span>
         </div>
       </div>
     </div>
@@ -321,9 +321,9 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       <UiStat
         v-if="threat.playerCombatEhp"
         label="Финальное эфф. HP"
-        hint="Эффективное здоровье (EHP) в конце матча с учётом реального HP, резистов к пулям/духу и шреда врагов."
+        hint="Эффективное здоровье (EHP) в конце матча с учётом реального HP и твоих резистов к Bullet / Spirit / Melee против профиля урона врагов."
         :value="threat.playerCombatEhp.weightedEhp.toLocaleString('ru-RU')"
-        :sub="`(${Math.round(threat.playerCombatEhp.bulletResistPct)}% B / ${Math.round(threat.playerCombatEhp.spiritResistPct)}% S)`"
+        :sub="`(${Math.round(threat.playerCombatEhp.bulletResistPct)}% Bullet / ${Math.round(threat.playerCombatEhp.spiritResistPct)}% Spirit)`"
         tone="soul"
         size="sm"
       />
@@ -333,7 +333,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       <UiStat v-if="laneOpponentsLabel" label="Линия" :value="laneOpponentsLabel" size="sm" />
       <UiStat
         label="Урон союзников"
-        :value="`${threat.context.allyDamageSplit.bulletPct}% B / ${threat.context.allyDamageSplit.spiritPct}% S`"
+        :value="`${threat.context.allyDamageSplit.bulletPct}% Bullet / ${threat.context.allyDamageSplit.spiritPct}% Spirit`"
         size="sm"
       />
     </dl>

@@ -266,3 +266,51 @@ Visual and code audits across `/match/[id]` (overview and player dossier) and th
 
 - Positive: Consistent typography and casing across the entire app, immediate hero selection on the first screen of Match Overview, eliminated layout/scroll/alignment bugs, and cleaner analytical tone.
 - Trade-offs / Risks: New UI components and widgets MUST follow the semantic type mixins and casing rules rather than introducing ad-hoc `Oswald` or `text-transform: uppercase` rules.
+
+
+---
+
+## ADR-0008: Event/Broker Item Isolation, Causal Analytics Calibration, and Progressive-Disclosure Coaching UX
+
+- **Date**: 2026-12-31
+- **Status**: proposed
+- **Scope**: `app/services/deadlock/*`, `shared/analyzer/*`, `shared/types/deadlock.ts`, `shared/utils/math.ts`, `app/widgets/{match,coaching,threats,build}/*`, `app/pages/match/[id]/index.vue`
+- **Supersedes**: partially supersedes ADR-0004 (refines `match-ratings.ts` role/utility/abandon calibration, `matchup-bayes.ts` baseline confounding, and `optimizer.ts` synergy/combat physics)
+
+### Context
+
+A comprehensive mathematical, Deadlock-mechanics, API, and UX audit (`docs/ai/audits/2026-12-31-math-and-deadlock-mechanics-audit.md`) identified four systemic defect classes degrading analytical accuracy and advice usefulness:
+1. **Holiday / Broker / Disabled / Street Brawl Item Contamination**: ~67 free Christmas Broker items (4 dedicated slots, 0 real souls, randomized penalties), Broker-corrupted items (`1 << 23` dual-row entries), `disabled: true` upgrades, and Street Brawl Tier-5 (`cost: 9999`) items flow through `catalog.ts` without canonical eligibility classification, inflating 9-12 slot caps, optimizer budgets, `investments`, `itemChurn`, and generating false late-buy/replay alerts. In Street Brawl (`gameMode === 4`), ClickHouse queries also passed unsupported `minAverageBadge` filters and time-based `resolveFlowMaxColumn` cutoffs that discarded rounds 2-5.
+2. **Statistical & Combat-Physics Biases**: `matchup-bayes.ts` subtracted overall item WR `p0` instead of hero-vs-enemy base WR (Simpson's paradox penalizing real counter-items against tough matchups) and used `Math.hypot` on correlated subset/superset state-WPA estimates (underestimating SE while discarding native `ItemWpaStats.standard_error`); `optimizer.ts` centered pair synergy on `0.5` instead of hero WR, clamped negative resists to `0`, and modeled Armor Piercing Rounds as flat shred; `threat-profile.ts` used post-mitigation outgoing damage (underweighting armored targets in shred scoring); `match-ratings.ts` lacked `spiritShare`/`mystic` carry detection, sub-pillar variance normalization in `utility`, split-pusher KP protection, and leaver/AFK exclusion; `coaching.ts` compared hero-only `HeroHitRate` to all-target `accuracy`, applied one-sided low-rank filters, decoupled `scaleEndBenchToDuration` numerator/denominator, broke `resolveRecommendedUnlockOrder` with `Set.size === 4`, and paid 2x ClickHouse read cost for unused `includeBuffMetrics`.
+3. **Repetitive Builds & Generic Advice**: Triple popularity compounding (`corePrior`, `viability`, `synergy`), an 8-slot global counter pool cap across 8 threat categories, a hard 4-Vitality cap, and disconnects between `threat-profile.ts` and `candidate-pool.ts` suppressed situational counter-items. Several coaching templates restated raw numbers instead of citing actual killers, abilities, timestamps, sold items, or upgrade targets.
+4. **Cognitive Overload & Hidden Personalization**: Two competing 6-pillar scorecards (`56/99` in `MatchHeroDossier` vs `68-74/100` in `CoachingOverview`), up to 28 cards/popovers on `Билд и закупка` (with 4 duplicated "Missed" cards), verbatim cross-tab duplication between `Коучинг` and `Угрозы и враги`, and unrendered `habitContext` / `impactLabel` metadata reduced clarity.
+
+### Decision
+
+1. **Canonical Item Eligibility & Event/Broker/Brawl Isolation**:
+   - `CatalogItem` MUST capture `disabled`, `isEventItem` (holiday/Broker/special non-standard items), `isHeroRestricted`, and `corruptedInfo` (with `disabled_shop_filters` subtracted from `shopFilters`).
+   - All slot-budget, optimizer, investment, churn, and build-efficiency modules MUST share a single `isStandardShopItem(item, maxAllowedTier)` predicate (`shopable && !disabled && !isEventItem && !isHeroRestricted && cost > 0 && tier <= maxAllowedTier`).
+   - Broker-corrupted items MUST preserve original first-buy timestamps (`actualBuyTimeMap`) for build evaluation and late-buy timing checks, expose `isCorrupted` cleanly, and suppress duplicate sell/rebuy events in replay timelines and `soldMidGameTags`.
+   - Street Brawl (`gameMode === 4`) MUST omit `minAverageBadge`/`maxAverageBadge` from ClickHouse requests, preserve all round columns (`maxColumn = 4`) in `itemFlowStats`, isolate Tier-5 (`9999`) draft items from Normal soul budgets/investments, disable Normal-only laning/4.8k/800-soul-bridge logic, and down-weight `economy` in match ratings.
+2. **Causal & Physically Faithful Analytics Math**:
+   - Matchup lift MUST use difference-in-differences against enemy-specific baseline WR (derived from `heroCountersStats` or bucket baseline) rather than raw `p0`.
+   - State-conditioned WPA MUST use native `ItemWpaStats.standard_error` with correlation-aware SE blending (`sqrt(a^2 * se_s^2 + (1 - a^2) * se_o^2)`) and exclude near-even buckets (`40`/`50`) from extreme behind/ahead pooling.
+   - Pair synergy MUST compute excess winrate in log-odds space centered on hero baseline WR `p_H`.
+   - Combat physics MUST compute outgoing damage and enemy resist weights from pre-mitigation damage (`statType 0 + 3`), retain signed negative resists/HP in `item-stats.ts`, model Armor Piercing Rounds via positive-resist ignore (`0%` gain at `0%` resist), and auto-detect Vitality investment units (`%` vs flat HP).
+   - Match ratings & coaching MUST normalize sub-pillar variance, classify `mystic` / `spiritShare` carries properly, protect split-pushers, restrict primary `'leaver'` to the initial abandon (`<= 5s` tolerance) while excluding leavers from lobby/team medians and guarding AFKs, fix mutual lane swaps via early trajectory/bipartite matching, compare `accuracy` against all-target hit rate (`HeroHitRate` only against `hero_accuracy`), bound coaching rank benchmarks with `maxAverageBadge`, fix `scaleEndBenchToDuration` and `resolveRecommendedUnlockOrder`, use leverage-weighted `turningPoint`, and disable unused 2x-cost `includeBuffMetrics`.
+3. **Counter-Aware Optimization & Concrete Coaching**:
+   - `candidate-pool.ts` and `threat-profile.ts` MUST share unified threat intensities and reserve per-threat counter slots so situational counters are not starved by popular armor; `optimizer.ts` SHOULD relax early-step `underSpend` bias, allow adaptive Vitality slots under multi-threat pressure, and apply targeted 2-Opt swaps.
+   - `purchase-order.ts` MUST account for 50% temp-item sell refunds, 9->12 Flex Slot progression, 4-active limits, urgent T2 lane counters, and shared-component siblings.
+   - Coaching & build advice MUST surface `habitContext` ("Системно" vs "Разовый сбой") and `impactLabel`, cite concrete killers/abilities/timestamps/sold items/upgrade targets, and ingest `gold_sources >= 13` (item/holiday/ability gold).
+4. **Progressive-Disclosure UX Without Information Loss**:
+   - `/match/[id]` player dossier MUST eliminate dual conflicting 6-pillar scorecards (`56/99` vs `68/100`), auto-expand weak/action-linked coaching sections while collapsing healthy (`>= 75/100`) sections to 1-line summaries, deduplicate `ThreatInsights` against `coaching.topActions` (counting only actionable `severity !== 'low'` alerts in the tab badge), remove duplicated "Missed" `BuildItemCard`s in `BuildComparison`, separate qualitative `:note` from quantitative footer metrics, and display Holiday/Broker/Corrupted items in an isolated compact shelf.
+
+### Alternatives Considered
+
+- **Option A (Minimal holiday hotfix only)**: filter out holiday item IDs in `catalog.ts` and stop. Fast, but leaves Simpson's paradox in matchups, broken Street Brawl analytics, rating/coaching miscalibrations, and UX overload unresolved.
+- **Option B (Selected - Phased P0 -> P1 -> P2 -> P3 overhaul)**: isolates holiday/Broker/Street Brawl breakage immediately in P0, fixes statistical/physics models in P1, improves build diversity and coaching specificity in P2, and declutters UX in P3 with full Vitest regression coverage at every stage.
+
+### Consequences
+
+- Positive: Accurate, resilient analytics across Normal, Street Brawl, and seasonal/Broker events; fair ratings across all hero roles; diverse counter-aware builds; personalized, non-repetitive coaching with lower cognitive load; ~50% lower ClickHouse cost on `playerStatsMetrics`.
+- Trade-offs / Risks: Touching core scoring formulas requires recalibrating and expanding unit tests across `tests/analyzer/` and `tests/utils/`; adding `heroCountersStats` adds 1 globally cached per-rank/patch ClickHouse query (guarded by `withClickhouseSlot`, TTL cache, and graceful fallback to bucket-weighted baseline).

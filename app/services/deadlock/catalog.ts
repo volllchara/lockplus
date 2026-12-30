@@ -26,6 +26,7 @@ import type {
   RankTierInfo,
 } from '~~/shared/types/deadlock'
 import { DEFAULT_HERO_COST_BONUSES } from '~~/shared/analyzer/investments'
+import { isHolidayOrEventClassName } from '~~/shared/analyzer/item-eligibility'
 import { deriveHeroKitProfile, extractItemCombatStats } from '~~/shared/analyzer/item-stats'
 import { parseLatestBigPatchTimestamp } from '~~/shared/analyzer/match-normalizer'
 import { DEFAULT_RANK_COLOR } from '~~/shared/analyzer/ranks'
@@ -309,6 +310,15 @@ function buildCatalogItems(
 
     const remoteImage = it.image_webp || it.image || ''
     const remoteShopImage = it.shop_image_webp || it.shop_image || remoteImage
+    const disabledFilterSet = new Set(it.disabled_shop_filters ?? [])
+    const activeShopFilters = Array.isArray(it.shop_filters)
+      ? it.shop_filters.filter(f => !disabledFilterSet.has(f))
+      : undefined
+    const cost = it.cost ?? 0
+    const isEventItem = isHolidayOrEventClassName(it.class_name)
+      || (Boolean(it.shopable) && cost <= 0)
+    const isHeroRestricted = (typeof it.hero === 'number' && it.hero > 0)
+      || (Array.isArray(it.heroes) && it.heroes.length > 0)
 
     items[it.id] = {
       id: it.id,
@@ -316,17 +326,21 @@ function buildCatalogItems(
       name: it.name,
       slotType: toSlotType(it.item_slot_type),
       tier: it.item_tier ?? 1,
-      cost: it.cost ?? 0,
+      cost,
       isActive: Boolean(it.is_active_item),
-      shopable: Boolean(it.shopable),
+      shopable: Boolean(it.shopable) && !it.disabled,
+      disabled: Boolean(it.disabled),
+      isEventItem,
+      isHeroRestricted,
+      hasCorruptedVariant: Boolean(it.corrupted_info),
       image: resolveItemImage(it.class_name, remoteImage),
       shopImage: resolveItemImage(it.class_name, remoteShopImage),
       summary,
       componentClasses: Array.isArray(it.component_items)
         ? it.component_items
         : [],
-      shopFilters: Array.isArray(it.shop_filters)
-        ? it.shop_filters
+      shopFilters: activeShopFilters && activeShopFilters.length > 0
+        ? activeShopFilters
         : undefined,
       stats: extractItemCombatStats(it),
     }

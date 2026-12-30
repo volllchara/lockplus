@@ -5,6 +5,13 @@ import {
   LANE_PHASE_CUTOFF_MIN,
   MID_PHASE_CUTOFF_MIN,
 } from '~~/shared/constants/analysis-thresholds'
+import {
+  buildMinuteXTicks,
+  buildPhaseBands,
+  buildSymmetricYTicks,
+  findNearestChartIndex,
+  resolveChartKeydownIndex,
+} from '~/utils/chart-axes'
 import { formatSouls, formatSoulsExact } from '~/utils/formatters'
 
 const props = defineProps<{
@@ -72,72 +79,20 @@ const chart = computed(() => {
   const linePoints = mapped.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
   const areaPoints = `${mapped[0]!.x.toFixed(1)},${zeroY.toFixed(1)} ${linePoints} ${mapped.at(-1)!.x.toFixed(1)},${zeroY.toFixed(1)}`
 
-  const halfMax = Math.round(maxAbs / 2)
-  const yTicks = [
-    {
-      y: padY,
-      label: `+${formatSouls(maxAbs)}`,
-      isZero: false,
-      isMinor: false,
-    },
-    {
-      y: padY + innerH * 0.25,
-      label: `+${formatSouls(halfMax)}`,
-      isZero: false,
-      isMinor: true,
-    },
-    {
-      y: zeroY,
-      label: '0',
-      isZero: true,
-      isMinor: false,
-    },
-    {
-      y: padY + innerH * 0.75,
-      label: `-${formatSouls(halfMax)}`,
-      isZero: false,
-      isMinor: true,
-    },
-    {
-      y: padY + innerH,
-      label: `-${formatSouls(maxAbs)}`,
-      isZero: false,
-      isMinor: false,
-    },
-  ].map(tick => ({
-    ...tick,
-    yPct: (tick.y / height) * 100,
-  }))
+  const yTicks = buildSymmetricYTicks({
+    padY,
+    innerH,
+    zeroY,
+    height,
+    maxAbs,
+    formatValue: formatSouls,
+  })
 
-  const xTicks: Array<{ minute: number, x: number, xPct: number, label: string }> = []
-  for (let m = 0; m <= maxMin; m += 5) {
-    const x = mapX(m)
-    xTicks.push({
-      minute: m,
-      x,
-      xPct: (x / width) * 100,
-      label: `${m}м`,
-    })
-  }
-  const trailingGap = maxMin - (xTicks.at(-1)?.minute ?? 0)
-  if (trailingGap >= 4) {
-    const x = mapX(maxMin)
-    xTicks.push({
-      minute: maxMin,
-      x,
-      xPct: (x / width) * 100,
-      label: `${maxMin}м`,
-    })
-  }
-  else if (trailingGap >= 2 && xTicks.length > 1) {
-    const x = mapX(maxMin)
-    xTicks[xTicks.length - 1] = {
-      minute: maxMin,
-      x,
-      xPct: (x / width) * 100,
-      label: `${maxMin}м`,
-    }
-  }
+  const xTicks = buildMinuteXTicks({
+    maxMin,
+    width,
+    mapMinuteToX: mapX,
+  })
 
   const phaseLines = [LANE_PHASE_CUTOFF_MIN, MID_PHASE_CUTOFF_MIN]
     .filter(m => m < maxMin - 1)
@@ -146,32 +101,14 @@ const chart = computed(() => {
       x: mapX(m),
     }))
 
-  const phaseBands: Array<{ label: string, x: number, xPct: number }> = []
-  if (maxMin >= 10) {
-    const laneX = mapX(Math.min(maxMin, LANE_PHASE_CUTOFF_MIN) / 2)
-    phaseBands.push({
-      label: 'Линия',
-      x: laneX,
-      xPct: (laneX / width) * 100,
-    })
-    const midEnd = Math.min(maxMin, MID_PHASE_CUTOFF_MIN)
-    if (midEnd > LANE_PHASE_CUTOFF_MIN + 2) {
-      const midX = mapX((LANE_PHASE_CUTOFF_MIN + midEnd) / 2)
-      phaseBands.push({
-        label: 'Мид',
-        x: midX,
-        xPct: (midX / width) * 100,
-      })
-    }
-    if (maxMin > MID_PHASE_CUTOFF_MIN + 3) {
-      const lateX = mapX((MID_PHASE_CUTOFF_MIN + maxMin) / 2)
-      phaseBands.push({
-        label: 'Лейт',
-        x: lateX,
-        xPct: (lateX / width) * 100,
-      })
-    }
-  }
+  const phaseBands = buildPhaseBands({
+    maxMinExact: maxMin,
+    maxMinRounded: maxMin,
+    width,
+    laneCutoffMin: LANE_PHASE_CUTOFF_MIN,
+    midCutoffMin: MID_PHASE_CUTOFF_MIN,
+    mapMinuteToX: mapX,
+  })
 
   return {
     width,
@@ -206,16 +143,7 @@ function onSvgPointerMove(event: PointerEvent) {
   if (rect.width <= 0)
     return
   const svgX = ((event.clientX - rect.left) / rect.width) * chart.value.width
-  let bestIdx = 0
-  let bestDist = Infinity
-  for (const pt of chart.value.mapped) {
-    const dist = Math.abs(pt.x - svgX)
-    if (dist < bestDist) {
-      bestDist = dist
-      bestIdx = pt.idx
-    }
-  }
-  activeIdx.value = bestIdx
+  activeIdx.value = findNearestChartIndex(chart.value.mapped, svgX)
   isHovering.value = true
 }
 
@@ -224,20 +152,7 @@ function onSvgPointerLeave() {
 }
 
 function onChartKeydown(event: KeyboardEvent) {
-  const count = chart.value?.mapped.length ?? 0
-  if (count < 2)
-    return
-  const cur = activeIdx.value ?? count - 1
-  let nextIdx: number | null = null
-  if (event.key === 'ArrowRight' || event.key === 'ArrowUp')
-    nextIdx = Math.min(count - 1, cur + 1)
-  else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown')
-    nextIdx = Math.max(0, cur - 1)
-  else if (event.key === 'Home')
-    nextIdx = 0
-  else if (event.key === 'End')
-    nextIdx = count - 1
-
+  const nextIdx = resolveChartKeydownIndex(event.key, activeIdx.value, chart.value?.mapped.length ?? 0)
   if (nextIdx === null)
     return
   event.preventDefault()
@@ -277,6 +192,12 @@ const goldSources = computed(() => {
       label: 'Ящики/Урна',
       value: gs.breakablesAndUrn,
       tone: 'sapphire',
+    },
+    {
+      key: 'items',
+      label: 'Предметы/скиллы',
+      value: gs.itemsAndAbilities ?? 0,
+      tone: 'muted',
     },
   ]
   const items = rawItems.filter(i => i.value > 0)

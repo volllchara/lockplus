@@ -331,6 +331,14 @@ const activeTab = computed<AnalysisTabKey>({
   },
 })
 
+const promotedActionIds = computed(() =>
+  analysis.value?.coaching?.topActions.map(a => a.id) ?? [],
+)
+
+const actionableInsightsCount = computed(() =>
+  analysis.value?.insights.filter(i => i.severity !== 'low').length ?? 0,
+)
+
 const analysisTabs = computed(() => {
   const tabs: Array<{ value: AnalysisTabKey, label: string, badge?: number }> = []
   if (analysis.value?.coaching) {
@@ -344,7 +352,7 @@ const analysisTabs = computed(() => {
     {
       value: 'threats',
       label: 'Угрозы и враги',
-      badge: analysis.value?.insights.length || undefined,
+      badge: actionableInsightsCount.value || undefined,
     },
     { value: 'build', label: 'Билд и закупка' },
   )
@@ -636,6 +644,8 @@ useHead(() => ({
                 :recommended-build="analysis.recommendedBuild"
                 :purchase-order="analysis.purchaseOrder"
                 :missed-high-impact-items="analysis.missedHighImpactItems"
+                :special-items="analysis.specialItems"
+                :is-brawl-mode="analysis.coaching?.isBrawlMode"
                 :initial-group-mode="groupMode"
                 @update:group-mode="groupMode = $event"
               />
@@ -665,7 +675,10 @@ useHead(() => ({
             >
               <ThreatProfile :threat="analysis.threatProfile" />
 
-              <ThreatInsights :insights="analysis.insights" />
+              <ThreatInsights
+                :insights="analysis.insights"
+                :promoted-ids="promotedActionIds"
+              />
 
               <ThreatEnemyItems :enemies="analysis.enemies" />
             </div>

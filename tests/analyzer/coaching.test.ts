@@ -8,7 +8,7 @@ import type {
   PlayerHeroBaseline,
 } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
-import { buildMatchCoachingReport } from '../../shared/analyzer/coaching'
+import { buildMatchCoachingReport, computeItemChurn, overlapsEnemyMidBossKill } from '../../shared/analyzer/coaching'
 import { estimateMetricPercentile } from '../../shared/analyzer/coaching-combat'
 import { resolveObjectiveLaneForAssignedLane } from '../../shared/analyzer/coaching-laning'
 import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
@@ -1045,5 +1045,94 @@ describe('buildMatchCoachingReport', () => {
     expect(report.positioning.totalDeadTimeS).toBe(9)
     expect(Number.isInteger(report.positioning.totalDeadTimeS)).toBe(true)
     expect(report.abilities.imbueAudits ?? []).toEqual([])
+  })
+
+  it('ignores 10s shop undo in item churn, ignores pit-contest & ally-steal Mid Boss deaths, and extracts 4-skill unlock order with T1-before-Ult', () => {
+    const match = createRichMatch()
+    const catalog = createCoachingCatalog()
+    catalog.items = {
+      501: {
+        id: 501,
+        className: 'upgrade_bullet_armor',
+        name: 'Bullet Armor',
+        slotType: 'vitality',
+        tier: 2,
+        cost: 1600,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+      502: {
+        id: 502,
+        className: 'upgrade_sprint_boots',
+        name: 'Sprint Boots',
+        slotType: 'vitality',
+        tier: 1,
+        cost: 800,
+        isActive: false,
+        shopable: true,
+        image: '',
+        shopImage: '',
+        summary: '',
+        componentClasses: [],
+      },
+    }
+
+    const target = match.players[0]!
+    // 1) Accidental buy & immediate undo (6s) -> 0 churn! 2) Real T2 sell later -> counted & named
+    target.items = [
+      {
+        itemId: 502,
+        gameTimeS: 200,
+        soldTimeS: 206,
+        isUpgraded: false,
+      },
+      {
+        itemId: 501,
+        gameTimeS: 400,
+        soldTimeS: 1200,
+        isUpgraded: false,
+      },
+    ]
+    const churn = computeItemChurn(target, catalog, match.durationS, 12)
+    expect(churn.soldCount).toBe(1)
+    expect(churn.lostSouls).toBe(800)
+    expect(churn.soldItemNames).toEqual(['Bullet Armor'])
+
+    // Mid Boss: enemy killed at 1500s, enemy claimed -> dying inside pit (0.5, 0.5) 8s before kill is pit-contest (NOT blamed)
+    match.midBoss = [
+      { teamKilled: 1, teamClaimed: 1, destroyedTimeS: 1500 },
+    ]
+    expect(overlapsEnemyMidBossKill(1492, 45, match, 0, { xNorm: 0.5, yNorm: 0.5 })).toBe(false)
+    // Dying far away in sidelane 35s before enemy Mid Boss IS blamed
+    expect(overlapsEnemyMidBossKill(1465, 45, match, 0, { xNorm: 0.15, yNorm: 0.2 })).toBe(true)
+    // Ally stole Rejuvenator -> NOT blamed
+    match.midBoss = [
+      { teamKilled: 1, teamClaimed: 0, destroyedTimeS: 1500 },
+    ]
+    expect(overlapsEnemyMidBossKill(1465, 45, match, 0, { xNorm: 0.15, yNorm: 0.2 })).toBe(false)
+
+    // Unlock order tree where meta takes a T1 upgrade (101 twice) before unlocking Ult (104)
+    const report = buildMatchCoachingReport({
+      match,
+      targetPlayer: target,
+      catalog,
+      threatProfile: buildThreatProfile(match, target, catalog),
+      insights: [],
+      buildAlignmentScore: 80,
+      abilityOrderTree: [
+        {
+          abilities: [101, 102, 103, 101, 104],
+          wins: 120,
+          losses: 80,
+          matches: 200,
+          avgUpgradeTimeS: 420,
+        },
+      ],
+    })
+    expect(report.abilities.recommendedUnlockOrder?.map(a => a.abilityId)).toEqual([101, 102, 103, 104])
   })
 })

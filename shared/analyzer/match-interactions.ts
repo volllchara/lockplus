@@ -12,6 +12,7 @@ import type {
 } from '../types/deadlock'
 import { DEFAULT_MAP_RADIUS } from '../constants/analysis-thresholds'
 import { clamp } from '../utils/math'
+import { isCorruptedReplacementPair, isEventOrBrokerItem } from './item-eligibility'
 
 function parseLaneFromObjectiveKey(key: string): number | null {
   const match = /_(\d+)$/.exec(key)
@@ -36,6 +37,7 @@ function buildMapObjectives(match: NormalizedMatch, catalog: DeadlockCatalog): M
       continue
     if (
       obj.kind !== 'core'
+      && obj.kind !== 'titan'
       && obj.kind !== 'guardian'
       && obj.kind !== 'walker'
       && obj.kind !== 'base_guardian'
@@ -43,9 +45,12 @@ function buildMapObjectives(match: NormalizedMatch, catalog: DeadlockCatalog): M
     ) {
       continue
     }
+    const normalizedKind = obj.kind === 'titan'
+      ? 'core'
+      : obj.kind
     if (obj.lane !== null)
-      byExact.set(`${obj.team}:${obj.kind}:${obj.lane}`, obj.destroyedTimeS)
-    const fbKey = `${obj.team}:${obj.kind}`
+      byExact.set(`${obj.team}:${normalizedKind}:${obj.lane}`, obj.destroyedTimeS)
+    const fbKey = `${obj.team}:${normalizedKind}`
     const list = byFallback.get(fbKey) ?? []
     list.push(obj.destroyedTimeS)
     byFallback.set(fbKey, list)
@@ -109,8 +114,10 @@ function collectPlayerItemAndAbilityEvents(
 ): void {
   for (const entry of player.items) {
     const item = catalog.items[entry.itemId]
-    if (!item || !item.shopable)
+    const isEvent = isEventOrBrokerItem(item)
+    if (!item || (!item.shopable && !isEvent))
       continue
+    const replacedByCorruption = isCorruptedReplacementPair(entry, player.items)
     out.push({
       timeS: entry.gameTimeS,
       kind: 'purchase',
@@ -118,9 +125,13 @@ function collectPlayerItemAndAbilityEvents(
       actorAccountId: player.accountId,
       itemName: item.name,
       itemImage: item.shopImage || item.image,
-      label: `Купил ${item.name}`,
+      label: entry.isCorrupted
+        ? `Осквернил ${item.name}`
+        : isEvent
+          ? `Получил ${item.name}`
+          : `Купил ${item.name}`,
     })
-    if (entry.soldTimeS > 0 && !entry.isUpgraded && !entry.isCorrupted) {
+    if (entry.soldTimeS > 0 && !entry.isUpgraded && !entry.isCorrupted && !replacedByCorruption) {
       out.push({
         timeS: entry.soldTimeS,
         kind: 'sell',

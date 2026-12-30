@@ -20,6 +20,7 @@ import {
   FALLBACK_HERO_HP_PER_LEVEL,
 } from '../constants/analysis-thresholds'
 import { clamp } from '../utils/math'
+import { isStandardShopItem } from './item-eligibility'
 import { classifyStageByTierOrTime } from './item-reasons'
 import { getItemTags, getWeightedCounterTags } from './item-tags'
 import { COUNTER_INDEX, COUNTER_KEYS, SLOT_TYPES } from './optimizer'
@@ -33,7 +34,8 @@ export function calibrateBaseMaxHealth(
   targetPlayer: MatchPlayer,
   playerHero: CatalogHero,
   actualOwnedItems: CatalogItem[],
-  actualVitalityBonusPct: number,
+  actualVitalityBonus: number,
+  vitalityIsFlatHp = false,
 ): number {
   const fallback = Math.round(
     (playerHero.kit?.baseMaxHealth ?? FALLBACK_HERO_BASE_HP)
@@ -43,7 +45,7 @@ export function calibrateBaseMaxHealth(
   if (!observedMaxHp || observedMaxHp <= 0)
     return fallback
 
-  let itemBonusHp = 0
+  let itemBonusHp = vitalityIsFlatHp ? actualVitalityBonus : 0
   let itemBaseHpPct = 0
   for (const item of actualOwnedItems) {
     if (!item.stats)
@@ -52,7 +54,8 @@ export function calibrateBaseMaxHealth(
     itemBaseHpPct += item.stats.bonusBaseHealthPct
   }
 
-  const multiplier = Math.max(1, 1 + (itemBaseHpPct + actualVitalityBonusPct) / 100)
+  const vitalityPct = vitalityIsFlatHp ? 0 : actualVitalityBonus
+  const multiplier = Math.max(1, 1 + (itemBaseHpPct + vitalityPct) / 100)
   const inferred = Math.round((observedMaxHp - itemBonusHp) / multiplier)
   return clamp(inferred, 400, observedMaxHp)
 }
@@ -95,7 +98,7 @@ function resolveFallbackItemVerdict(params: {
 function classifyActualItemVerdict(params: {
   item: CatalogItem
   inRecommended: boolean
-  isComponentOfRecommended: boolean
+  upgradeTargetName: string | null
   counterDrive: number
   marginalImpact: number | null
   pickRatePct: number | null
@@ -107,7 +110,7 @@ function classifyActualItemVerdict(params: {
   const {
     item,
     inRecommended,
-    isComponentOfRecommended,
+    upgradeTargetName,
     counterDrive,
     marginalImpact,
     pickRatePct,
@@ -119,8 +122,8 @@ function classifyActualItemVerdict(params: {
 
   if (inRecommended)
     return { status: 'keep', note: 'Хороший выбор под этот матч' }
-  if (isComponentOfRecommended)
-    return { status: 'replace', note: 'Стоило догрейдить до старшего тира' }
+  if (upgradeTargetName)
+    return { status: 'replace', note: `Стоило догрейдить -> ${upgradeTargetName}` }
   if (counterDrive >= 0.48 && (marginalImpact === null || marginalImpact >= 0.15))
     return { status: 'keep', note: 'Оправданный ситуативный контр-слот' }
   if (item.tier === 1 && durationS >= 1800 && netWorth >= 34000)
@@ -136,17 +139,21 @@ function classifyActualItemVerdict(params: {
   })
 }
 
-function collectRecommendedAncestors(
+function collectRecommendedUpgradeTargets(
   selectedIds: Set<number>,
   upgradeGraph: UpgradeGraph,
-): Set<number> {
-  const result = new Set<number>()
+  itemsById: Record<number, CatalogItem>,
+): Map<number, string> {
+  const result = new Map<number, string>()
   for (const recId of selectedIds) {
+    const targetName = itemsById[recId]?.name
     const ancestors = upgradeGraph.ancestorsById.get(recId)
-    if (!ancestors)
+    if (!ancestors || !targetName)
       continue
-    for (const ancId of ancestors)
-      result.add(ancId)
+    for (const ancId of ancestors) {
+      if (!result.has(ancId))
+        result.set(ancId, targetName)
+    }
   }
   return result
 }
@@ -160,6 +167,8 @@ export function evaluateActualBuild(params: {
   upgradeGraph: UpgradeGraph
   threatIntensity: Float64Array
   actualLooImpacts: Map<number, number>
+  actualBuyTimeMap?: Map<number, number>
+  maxAllowedTier?: number
   durationS: number
   netWorth: number
   offMetaArchetype?: OffMetaArchetype | null
@@ -173,12 +182,14 @@ export function evaluateActualBuild(params: {
     upgradeGraph,
     threatIntensity,
     actualLooImpacts,
+    actualBuyTimeMap,
+    maxAllowedTier = 4,
     durationS,
     netWorth,
     offMetaArchetype = null,
   } = params
 
-  const recommendedAncestorIds = collectRecommendedAncestors(selectedIds, upgradeGraph)
+  const recommendedUpgradeTargets = collectRecommendedUpgradeTargets(selectedIds, upgradeGraph, catalog.items)
 
   const actualBuild: ActualBuildItem<CatalogItem>[] = []
   const seen = new Set<number>()
@@ -188,7 +199,7 @@ export function evaluateActualBuild(params: {
     if (entry.soldTimeS !== 0 || seen.has(entry.itemId))
       continue
     const item = catalog.items[entry.itemId]
-    if (!item || !item.shopable)
+    if (!isStandardShopItem(item, maxAllowedTier))
       continue
     seen.add(entry.itemId)
 
@@ -201,17 +212,19 @@ export function evaluateActualBuild(params: {
       : null
 
     const inRecommended = selectedIds.has(item.id)
-    const isComponentOfRecommended = recommendedAncestorIds.has(item.id)
+    const upgradeTargetName = recommendedUpgradeTargets.get(item.id) ?? null
     const marginalImpact = actualLooImpacts.get(item.id) ?? null
     const counterDrive = getWeightedCounterTags(item).reduce(
       (max, w) => Math.max(max, w.weight * threatIntensity[COUNTER_INDEX[w.tag]]!),
       0,
     )
-    const stage = classifyStageByTierOrTime(item.tier, entry.gameTimeS, durationS)
+    // Preserve original purchase timestamp for Broker-corrupted items (avoid false "late buy" warnings)
+    const boughtAtS = actualBuyTimeMap?.get(item.id) ?? entry.gameTimeS
+    const stage = classifyStageByTierOrTime(item.tier, boughtAtS, durationS)
     const { status, note } = classifyActualItemVerdict({
       item,
       inRecommended,
-      isComponentOfRecommended,
+      upgradeTargetName,
       counterDrive,
       marginalImpact,
       pickRatePct,
@@ -223,10 +236,11 @@ export function evaluateActualBuild(params: {
 
     actualBuild.push({
       item,
-      boughtAtS: entry.gameTimeS,
+      boughtAtS,
       soldAtS: null,
       stage,
       status,
+      isCorrupted: Boolean(entry.isCorrupted),
       metaWinRate,
       pickRatePct,
       marginalImpact,
@@ -338,11 +352,13 @@ export function computeBuildEfficiency(params: {
   const recScore = optResult.bestScore
   const actualScore = actualOwnedIds.length > 0
     ? optResult.scoreItemSubset(actualOwnedIds)
-    : 0
-  const floorScore = Math.min(0, recScore - Math.max(4, Math.abs(recScore) * 0.85))
-  const utilityRatio = recommendedIds.length > 0 && actualOwnedIds.length > 0 && recScore > floorScore
-    ? clamp((actualScore - floorScore) / (recScore - floorScore), 0, 1)
-    : slotOverlapRatio
+    : Number.NEGATIVE_INFINITY
+  const baselineFloor = Math.min(0, recScore - Math.max(4, Math.abs(recScore) * 0.85))
+  const utilityRatio = recommendedIds.length > 0 && actualOwnedIds.length > 0 && recScore > baselineFloor
+    ? clamp((actualScore - baselineFloor) / (recScore - baselineFloor), 0, 1)
+    : actualOwnedIds.length > 0
+      ? slotOverlapRatio
+      : 0
 
   const actualEhp = optResult.computeSubsetEhp(actualOwnedIds)
   const recommendedEhp = optResult.computeSubsetEhp(recommendedIds)
@@ -351,10 +367,11 @@ export function computeBuildEfficiency(params: {
     : 1
 
   const composite
-    = utilityRatio * 0.48
-      + investEfficiency * 0.22
+    = utilityRatio * 0.42
+      + investEfficiency * 0.2
       + threatCoverage * 0.2
-      + slotOverlapRatio * 0.1
+      + Math.min(1, ehpRatio) * 0.1
+      + slotOverlapRatio * 0.08
   const overallScore = Math.round(clamp(composite * 100, 12, 100))
 
   return {

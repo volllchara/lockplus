@@ -416,4 +416,100 @@ describe('buildStateConditionedWpaMap', () => {
     })
     expect(lift2.vsDelta).toBeGreaterThan(lift1.vsDelta)
   })
+
+  it('applies Difference-in-Differences base-rate adjustment and correlated state-WPA standard error blending', () => {
+    // Hard counter enemy (hero only wins 42% vs hero overall 50%), item achieves 48% (+6% DiD lift!)
+    const baseStat: ItemStatEntry = {
+      itemId: 35,
+      wins: 5000,
+      losses: 5000,
+      matches: 10000,
+      sold: 100,
+      avgBuyTimeS: 1200,
+      avgSellTimeS: 0,
+    }
+    const enemyWeights = new Map<number, number>([
+      [1, 1.0],
+    ])
+    const hardMatchupItemStats = new Map<number, ItemStatEntry>([
+      [
+        1,
+        {
+          itemId: 35,
+          wins: 480,
+          losses: 520,
+          matches: 1000,
+          sold: 10,
+          avgBuyTimeS: 1200,
+          avgSellTimeS: 0,
+        },
+      ],
+    ])
+    const heroCounterByEnemy = new Map([
+      [
+        1,
+        {
+          heroId: 3,
+          enemyHeroId: 1,
+          wins: 420,
+          losses: 580,
+          matches: 1000,
+          heroWinRate: 0.5,
+          enemyWinRate: 0.5,
+        },
+      ],
+    ])
+
+    const naiveRes = computeEmpiricalBayesMatchupLift({
+      baseStat,
+      perEnemyStats: hardMatchupItemStats,
+      enemyWeights,
+    })
+    const didRes = computeEmpiricalBayesMatchupLift({
+      baseStat,
+      perEnemyStats: hardMatchupItemStats,
+      enemyWeights,
+      heroCounterByEnemy,
+      heroBaselineWr: 0.5,
+    })
+
+    // Without DiD, 48% looks negative (-2%); with DiD against 42% base-rate, it is strongly positive (+4%+)
+    expect(naiveRes.vsDelta).toBeLessThan(0)
+    expect(didRes.vsDelta).toBeGreaterThan(0.03)
+    expect(didRes.topCounteredEnemy?.enemyHeroId).toBe(1)
+
+    // Correlated state-WPA SE blend must not collapse SE below both inputs when state and overall match
+    const overallWpa: ItemWpaEntry[] = [
+      {
+        itemId: 90,
+        wpa: 1.5,
+        wpaLow: 0.5,
+        wpaHigh: 2.5,
+        standardError: 0.5,
+        grade: 'better',
+        purchases: 600,
+        effectivePurchases: 450,
+      },
+    ]
+    const stateWpa: ItemWpaStateEntry[] = [
+      {
+        itemId: 90,
+        bucket: 20,
+        standardError: 0.5,
+        wpa: 1.5,
+        wpaLow: 0.5,
+        wpaHigh: 2.5,
+        grade: 'better',
+        purchases: 300,
+        effectivePurchases: 220,
+      },
+    ]
+    const pooled = buildStateConditionedWpaMap({
+      overallWpa,
+      stateWpa,
+      economyState: 'behind',
+    }).get(90)!
+    // With correlated SE = sqrt(a^2*se_s^2 + (1-a^2)*se_o^2) = 0.5, wpaLow stays <= 1.5 - 1.96*0.5 = 0.52
+    expect(pooled.effectiveWpaLow).toBeLessThanOrEqual(0.55)
+  })
 })

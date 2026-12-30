@@ -10,12 +10,16 @@ import type {
 } from '../types/deadlock'
 import { INVESTMENT_DEAD_ZONE_MIN } from '../constants/analysis-thresholds'
 import { clamp } from '../utils/math'
-import { evaluateInvestmentBonus, INVESTMENT_SPIKE_4800 } from './investments'
-import { computeAdditiveShredDpsGainPct, computeEffectiveHp } from './item-stats'
+import { evaluateInvestmentBonus, INVESTMENT_SPIKE_4800, isVitalityFlatHpCurve } from './investments'
+import {
+  computeAdditiveShredDpsGainPct,
+  computeEffectiveHp,
+  computeResistIgnoreDpsGainPct,
+} from './item-stats'
 
 export const MAX_BUILD_SLOTS = 12
 const MAX_ACTIVE_ITEMS = 4
-const BEAM_WIDTH = 6
+const BEAM_WIDTH = 10
 const LOCAL_SEARCH_ITERS = 15
 
 const ZERO_MASK = BigInt(0)
@@ -88,6 +92,7 @@ interface CombatAggregates {
   bonusBaseHpPct: number
   barrier: number
   bulletShredSum: number
+  bulletIgnoreMax: number
   spiritShredSum: number
 }
 
@@ -154,6 +159,7 @@ interface ItemCombatVectors {
   bonusBaseHpPct: Float64Array
   barrier: Float64Array
   bulletShred: Float64Array
+  bulletIgnore: Float64Array
   spiritShred: Float64Array
 }
 
@@ -197,6 +203,7 @@ function buildItemCombatVectors(candidates: CandidateItem[]): ItemCombatVectors 
     bonusBaseHpPct: new Float64Array(M),
     barrier: new Float64Array(M),
     bulletShred: new Float64Array(M),
+    bulletIgnore: new Float64Array(M),
     spiritShred: new Float64Array(M),
   }
 
@@ -211,6 +218,7 @@ function buildItemCombatVectors(candidates: CandidateItem[]): ItemCombatVectors 
     vec.bonusBaseHpPct[i] = s.bonusBaseHealthPct
     vec.barrier[i] = s.combatBarrier
     vec.bulletShred[i] = s.bulletShredPct
+    vec.bulletIgnore[i] = s.bulletResistIgnorePct ?? 0
     vec.spiritShred[i] = s.spiritShredPct
   }
 
@@ -226,6 +234,7 @@ function addCombatItem(base: CombatAggregates, vec: ItemCombatVectors, idx: numb
     bonusBaseHpPct: base.bonusBaseHpPct + vec.bonusBaseHpPct[idx]!,
     barrier: base.barrier + vec.barrier[idx]!,
     bulletShredSum: base.bulletShredSum + vec.bulletShred[idx]!,
+    bulletIgnoreMax: Math.max(base.bulletIgnoreMax, vec.bulletIgnore[idx]!),
     spiritShredSum: base.spiritShredSum + vec.spiritShred[idx]!,
   }
 }
@@ -235,7 +244,19 @@ function swapCombatItem(
   vec: ItemCombatVectors,
   removedIdx: number,
   addedIdx: number,
+  remainingIndices?: number[],
 ): CombatAggregates {
+  let bulletIgnoreMax = cur.bulletIgnoreMax
+  if (vec.bulletIgnore[removedIdx]! > 0 && remainingIndices) {
+    bulletIgnoreMax = vec.bulletIgnore[addedIdx]!
+    for (const idx of remainingIndices) {
+      if (idx !== removedIdx && vec.bulletIgnore[idx]! > bulletIgnoreMax)
+        bulletIgnoreMax = vec.bulletIgnore[idx]!
+    }
+  }
+  else {
+    bulletIgnoreMax = Math.max(bulletIgnoreMax, vec.bulletIgnore[addedIdx]!)
+  }
   return {
     logSurvB: cur.logSurvB - vec.logSurvB[removedIdx]! + vec.logSurvB[addedIdx]!,
     logSurvS: cur.logSurvS - vec.logSurvS[removedIdx]! + vec.logSurvS[addedIdx]!,
@@ -244,6 +265,7 @@ function swapCombatItem(
     bonusBaseHpPct: cur.bonusBaseHpPct - vec.bonusBaseHpPct[removedIdx]! + vec.bonusBaseHpPct[addedIdx]!,
     barrier: cur.barrier - vec.barrier[removedIdx]! + vec.barrier[addedIdx]!,
     bulletShredSum: cur.bulletShredSum - vec.bulletShred[removedIdx]! + vec.bulletShred[addedIdx]!,
+    bulletIgnoreMax,
     spiritShredSum: cur.spiritShredSum - vec.spiritShred[removedIdx]! + vec.spiritShred[addedIdx]!,
   }
 }
@@ -260,6 +282,7 @@ function addCandidateCombat(base: CombatAggregates, cand: CandidateItem): Combat
     bonusBaseHpPct: base.bonusBaseHpPct + s.bonusBaseHealthPct,
     barrier: base.barrier + s.combatBarrier,
     bulletShredSum: base.bulletShredSum + s.bulletShredPct,
+    bulletIgnoreMax: Math.max(base.bulletIgnoreMax, s.bulletResistIgnorePct ?? 0),
     spiritShredSum: base.spiritShredSum + s.spiritShredPct,
   }
 }
@@ -267,15 +290,18 @@ function addCandidateCombat(base: CombatAggregates, cand: CandidateItem): Combat
 function evaluateCombatEhp(
   combat: CombatAggregates,
   ctx: OptimizerCombatContext,
-  vitalityBonusPct = 0,
+  vitalityBonus = 0,
+  vitalityIsFlatHp = false,
 ): number {
+  const vitalityPct = vitalityIsFlatHp ? 0 : vitalityBonus
+  const vitalityFlat = vitalityIsFlatHp ? vitalityBonus : 0
   const maxHealth = Math.max(
     100,
-    ctx.baseMaxHealth * (1 + (combat.bonusBaseHpPct + vitalityBonusPct) / 100) + combat.bonusHp,
+    ctx.baseMaxHealth * (1 + (combat.bonusBaseHpPct + vitalityPct) / 100) + combat.bonusHp + vitalityFlat,
   )
-  const bulletResistPct = clamp((1 - Math.exp(combat.logSurvB)) * 100, -50, 88)
-  const spiritResistPct = clamp((1 - Math.exp(combat.logSurvS)) * 100, -50, 88)
-  const meleeResistPct = clamp((1 - Math.exp(combat.logSurvM)) * 100, -50, 88)
+  const bulletResistPct = clamp((1 - Math.exp(combat.logSurvB)) * 100, -50, 85)
+  const spiritResistPct = clamp((1 - Math.exp(combat.logSurvS)) * 100, -50, 85)
+  const meleeResistPct = clamp((1 - Math.exp(combat.logSurvM)) * 100, -50, 85)
 
   return computeEffectiveHp({
     maxHealth,
@@ -296,23 +322,30 @@ function evaluateCombatPhysicsTerm(
   if (!ctx)
     return 0
 
-  const vitalityBonusPct = evaluateInvestmentBonus(rt.curves[1]!, vitalitySouls).bonus
-  const buildEhp = evaluateCombatEhp(combat, ctx, vitalityBonusPct)
+  const vitalityCurve = rt.curves[1]!
+  const vitalityIsFlatHp = isVitalityFlatHpCurve(vitalityCurve)
+  const vitalityBonus = evaluateInvestmentBonus(vitalityCurve, vitalitySouls).bonus
+  const buildEhp = evaluateCombatEhp(combat, ctx, vitalityBonus, vitalityIsFlatHp)
   const ehpRatio = buildEhp / Math.max(1, rt.baseEhp)
   const ehpTerm = ehpRatio > 1
     ? rt.defNeedWeight * Math.log(ehpRatio)
     : 0
 
   const effBulletShred = combat.bulletShredSum > 0
-    ? 36 * (1 - Math.exp(-combat.bulletShredSum / 36))
+    ? 42 * (1 - Math.exp(-combat.bulletShredSum / 42))
     : 0
   const effSpiritShred = combat.spiritShredSum > 0
-    ? 36 * (1 - Math.exp(-combat.spiritShredSum / 36))
+    ? 42 * (1 - Math.exp(-combat.spiritShredSum / 42))
     : 0
 
-  const bulletGain = effBulletShred > 0
+  const bulletShredGain = effBulletShred > 0
     ? computeAdditiveShredDpsGainPct(ctx.enemyWeightedBulletResistPct, effBulletShred) / 100
     : 0
+  const residualBulletResist = Math.max(0, ctx.enemyWeightedBulletResistPct - effBulletShred)
+  const bulletIgnoreGain = combat.bulletIgnoreMax > 0
+    ? computeResistIgnoreDpsGainPct(residualBulletResist, combat.bulletIgnoreMax) / 100
+    : 0
+  const bulletGain = bulletShredGain + bulletIgnoreGain
   const spiritGain = effSpiritShred > 0
     ? computeAdditiveShredDpsGainPct(ctx.enemyWeightedSpiritResistPct, effSpiritShred) / 100
     : 0
@@ -355,7 +388,11 @@ function minCostForRemaining(
     : sum
 }
 
-function evaluateInvestmentTerm(rt: OptimizerRuntime, gs: [number, number, number]): number {
+function evaluateInvestmentTerm(
+  rt: OptimizerRuntime,
+  gs: [number, number, number],
+  applyDeadZonePenalty = true,
+): number {
   let invTerm = 0
   for (let c = 0; c < 3; c++) {
     const { bonus } = evaluateInvestmentBonus(rt.curves[c]!, gs[c]!)
@@ -366,7 +403,7 @@ function evaluateInvestmentTerm(rt: OptimizerRuntime, gs: [number, number, numbe
         : 1
       invTerm += 0.3 * spikeScale
     }
-    if (rt.budget >= 18000 && gs[c]! >= INVESTMENT_DEAD_ZONE_MIN && gs[c]! < INVESTMENT_SPIKE_4800)
+    if (applyDeadZonePenalty && rt.budget >= 18000 && gs[c]! >= INVESTMENT_DEAD_ZONE_MIN && gs[c]! < INVESTMENT_SPIKE_4800)
       invTerm -= 0.16
   }
   return invTerm
@@ -378,7 +415,8 @@ function evaluateCounterTerm(rt: OptimizerRuntime, tMass: Float64Array): number 
     const intensity = rt.threatIntensity[t]!
     const mass = tMass[t]!
     if (intensity > 0 && mass > 0) {
-      ctxTerm += 1.05 * rt.counterWeightMultiplier * intensity * (1 - Math.exp(-2.4 * mass))
+      // Softer saturation (1.75) lets strong primary counters or layered defenses beat weak incidental tags
+      ctxTerm += 1.15 * rt.counterWeightMultiplier * intensity * (1 - Math.exp(-1.75 * mass))
     }
   }
   return ctxTerm
@@ -394,12 +432,14 @@ function scoreState(
   g2: number,
   tMass: Float64Array,
   combat: CombatAggregates,
+  options?: { isIntermediateBeam?: boolean, skipUnderSpend?: boolean },
 ): number {
   if (k === 0)
     return -1e9
 
+  const isIntermediate = Boolean(options?.isIntermediateBeam)
   const synTerm = rt.synergyWeight * (synSum / k)
-  const invTerm = evaluateInvestmentTerm(rt, [g0, g1, g2])
+  const invTerm = evaluateInvestmentTerm(rt, [g0, g1, g2], !isIntermediate)
   const ctxTerm = evaluateCounterTerm(rt, tMass)
   const physicsTerm = evaluateCombatPhysicsTerm(rt, combat, g1)
 
@@ -409,7 +449,12 @@ function scoreState(
     = (g0 * invSpent - rt.targetShare[0]) ** 2
       + (g1 * invSpent - rt.targetShare[1]) ** 2
       + (g2 * invSpent - rt.targetShare[2]) ** 2
-  const underSpend = Math.max(0, (rt.budget * 0.88 - spent) / Math.max(1, rt.budget))
+  const underSpend = isIntermediate || options?.skipUnderSpend
+    ? 0
+    : Math.max(0, (rt.budget * 0.88 - spent) / Math.max(1, rt.budget))
+  const shareWeight = isIntermediate
+    ? rt.shareDeviationWeight * 0.45
+    : rt.shareDeviationWeight
   const slotFillBonus = 0.25 * k
 
   return (
@@ -419,7 +464,7 @@ function scoreState(
     + ctxTerm
     + physicsTerm
     + slotFillBonus
-    - rt.shareDeviationWeight * shareDev
+    - shareWeight * shareDev
     - 1.0 * underSpend
   )
 }
@@ -484,7 +529,9 @@ function buildBeamExpansion(
     nTMass[t] = nTMass[t]! + ci.tagVec[t]!
   }
   const nCombat = addCombatItem(st.combat, rt.itemVec, i)
-  const sc = scoreState(rt, step + 1, nMeta, nSyn, ng0, ng1, ng2, nTMass, nCombat)
+  const sc = scoreState(rt, step + 1, nMeta, nSyn, ng0, ng1, ng2, nTMass, nCombat, {
+    isIntermediateBeam: remSlots > 1,
+  })
 
   return {
     parent: st,
@@ -701,7 +748,7 @@ function evaluateSwapCandidate(
   for (let t = 0; t < COUNTER_KEYS.length; t++) {
     scratchTMass[t] = current.tMass[t]! - base.cu.tagVec[t]! + cv.tagVec[t]!
   }
-  const nCombat = swapCombatItem(current.combat, rt.itemVec, base.u, v)
+  const nCombat = swapCombatItem(current.combat, rt.itemVec, base.u, v, current.indices)
   const sc = scoreState(rt, current.indices.length, nMeta, nSyn, ng0, ng1, ng2, scratchTMass, nCombat)
   if (sc <= thresholdScore)
     return null
@@ -782,8 +829,260 @@ function applySwapMove(rt: OptimizerRuntime, current: BeamState, move: SwapMove)
   }
 }
 
+interface TwoOptPairBase {
+  baseMask: bigint
+  baseForbid: bigint
+  g: [number, number, number]
+  baseSpent: number
+  vitCount: number
+  t4Count: number
+  activeCount: number
+}
+
+function buildTwoOptPairBase(
+  rt: OptimizerRuntime,
+  current: BeamState,
+  p1: number,
+  p2: number,
+): TwoOptPairBase {
+  const u1 = current.indices[p1]!
+  const u2 = current.indices[p2]!
+  const cu1 = rt.C[u1]!
+  const cu2 = rt.C[u2]!
+  let baseForbid = ZERO_MASK
+  for (let q = 0; q < current.indices.length; q++) {
+    if (q !== p1 && q !== p2)
+      baseForbid |= rt.conflictMask[current.indices[q]!]!
+  }
+  const g: [number, number, number] = [current.g0, current.g1, current.g2]
+  g[cu1.slotIdx] = g[cu1.slotIdx]! - cu1.item.cost
+  g[cu2.slotIdx] = g[cu2.slotIdx]! - cu2.item.cost
+  const vitDrop = Number(cu1.slotIdx === 1) + Number(cu2.slotIdx === 1)
+  const t4Drop = Number(cu1.item.tier >= 4) + Number(cu2.item.tier >= 4)
+  const actDrop = Number(cu1.item.isActive) + Number(cu2.item.isActive)
+
+  return {
+    baseMask: current.mask ^ (ONE_BIT << BigInt(u1)) ^ (ONE_BIT << BigInt(u2)),
+    baseForbid,
+    g,
+    baseSpent: g[0] + g[1] + g[2],
+    vitCount: current.vitCount - vitDrop,
+    t4Count: current.t4Count - t4Drop,
+    activeCount: current.activeCount - actDrop,
+  }
+}
+
+function materializeFullBeamState(
+  rt: OptimizerRuntime,
+  indices: number[],
+  mask: bigint,
+  forbid: bigint,
+  g: [number, number, number],
+  counts: { vitCount: number, t4Count: number, activeCount: number },
+  minScore: number,
+): BeamState | null {
+  const k = indices.length
+  let nMeta = 0
+  let nSyn = 0
+  const nTMass = new Float64Array(COUNTER_KEYS.length)
+  let nCombat: CombatAggregates = { ...rt.baseCombat }
+
+  for (let i = 0; i < k; i++) {
+    const idxI = indices[i]!
+    const ci = rt.C[idxI]!
+    nMeta += ci.intrinsicValue
+    for (let t = 0; t < COUNTER_KEYS.length; t++)
+      nTMass[t] = nTMass[t]! + ci.tagVec[t]!
+    nCombat = addCombatItem(nCombat, rt.itemVec, idxI)
+    for (let j = i + 1; j < k; j++)
+      nSyn += rt.syn[idxI * rt.M + indices[j]!]!
+  }
+
+  const score = scoreState(rt, k, nMeta, nSyn, g[0], g[1], g[2], nTMass, nCombat)
+  if (score <= minScore)
+    return null
+
+  const nextSynWith = new Float64Array(rt.M)
+  for (const idxI of indices) {
+    const row = idxI * rt.M
+    for (let c = 0; c < rt.M; c++)
+      nextSynWith[c] = nextSynWith[c]! + rt.syn[row + c]!
+  }
+
+  return {
+    indices,
+    mask,
+    forbid,
+    metaSum: nMeta,
+    synSum: nSyn,
+    g0: g[0],
+    g1: g[1],
+    g2: g[2],
+    vitCount: counts.vitCount,
+    t4Count: counts.t4Count,
+    activeCount: counts.activeCount,
+    tMass: nTMass,
+    combat: nCombat,
+    synWithState: nextSynWith,
+    score,
+  }
+}
+
+function tryTwoOptSecondCandidate(params: {
+  rt: OptimizerRuntime
+  current: BeamState
+  base: TwoOptPairBase
+  p1: number
+  p2: number
+  v1: number
+  v1Bit: bigint
+  v2: number
+  forbid1: bigint
+  spent1: number
+  vit1: number
+  t41: number
+  act1: number
+  minScore: number
+}): BeamState | null {
+  const { rt, current, base, p1, p2, v1, v1Bit, v2, forbid1, spent1, vit1, t41, act1, minScore } = params
+  const v2Bit = ONE_BIT << BigInt(v2)
+  if ((forbid1 & v2Bit) !== ZERO_MASK)
+    return null
+  const cv1 = rt.C[v1]!
+  const cv2 = rt.C[v2]!
+  if (!canAddCandidate(rt, cv2, spent1, vit1, t41, act1))
+    return null
+
+  const nextIndices = [...current.indices]
+  nextIndices[p1] = v1
+  nextIndices[p2] = v2
+  const g: [number, number, number] = [base.g[0], base.g[1], base.g[2]]
+  g[cv1.slotIdx] = g[cv1.slotIdx]! + cv1.item.cost
+  g[cv2.slotIdx] = g[cv2.slotIdx]! + cv2.item.cost
+  return materializeFullBeamState(
+    rt,
+    nextIndices,
+    base.baseMask | v1Bit | v2Bit,
+    forbid1 | rt.conflictMask[v2]!,
+    g,
+    {
+      vitCount: vit1 + Number(cv2.slotIdx === 1),
+      t4Count: t41 + Number(cv2.item.tier >= 4),
+      activeCount: act1 + Number(cv2.item.isActive),
+    },
+    minScore,
+  )
+}
+
+function findBestReplacementPairForSlots(params: {
+  rt: OptimizerRuntime
+  current: BeamState
+  base: TwoOptPairBase
+  p1: number
+  p2: number
+  replacements: number[]
+  minScore: number
+}): BeamState | null {
+  const { rt, current, base, p1, p2, replacements } = params
+  let best: BeamState | null = null
+  let bestScore = params.minScore
+
+  for (let a = 0; a < replacements.length; a++) {
+    const v1 = replacements[a]!
+    const v1Bit = ONE_BIT << BigInt(v1)
+    const cv1 = rt.C[v1]!
+    if ((base.baseForbid & v1Bit) !== ZERO_MASK || !canAddCandidate(rt, cv1, base.baseSpent, base.vitCount, base.t4Count, base.activeCount))
+      continue
+
+    const forbid1 = base.baseForbid | rt.conflictMask[v1]!
+    const spent1 = base.baseSpent + cv1.item.cost
+    const vit1 = base.vitCount + Number(cv1.slotIdx === 1)
+    const t41 = base.t4Count + Number(cv1.item.tier >= 4)
+    const act1 = base.activeCount + Number(cv1.item.isActive)
+
+    for (let b = a + 1; b < replacements.length; b++) {
+      const candidateState = tryTwoOptSecondCandidate({
+        rt,
+        current,
+        base,
+        p1,
+        p2,
+        v1,
+        v1Bit,
+        v2: replacements[b]!,
+        forbid1,
+        spent1,
+        vit1,
+        t41,
+        act1,
+        minScore: bestScore,
+      })
+      if (candidateState) {
+        best = candidateState
+        bestScore = candidateState.score
+      }
+    }
+  }
+  return best
+}
+
+function tryBudgetPairedTwoOptSwap(rt: OptimizerRuntime, current: BeamState): BeamState | null {
+  const k = current.indices.length
+  if (k < 2 || rt.M < 4)
+    return null
+
+  const replacements = Array.from({ length: rt.M }, (_, i) => i)
+    .filter(i => (current.mask & (ONE_BIT << BigInt(i))) === ZERO_MASK && rt.C[i]!.item.tier >= 2 && rt.C[i]!.item.tier <= 3)
+    .sort((a, b) => rt.C[b]!.intrinsicValue - rt.C[a]!.intrinsicValue)
+    .slice(0, 12)
+  if (replacements.length < 2)
+    return null
+
+  let bestPairState: BeamState | null = null
+  let bestScore = current.score + 1e-4
+
+  for (let p1 = 0; p1 < k; p1++) {
+    if (rt.C[current.indices[p1]!]!.item.tier < 3)
+      continue
+    for (let p2 = p1 + 1; p2 < k; p2++) {
+      const base = buildTwoOptPairBase(rt, current, p1, p2)
+      const better = findBestReplacementPairForSlots({
+        rt,
+        current,
+        base,
+        p1,
+        p2,
+        replacements,
+        minScore: bestScore,
+      })
+      if (better) {
+        bestPairState = better
+        bestScore = better.score
+      }
+    }
+  }
+  return bestPairState
+}
+
 function runLocalSearch(rt: OptimizerRuntime, initial: BeamState): BeamState {
   let current = initial
+  // Re-evaluate final beam state with exact final-step score before local search
+  if (current.indices.length > 0) {
+    current = {
+      ...current,
+      score: scoreState(
+        rt,
+        current.indices.length,
+        current.metaSum,
+        current.synSum,
+        current.g0,
+        current.g1,
+        current.g2,
+        current.tMass,
+        current.combat,
+      ),
+    }
+  }
   const scratchTMass = new Float64Array(COUNTER_KEYS.length)
   for (let iter = 0; iter < LOCAL_SEARCH_ITERS; iter++) {
     const k = current.indices.length
@@ -801,9 +1100,15 @@ function runLocalSearch(rt: OptimizerRuntime, initial: BeamState): BeamState {
       }
     }
 
-    if (!bestMove)
+    if (bestMove) {
+      current = applySwapMove(rt, current, bestMove)
+      continue
+    }
+
+    const paired = tryBudgetPairedTwoOptSwap(rt, current)
+    if (!paired)
       break
-    current = applySwapMove(rt, current, bestMove)
+    current = paired
   }
   return current
 }
@@ -814,11 +1119,21 @@ function pairLookupKey(idA: number, idB: number): string {
     : `${idB}:${idA}`
 }
 
+function logit(p: number): number {
+  const safe = clamp(p, 0.05, 0.95)
+  return Math.log(safe / (1 - safe))
+}
+
+function sigmoid(x: number): number {
+  return 1 / (1 + Math.exp(-x))
+}
+
 function computePairSynergyValue(
   ci: CandidateItem,
   cj: CandidateItem,
   pair: ItemPairStat,
   totalMatches: number,
+  heroBaselineWr = 0.5,
 ): number {
   const pi = Math.max(1e-4, ci.overallPick)
   const pj = Math.max(1e-4, cj.overallPick)
@@ -831,8 +1146,9 @@ function computePairSynergyValue(
 
   const pairWr = pair.matches > 0
     ? pair.wins / pair.matches
-    : 0.5
-  const expectedIndependentWr = clamp(ci.wr + cj.wr - 0.5, 0.1, 0.9)
+    : heroBaselineWr
+  // Log-odds independence centered on hero's baseline winrate (eliminates 0.5 bias on 45%/55% WR heroes)
+  const expectedIndependentWr = sigmoid(logit(ci.wr) + logit(cj.wr) - logit(heroBaselineWr))
   const excessWr = clamp(pairWr - expectedIndependentWr, -0.03, 0.03)
   const conf = pair.matches / (pair.matches + 150)
 
@@ -857,6 +1173,7 @@ function evaluateCandidateSubset(
   subset: CandidateItem[],
   idxById: Map<number, number>,
   extraPairBonus: Map<string, number>,
+  options?: { skipUnderSpend?: boolean },
 ): { score: number, combat: CombatAggregates, vitalitySouls: number } {
   const k = subset.length
   if (k === 0) {
@@ -893,14 +1210,14 @@ function evaluateCandidateSubset(
   }
 
   return {
-    score: scoreState(rt, k, metaSum, synSum, slotSouls[0], slotSouls[1], slotSouls[2], tMass, combat),
+    score: scoreState(rt, k, metaSum, synSum, slotSouls[0], slotSouls[1], slotSouls[2], tMass, combat, options),
     combat,
     vitalitySouls: slotSouls[1],
   }
 }
 
 /**
- * Computes pairwise item pair bonus using NPMI + excess winrate.
+ * Computes pairwise item pair bonus using NPMI + log-odds excess winrate.
  * Uses `overallPick` (strictly same denominator as `pair.matches / totalMatches`) to avoid
  * downward NPMI bias on mid/late items.
  */
@@ -909,6 +1226,7 @@ export function buildSynergyMatrix(
   conflictMask: bigint[],
   pairStats: ItemPairStat[],
   totalMatches: number,
+  heroBaselineWr = 0.5,
 ): Float64Array {
   const M = candidates.length
   const syn = new Float64Array(M * M)
@@ -925,7 +1243,7 @@ export function buildSynergyMatrix(
     if ((conflictMask[i]! & (ONE_BIT << BigInt(j))) !== ZERO_MASK)
       continue
 
-    const val = computePairSynergyValue(candidates[i]!, candidates[j]!, pair, totalMatches)
+    const val = computePairSynergyValue(candidates[i]!, candidates[j]!, pair, totalMatches, heroBaselineWr)
     syn[i * M + j] = val
     syn[j * M + i] = val
   }
@@ -937,6 +1255,8 @@ export function buildPairBonusLookup(
   candidatesById: Map<number, CandidateItem>,
   pairStats: ItemPairStat[],
   totalMatches: number,
+  heroBaselineWr = 0.5,
+  areConflicting?: (idA: number, idB: number) => boolean,
 ): Map<string, number> {
   const lookup = new Map<string, number>()
   if (pairStats.length === 0 || totalMatches <= 0)
@@ -945,13 +1265,15 @@ export function buildPairBonusLookup(
   for (const pair of pairStats) {
     if (pair.itemA === pair.itemB)
       continue
+    if (areConflicting?.(pair.itemA, pair.itemB))
+      continue
     const ci = candidatesById.get(pair.itemA)
     const cj = candidatesById.get(pair.itemB)
     if (!ci || !cj)
       continue
     lookup.set(
       pairLookupKey(pair.itemA, pair.itemB),
-      computePairSynergyValue(ci, cj, pair, totalMatches),
+      computePairSynergyValue(ci, cj, pair, totalMatches, heroBaselineWr),
     )
   }
 
@@ -997,10 +1319,11 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     bonusBaseHpPct: 0,
     barrier: 0,
     bulletShredSum: 0,
+    bulletIgnoreMax: 0,
     spiritShredSum: 0,
   }
   const baseEhp = ctx
-    ? evaluateCombatEhp(baseCombat, ctx, 0)
+    ? evaluateCombatEhp(baseCombat, ctx, 0, isVitalityFlatHpCurve(params.curves[1]!))
     : 1000
   const defNeedWeight = ctx
     ? clamp(
@@ -1069,11 +1392,12 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
     if (subset.length < 2)
       return impacts
 
-    const fullScore = evaluateCandidateSubset(rt, subset, idxById, extraPairBonus).score
+    // Evaluate both full and leave-one-out without underSpend so removing a mediocre T4 is not inflated by budget drop
+    const fullScore = evaluateCandidateSubset(rt, subset, idxById, extraPairBonus, { skipUnderSpend: true }).score
     for (let i = 0; i < subset.length; i++) {
       const removed = subset[i]!
       const without = subset.filter((_, pos) => pos !== i)
-      const withoutScore = evaluateCandidateSubset(rt, without, idxById, extraPairBonus).score
+      const withoutScore = evaluateCandidateSubset(rt, without, idxById, extraPairBonus, { skipUnderSpend: true }).score
       const delta = Number((fullScore - withoutScore - 0.25).toFixed(2))
       impacts.set(removed.item.id, delta)
     }
@@ -1090,8 +1414,9 @@ export function runBuildOptimizer(params: OptimizerParams): OptimizerResult {
       return 0
     const subset = resolveUniqueCandidates(itemIds)
     const { combat, vitalitySouls } = evaluateCandidateSubset(rt, subset, idxById, extraPairBonus)
-    const vitalityBonusPct = evaluateInvestmentBonus(rt.curves[1]!, vitalitySouls).bonus
-    return evaluateCombatEhp(combat, rt.combatContext, vitalityBonusPct)
+    const vitalityCurve = rt.curves[1]!
+    const vitalityBonus = evaluateInvestmentBonus(vitalityCurve, vitalitySouls).bonus
+    return evaluateCombatEhp(combat, rt.combatContext, vitalityBonus, isVitalityFlatHpCurve(vitalityCurve))
   }
 
   return {

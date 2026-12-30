@@ -21,7 +21,22 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
       :class="`coaching-action-card--${action.priority}`"
     >
       <div class="coaching-action-card__head">
-        <span class="coaching-action-card__num">№ {{ String(idx + 1).padStart(2, '0') }}</span>
+        <div class="coaching-action-card__meta">
+          <span class="coaching-action-card__num">№ {{ String(idx + 1).padStart(2, '0') }}</span>
+          <div class="coaching-action-card__badges">
+            <UiBadge v-if="action.impactLabel" variant="tag" tone="accent" size="sm">
+              {{ action.impactLabel }}
+            </UiBadge>
+            <UiBadge
+              v-if="action.habitContext"
+              variant="tag"
+              :tone="action.habitContext.kind === 'recurring' ? 'danger' : 'neutral'"
+              size="sm"
+            >
+              {{ action.habitContext.label }}
+            </UiBadge>
+          </div>
+        </div>
         <h3 class="coaching-action-card__title">
           <span class="sr-only">{{ PRIORITY_LABELS[action.priority] }}: </span>
           {{ action.title }}
@@ -93,7 +108,22 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
   &__head {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2xs);
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2xs);
+  }
+
+  &__badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3xs);
   }
 
   &__num {

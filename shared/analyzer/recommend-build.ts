@@ -6,6 +6,7 @@ import type {
   CatalogItem,
   DeadlockCatalog,
   EnemyHeroItemStatEntry,
+  HeroCounterStatEntry,
   ImbuedAbilityStatEntry,
   InvestmentComparisonSummary,
   ItemFlowData,
@@ -22,6 +23,7 @@ import type {
   PlayerHeroMetricsBenchmarks,
   RecommendedItem,
   SlotRole,
+  SpecialOwnedItem,
   TacticalTag,
   ThreatProfile,
 } from '../types/deadlock'
@@ -47,8 +49,15 @@ import {
 import { buildMatchCoachingReport } from './coaching'
 import {
   getCostBonusCurve,
+  isVitalityFlatHpCurve,
   summarizeBuildInvestments,
 } from './investments'
+import {
+  isCorruptedReplacementPair,
+  isEventOrBrokerItem,
+  isStandardShopItem,
+  isStreetBrawlTier5Item,
+} from './item-eligibility'
 import {
   buildItemReasons,
   classifySlotRole,
@@ -57,6 +66,7 @@ import {
 import { getItemTags } from './item-tags'
 import {
   buildStateConditionedWpaMap,
+  computeEnemyBucketBaselineWr,
   computeEnemyThreatWeights,
   indexEnemyBucketStats,
 } from './matchup-bayes'
@@ -71,7 +81,7 @@ import {
 import { buildPurchaseOrder } from './purchase-order'
 import { DEFAULT_FALLBACK_MIN_BADGE, resolveBadgeInfo } from './ranks'
 import { buildThreatProfile, getFinalOwnedItemIds } from './threat-profile'
-import { buildUpgradeGraph } from './upgrade-chains'
+import { areItemsInSameUpgradeChain, buildUpgradeGraph } from './upgrade-chains'
 
 export { wilsonLowerBound }
 
@@ -97,6 +107,7 @@ interface AnalyzeBuildInput {
   buffAnalytics?: BuffAnalyticsSummary | null
   metricsBenchmarks?: PlayerHeroMetricsBenchmarks | null
   laneMatchupBenchmark?: LaneMatchupBenchmark | null
+  heroCounterStats?: HeroCounterStatEntry[]
   playerBaseline?: PlayerHeroBaseline | null
   minBadgeUsed?: number
   rankTierExpanded?: boolean
@@ -107,35 +118,113 @@ interface ActualInventoryScan {
   actualBuyTimeMap: Map<number, number>
   actualOwnedSet: Set<number>
   actualOwnedItemsList: CatalogItem[]
+  specialItems: SpecialOwnedItem<CatalogItem>[]
   soldMidGameTags: Set<TacticalTag>
   actualInventoryCost: number
+}
+
+function recordOwnedInventoryItem(params: {
+  entry: MatchPlayer['items'][number]
+  catItem: CatalogItem
+  isStandard: boolean
+  isEvent: boolean
+  isBrawlT5: boolean
+  actualBuyTimeMap: Map<number, number>
+  actualOwnedSet: Set<number>
+  actualOwnedItemsList: CatalogItem[]
+  specialSeen: Set<number>
+  specialItems: SpecialOwnedItem<CatalogItem>[]
+}): number {
+  const {
+    entry,
+    catItem,
+    isStandard,
+    isEvent,
+    isBrawlT5,
+    actualBuyTimeMap,
+    actualOwnedSet,
+    actualOwnedItemsList,
+    specialSeen,
+    specialItems,
+  } = params
+  const firstBoughtS = actualBuyTimeMap.get(entry.itemId) ?? entry.gameTimeS
+  let addedCost = 0
+
+  if (isStandard) {
+    if (!actualOwnedSet.has(entry.itemId)) {
+      actualOwnedSet.add(entry.itemId)
+      actualOwnedItemsList.push(catItem)
+      addedCost = catItem.cost
+    }
+    if (entry.isCorrupted && !specialSeen.has(entry.itemId)) {
+      specialSeen.add(entry.itemId)
+      specialItems.push({
+        item: catItem,
+        boughtAtS: firstBoughtS,
+        isEventItem: false,
+        isCorrupted: true,
+      })
+    }
+    return addedCost
+  }
+
+  if ((isEvent || isBrawlT5) && !specialSeen.has(entry.itemId)) {
+    specialSeen.add(entry.itemId)
+    specialItems.push({
+      item: catItem,
+      boughtAtS: firstBoughtS,
+      isEventItem: isEvent,
+      isCorrupted: Boolean(entry.isCorrupted),
+    })
+  }
+  return 0
 }
 
 function scanActualInventory(
   targetPlayer: MatchPlayer,
   catalog: DeadlockCatalog,
+  maxAllowedTier: number,
+  isBrawlMode: boolean,
 ): ActualInventoryScan {
   const actualBuyTimeMap = new Map<number, number>()
   const actualOwnedSet = new Set<number>()
   const actualOwnedItemsList: CatalogItem[] = []
+  const specialSeen = new Set<number>()
+  const specialItems: SpecialOwnedItem<CatalogItem>[] = []
   const soldMidGameTags = new Set<TacticalTag>()
   let actualInventoryCost = 0
 
   for (const entry of targetPlayer.items) {
     const catItem = catalog.items[entry.itemId]
-    if (!catItem || !catItem.shopable)
+    if (!catItem)
       continue
     if (!actualBuyTimeMap.has(entry.itemId))
       actualBuyTimeMap.set(entry.itemId, entry.gameTimeS)
 
+    const isEvent = isEventOrBrokerItem(catItem)
+    const isBrawlT5 = isBrawlMode && isStreetBrawlTier5Item(catItem)
+    const isStandard = isStandardShopItem(catItem, maxAllowedTier) && !isBrawlT5
+
     if (entry.soldTimeS === 0) {
-      if (!actualOwnedSet.has(entry.itemId)) {
-        actualOwnedSet.add(entry.itemId)
-        actualOwnedItemsList.push(catItem)
-        actualInventoryCost += catItem.cost
-      }
+      actualInventoryCost += recordOwnedInventoryItem({
+        entry,
+        catItem,
+        isStandard,
+        isEvent,
+        isBrawlT5,
+        actualBuyTimeMap,
+        actualOwnedSet,
+        actualOwnedItemsList,
+        specialSeen,
+        specialItems,
+      })
     }
-    else if (!entry.isUpgraded && entry.soldTimeS - entry.gameTimeS >= 360) {
+    else if (
+      isStandard
+      && !entry.isUpgraded
+      && !isCorruptedReplacementPair(entry, targetPlayer.items)
+      && entry.soldTimeS - entry.gameTimeS >= 360
+    ) {
       for (const tag of getItemTags(catItem))
         soldMidGameTags.add(tag)
     }
@@ -145,6 +234,7 @@ function scanActualInventory(
     actualBuyTimeMap,
     actualOwnedSet,
     actualOwnedItemsList,
+    specialItems,
     soldMidGameTags,
     actualInventoryCost,
   }
@@ -262,12 +352,15 @@ function buildEnemySummaries(
   targetPlayer: MatchPlayer,
   catalog: DeadlockCatalog,
 ): MatchBuildAnalysis['enemies'] {
+  const maxTier = match.gameMode === 4
+    ? 5
+    : 4
   return match.players
     .filter(p => p.team !== targetPlayer.team)
     .map((p) => {
       const keyItems = getFinalOwnedItemIds(p)
         .map(id => catalog.items[id])
-        .filter((it): it is CatalogItem => Boolean(it && it.shopable))
+        .filter((it): it is CatalogItem => isStandardShopItem(it, maxTier))
         .sort((a, b) => b.cost - a.cost)
         .slice(0, 4)
 
@@ -284,7 +377,9 @@ function buildEnemySummaries(
     })
 }
 
-function resolveFlowMaxColumn(durationS: number): number {
+function resolveFlowMaxColumn(durationS: number, isBrawlMode: boolean): number {
+  if (isBrawlMode)
+    return 4
   if (durationS < 600)
     return 0
   if (durationS < 1260)
@@ -315,6 +410,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     buffAnalytics = null,
     metricsBenchmarks = null,
     laneMatchupBenchmark = null,
+    heroCounterStats = [],
     playerBaseline = null,
     minBadgeUsed = match.averageBadge ?? DEFAULT_FALLBACK_MIN_BADGE,
     rankTierExpanded = false,
@@ -325,16 +421,28 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   if (!targetPlayer)
     throw new Error(`Player ${targetAccountId} not found in match ${match.matchId}`)
 
+  const isBrawlMode = match.gameMode === 4
+  const maxAllowedTier = isBrawlMode ? 5 : 4
   const playerHero = catalog.heroes[targetPlayer.heroId] ?? createFallbackHero(targetPlayer.heroId)
   const threatProfile = buildThreatProfile(match, targetPlayer, catalog)
   const threatIntensity = buildThreatIntensityVector(threatProfile)
   const upgradeGraph = buildUpgradeGraph(catalog.items)
 
-  const baseMap = new Map(baselineItemStats.map(s => [s.itemId, s]))
-  const matchupMap = new Map(matchupItemStats.map(s => [s.itemId, s]))
-  const enemyBucketIndex = indexEnemyBucketStats(enemyBucketStats)
+  const filteredBaseStats = baselineItemStats.filter(s => isStandardShopItem(catalog.items[s.itemId], maxAllowedTier))
+  const matchEnemyHeroIds = new Set(
+    match.players.filter(p => p.team !== targetPlayer.team).map(p => p.heroId),
+  )
+  const filteredEnemyBuckets = enemyBucketStats.filter(
+    s => matchEnemyHeroIds.has(s.enemyHeroId) && isStandardShopItem(catalog.items[s.itemId], maxAllowedTier),
+  )
+  const filteredMatchupStats = matchupItemStats.filter(s => isStandardShopItem(catalog.items[s.itemId], maxAllowedTier))
+  const filteredLaneStats = laneItemStats.filter(s => isStandardShopItem(catalog.items[s.itemId], maxAllowedTier))
+
+  const baseMap = new Map(filteredBaseStats.map(s => [s.itemId, s]))
+  const matchupMap = new Map(filteredMatchupStats.map(s => [s.itemId, s]))
+  const enemyBucketIndex = indexEnemyBucketStats(filteredEnemyBuckets)
   const enemyWeights = computeEnemyThreatWeights(match, targetPlayer)
-  const laneMap = new Map(laneItemStats.map(s => [s.itemId, s]))
+  const laneMap = new Map(filteredLaneStats.map(s => [s.itemId, s]))
   const wpaMap = buildStateConditionedWpaMap({
     overallWpa: wpaStats,
     stateWpa: stateWpaStats,
@@ -343,17 +451,14 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
 
   const baselineSampleMatches = Math.max(
     flowData?.totalMatches ?? 0,
-    baselineItemStats.reduce((max, s) => Math.max(max, s.matches), 0),
+    filteredBaseStats.reduce((max, s) => Math.max(max, s.matches), 0),
   )
   const matchupSampleMatches = Math.max(
-    enemyBucketStats.reduce((max, s) => Math.max(max, s.matches), 0),
-    matchupItemStats.reduce((max, s) => Math.max(max, s.matches), 0),
+    filteredEnemyBuckets.reduce((max, s) => Math.max(max, s.matches), 0),
+    filteredMatchupStats.reduce((max, s) => Math.max(max, s.matches), 0),
   )
 
-  const maxAllowedTier = match.gameMode === 4
-    ? 5
-    : 4
-  const flowByItem = aggregateFlowData(flowData, catalog, maxAllowedTier, resolveFlowMaxColumn(match.durationS))
+  const flowByItem = aggregateFlowData(flowData, catalog, maxAllowedTier, resolveFlowMaxColumn(match.durationS, isBrawlMode))
   const empShare = computeEmpiricalCategoryShare(
     flowByItem,
     baseMap,
@@ -362,7 +467,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     playerHero,
     threatProfile,
   )
-  const invScan = scanActualInventory(targetPlayer, catalog)
+  const invScan = scanActualInventory(targetPlayer, catalog, maxAllowedTier, isBrawlMode)
   const offMetaDetection = detectOffMetaBuild({
     player: targetPlayer,
     catalog,
@@ -387,12 +492,22 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   )
   const hasStats = baselineSampleMatches > 0
 
+  const heroCounterByEnemy = new Map(heroCounterStats.map(c => [c.enemyHeroId, c]))
+  const bucketBaselines = computeEnemyBucketBaselineWr(filteredEnemyBuckets)
+  const heroBaselineWr = heroCounterStats[0]?.heroWinRate
+    ?? (flowData && flowData.reachedPerColumn[0] && flowData.reachedWinsPerColumn[0]
+      ? flowData.reachedWinsPerColumn[0] / Math.max(1, flowData.reachedPerColumn[0])
+      : bucketBaselines.heroOverallWr)
+
   const { searchPool, allCandidatesById } = buildCandidatePool({
     catalog,
     baseMap,
     matchupMap,
     enemyBucketIndex,
     enemyWeights,
+    heroCounterByEnemy,
+    enemyBucketBaselineWr: bucketBaselines.byEnemy,
+    heroBaselineWr,
     laneMap,
     flowByItem,
     wpaMap,
@@ -411,9 +526,22 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
   })
 
   const conflictMask = buildConflictMasks(searchPool, upgradeGraph)
-  const synergyMatrix = buildSynergyMatrix(searchPool, conflictMask, pairStats, baselineSampleMatches)
-  const extraPairBonus = buildPairBonusLookup(allCandidatesById, pairStats, baselineSampleMatches)
+  const synergyMatrix = buildSynergyMatrix(
+    searchPool,
+    conflictMask,
+    pairStats,
+    baselineSampleMatches,
+    heroBaselineWr,
+  )
+  const extraPairBonus = buildPairBonusLookup(
+    allCandidatesById,
+    pairStats,
+    baselineSampleMatches,
+    heroBaselineWr,
+    (idA, idB) => areItemsInSameUpgradeChain(upgradeGraph, idA, idB),
+  )
   const curves = SLOT_TYPES.map(st => getCostBonusCurve(playerHero.costBonuses, st))
+  const vitalityIsFlatHp = isVitalityFlatHpCurve(curves[1]!)
 
   const combatContext: OptimizerCombatContext = {
     baseMaxHealth: calibrateBaseMaxHealth(
@@ -421,6 +549,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
       playerHero,
       invScan.actualOwnedItemsList,
       actualInvestments.vitality.bonusValue,
+      vitalityIsFlatHp,
     ),
     baseBulletResistPct: playerHero.kit?.baseBulletResist ?? 0,
     baseSpiritResistPct: playerHero.kit?.baseSpiritResist ?? 0,
@@ -436,6 +565,12 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     economyState: threatProfile.context.economyState,
   }
 
+  const maxVitalitySlots = targetShare[1] >= 0.34
+    || (threatProfile.context.economyState === 'behind' && threatProfile.context.focusPressure >= 1.25)
+    ? 6
+    : 5
+
+  // Keep reference clean; heroCounterStats is wired into heroCounterByEnemy above
   const optResult = runBuildOptimizer({
     candidates: searchPool,
     evaluationCandidatesById: allCandidatesById,
@@ -456,9 +591,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     budget,
     maxBudget: budget + 800,
     targetSlots,
-    maxVitalitySlots: targetShare[1] >= 0.34 || threatProfile.context.economyState === 'behind'
-      ? 6
-      : 4,
+    maxVitalitySlots,
     maxT4Count,
     combatContext,
   })
@@ -497,6 +630,8 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     actualBuyTimeMap: invScan.actualBuyTimeMap,
     budget,
     targetSlots,
+    isBrawlMode,
+    walkerUnlockTimes: match.walkerUnlockTimesByTeam?.[targetPlayer.team],
   })
 
   const actualOwnedIds = invScan.actualOwnedItemsList.map(i => i.id)
@@ -509,6 +644,8 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     upgradeGraph,
     threatIntensity,
     actualLooImpacts: optResult.computeLeaveOneOutImpacts(actualOwnedIds),
+    actualBuyTimeMap: invScan.actualBuyTimeMap,
+    maxAllowedTier: isBrawlMode ? 4 : maxAllowedTier,
     durationS: match.durationS,
     netWorth: targetPlayer.netWorth,
     offMetaArchetype: offMetaDetection?.archetype ?? null,
@@ -539,6 +676,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     heroName: playerHero.name,
     soldMidGameTags: invScan.soldMidGameTags,
     durationS: match.durationS,
+    isBrawlMode,
     allCandidatesById,
   })
 
@@ -550,6 +688,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     insights,
     buildAlignmentScore: efficiencyBreakdown.overallScore,
     efficiencyBreakdown,
+    recommendedBuild,
     performanceCurve,
     abilityMaxFirstStats,
     abilityOrderTree,
@@ -596,6 +735,9 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     offMetaFlair,
     coaching,
     actualBuild,
+    specialItems: invScan.specialItems.length > 0
+      ? invScan.specialItems
+      : undefined,
     recommendedBuild,
     purchaseOrder,
     missedHighImpactItems,

@@ -10,6 +10,7 @@ import type {
   DeadlockSemanticIcons,
   EconomyCoachingSection,
   InvestmentComparisonSummary,
+  ItemSlotType,
   LaningCoachingSection,
   PlayerHeroBaseline,
   PositioningCoachingSection,
@@ -32,6 +33,12 @@ import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { getItemTags } from './item-tags'
 import { COUNTER_INDEX, SLOT_TYPES } from './optimizer'
 
+const SLOT_LABEL_RU: Record<ItemSlotType, string> = {
+  weapon: 'Оружие',
+  vitality: 'Живучесть',
+  spirit: 'Мистика',
+}
+
 interface RankedAdviceCandidate extends CoachingActionItem {
   rankScore: number
 }
@@ -44,6 +51,7 @@ interface BuildInsightContext {
   heroName: string
   soldMidGameTags: Set<TacticalTag>
   durationS?: number
+  isBrawlMode?: boolean
   allCandidatesById?: Map<number, CandidateItem>
 }
 
@@ -108,28 +116,56 @@ function pickSuggestedItemsForTag(
 }
 
 function buildSpike4800Insight(ctx: BuildInsightContext): BuildInsight | null {
-  for (const slot of SLOT_TYPES) {
+  if (ctx.isBrawlMode)
+    return null
+
+  const missedSlots = SLOT_TYPES.filter((slot) => {
     const act = ctx.investments.actual[slot]
     const rec = ctx.investments.recommended[slot]
-    if (!act.inDeadZoneBefore4800 || !rec.hitSpike4800)
-      continue
+    return act.inDeadZoneBefore4800 && rec.hitSpike4800
+  })
+  if (missedSlots.length === 0)
+    return null
 
+  const first = missedSlots[0]!
+  if (missedSlots.length === 1) {
+    const act = ctx.investments.actual[first]
     const missing = INVESTMENT_SPIKE_4800 - act.souls
     const gain = Math.max(0, act.spike4800Bonus - act.bonusValue)
     return {
-      id: `spike-4800-${slot}`,
+      id: `spike-4800-${first}`,
       severity: 'high',
       category: 'investment',
-      iconKey: slot,
-      title: `Не хватило ${missing.toLocaleString('ru-RU')} до спайка 4.8k ${slot.toUpperCase()}`,
+      iconKey: first,
+      title: `Не хватило ${missing.toLocaleString('ru-RU')} до спайка 4.8k (${SLOT_LABEL_RU[first]})`,
       detail: `У тебя ${act.souls.toLocaleString('ru-RU')} (+${act.bonusValue}${act.bonusUnit}). Спайк 4 800 дал бы +${act.spike4800Bonus}${act.bonusUnit} (+${gain}${act.bonusUnit}).`,
       suggestedItems: ctx.recommendedBuild
-        .filter(r => r.item.slotType === slot && !r.wasBought)
+        .filter(r => r.item.slotType === first && !r.wasBought)
         .map(r => r.item)
         .slice(0, 2),
     }
   }
-  return null
+
+  const slotNames = missedSlots.map(s => SLOT_LABEL_RU[s]).join(' и ')
+  const details = missedSlots.map((slot) => {
+    const act = ctx.investments.actual[slot]
+    const missing = INVESTMENT_SPIKE_4800 - act.souls
+    const gain = Math.max(0, act.spike4800Bonus - act.bonusValue)
+    return `${SLOT_LABEL_RU[slot]}: не хватило ${missing.toLocaleString('ru-RU')} (+${gain}${act.bonusUnit})`
+  })
+  const missedSet = new Set(missedSlots)
+  return {
+    id: `spike-4800-${first}`,
+    severity: 'high',
+    category: 'investment',
+    iconKey: first,
+    title: `Не закрыты спайки 4.8k: ${slotNames}`,
+    detail: `${details.join('; ')}. Добрав 1-2 недорогих слота до 4 800, ты получил бы резкий скачок статов.`,
+    suggestedItems: ctx.recommendedBuild
+      .filter(r => missedSet.has(r.item.slotType) && !r.wasBought)
+      .map(r => r.item)
+      .slice(0, 3),
+  }
 }
 
 function buildFocusBehindInsight(ctx: BuildInsightContext): BuildInsight | null {
@@ -157,6 +193,8 @@ function buildFocusBehindInsight(ctx: BuildInsightContext): BuildInsight | null 
 }
 
 function buildPrimaryInvestmentGapInsight(ctx: BuildInsightContext): BuildInsight | null {
+  if (ctx.isBrawlMode)
+    return null
   const dominantSlot = SLOT_TYPES.reduce((best, s) =>
     ctx.investments.recommended[s].souls > ctx.investments.recommended[best].souls
       ? s
@@ -172,7 +210,7 @@ function buildPrimaryInvestmentGapInsight(ctx: BuildInsightContext): BuildInsigh
     severity: 'medium',
     category: 'investment',
     iconKey: dominantSlot,
-    title: `Мало вложено в ${dominantSlot.toUpperCase()} на ${ctx.heroName}`,
+    title: `Мало вложено в "${SLOT_LABEL_RU[dominantSlot]}" на ${ctx.heroName}`,
     detail: `У тебя ${actPrimary.souls.toLocaleString('ru-RU')} (+${actPrimary.bonusValue}${actPrimary.bonusUnit}) против ${recPrimary.souls.toLocaleString('ru-RU')} (+${recPrimary.bonusValue}${recPrimary.bonusUnit}).`,
     suggestedItems: ctx.recommendedBuild
       .filter(r => r.item.slotType === dominantSlot && !r.wasBought)
@@ -240,13 +278,8 @@ function buildSingleDefenseInsight(
 
 function buildIncomingDefenseInsight(ctx: BuildInsightContext): BuildInsight | null {
   const { bulletPct, spiritPct, total } = ctx.threat.incomingDamage
-  if (spiritPct >= 50)
-    return buildSingleDefenseInsight(ctx, 'spirit')
-  if (bulletPct >= 50)
-    return buildSingleDefenseInsight(ctx, 'bullet')
-
-  // Guard balanced 50/50 hybrid incoming damage without any defensive slot
-  if (bulletPct >= 38 && spiritPct >= 38 && total >= 16000) {
+  // Guard balanced 40/40+ hybrid incoming damage without any defensive slot first
+  if (bulletPct >= 38 && spiritPct >= 38 && Math.abs(bulletPct - spiritPct) < 8 && total >= 16000) {
     const hasAnyResist = hasActualTag(ctx.actualBuild, 'bullet_defense') || hasActualTag(ctx.actualBuild, 'spirit_defense')
     if (!hasAnyResist) {
       const targetTag: TacticalTag = spiritPct >= bulletPct
@@ -263,6 +296,11 @@ function buildIncomingDefenseInsight(ctx: BuildInsightContext): BuildInsight | n
       }
     }
   }
+  // Aligned with threat-profile.ts medium severity threshold (42%)
+  if (spiritPct >= 42 && spiritPct >= bulletPct)
+    return buildSingleDefenseInsight(ctx, 'spirit')
+  if (bulletPct >= 42)
+    return buildSingleDefenseInsight(ctx, 'bullet')
   return null
 }
 
@@ -506,8 +544,22 @@ function formatSignedLaneDiff(laneDiffAt9m: number | null): string {
   return `${sign}${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`
 }
 
+function describeLanePressure(threat: ThreatProfile): string {
+  const lt = threat.context.laneThreat
+  if (lt.hasHighSustain)
+    return 'сустейн врага (ранний антихил окупается до 8:00)'
+  if (lt.meleePct >= 22)
+    return `ближний бой (${lt.meleePct}% Melee - дистанция и парирование)`
+  if (lt.spiritPct >= 52)
+    return `${lt.spiritPct}% Spirit-хараса (ранний Spirit-резист или барьер)`
+  if (lt.bulletPct >= 52)
+    return `${lt.bulletPct}% пулевого давления (игра от укрытий и ранний Bullet-резист)`
+  return 'размены под кулдауны и контроль волн'
+}
+
 function collectLaningActions(
   laning: LaningCoachingSection,
+  threatProfile: ThreatProfile,
   boughtEarlyDefensiveT1: boolean,
   isBrawlMode: boolean,
   out: RankedAdviceCandidate[],
@@ -520,16 +572,23 @@ function collectLaningActions(
     const deathsText = laning.earlyDeaths > 0
       ? `, ${formatCountRu(laning.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
       : ''
+    const oppNames = laning.laneOpponents.slice(0, 2).join(' + ')
+    const oppPrefix = oppNames
+      ? `Против ${oppNames}: `
+      : ''
+    const pressureNote = describeLanePressure(threatProfile)
     const rec = boughtEarlyDefensiveT1
-      ? 'Ранний защитный слот уже был куплен - фокусируйся на позиции у укрытий, разменах только под кулдауны и защите своего Guardian.'
-      : 'Не форсировать размены без кулдаунов, взять защитный/сустейн T1 слот за 800 и фокусироваться на сборе и защите сфер.'
+      ? `Ранний защитный слот уже был куплен - против этой пары держи позицию у укрытий, учитывая ${pressureNote}.`
+      : `На этой линии ключевой фактор - ${pressureNote}. Возьми профильный защитный/сустейн T1 слот за 800 и фокусируйся на сферах.`
 
     out.push({
       id: 'action-laning',
       dimension: 'laning',
       priority: 'high',
-      title: 'Стабилизировать первые 9 минут на линии',
-      evidence: `${signedDiff}${deathsText}.`,
+      title: oppNames
+        ? `Стабилизировать линию против ${oppNames}`
+        : 'Стабилизировать первые 9 минут на линии',
+      evidence: `${oppPrefix}${signedDiff}${deathsText}.`,
       recommendation: rec,
       impactLabel: 'Темп мидгейма',
       rankScore: 86 + laning.earlyDeaths * 8,
@@ -686,6 +745,9 @@ function collectBuffAndChurnActions(
   const sold = economy.itemChurnSoldCount ?? 0
   const lost = economy.itemChurnLostSouls ?? 0
   if (lost >= ITEM_CHURN_LOST_SOULS_WARN || sold >= ITEM_CHURN_SOLD_COUNT_WARN) {
+    const soldNamesNote = economy.itemChurnSoldNames && economy.itemChurnSoldNames.length > 0
+      ? ` (${economy.itemChurnSoldNames.join(', ')})`
+      : ''
     out.push({
       id: 'action-item-churn',
       dimension: 'economy',
@@ -693,7 +755,7 @@ function collectBuffAndChurnActions(
         ? 'high'
         : 'medium',
       title: `Потеряно ${lost.toLocaleString('ru-RU')} душ на перекупке предметов`,
-      evidence: `Продано ${formatCountRu(sold, 'неапгрейднутый слот', 'неапгрейднутых слота', 'неапгрейднутых слотов')} с возвратом 50% стоимости.`,
+      evidence: `Продано ${formatCountRu(sold, 'неапгрейднутый слот', 'неапгрейднутых слота', 'неапгрейднутых слотов')}${soldNamesNote} с возвратом 50% стоимости.`,
       recommendation: 'Планировать ранние слоты так, чтобы они апгрейдились в мид/лейтгейм-предметы, не сжигая половину стоимости в магазине.',
       impactLabel: `+${lost.toLocaleString('ru-RU')} душ темпа`,
       rankScore: 71 + clamp(lost / 350, 0, 14),
@@ -716,6 +778,7 @@ function collectEconomyActions(
 
 function collectCombatActions(
   combat: CombatCoachingSection,
+  threatProfile: ThreatProfile,
   durationS: number,
   isBrawlMode: boolean,
   playerBaseline: PlayerHeroBaseline | null,
@@ -789,6 +852,18 @@ function collectCombatActions(
       recommendation: 'Нажимать парирование строго по звуку/анимации тяжёлой атаки (Heavy Melee), не байтясь на фейки и лайт-мили.',
       impactLabel: 'Выживаемость в ближнем бою',
       rankScore: 68,
+    })
+  }
+  else if (parryTotal === 0 && threatProfile.incomingDamage.meleePct >= 20 && threatProfile.incomingDamage.melee >= 4000) {
+    out.push({
+      id: 'action-parry-unused',
+      dimension: 'combat',
+      priority: 'medium',
+      title: `Нет парирований против ${threatProfile.incomingDamage.meleePct}% Melee-урона`,
+      evidence: `Получено ${threatProfile.incomingDamage.melee.toLocaleString('ru-RU')} урона ближнего боя при 0 попытках парирования.`,
+      recommendation: 'Против мили-героев держать кнопку парирования (F) наготове под анимацию Heavy Melee - один удачный пари даёт оглушение и разворот файта.',
+      impactLabel: 'Контроль мили-угроз',
+      rankScore: 70,
     })
   }
 }
@@ -868,75 +943,178 @@ function collectUnspentApAction(abilities: AbilitiesCoachingSection, out: Ranked
 
 function collectAbilityActions(
   abilities: AbilitiesCoachingSection,
+  durationS: number,
   isBrawlMode: boolean,
   out: RankedAdviceCandidate[],
 ): void {
   collectAbilityMaxAction(abilities, isBrawlMode, out)
+  if (!isBrawlMode && abilities.maxedFirstAbilityId === null && durationS >= 1320) {
+    const targetName = abilities.metaBestMaxFirst?.name
+    out.push({
+      id: 'action-ability-no-t3',
+      dimension: 'abilities',
+      priority: 'medium',
+      title: 'Ни одна способность не доведена до T3',
+      evidence: `За ${Math.round(durationS / 60)} мин очки AP распределились без выхода в сильный T3-спайк (5 AP).`,
+      recommendation: targetName
+        ? `Концентрировать очки AP на первом T3 "${targetName}" вместо равномерного размазывания по всем скиллам.`
+        : 'Доводить ключевую способность до T3 в мидгейме - T3-апгрейд даёт главный скачок силы героя.',
+      impactLabel: 'Мидгейм-спайк T3',
+      rankScore: 71,
+    })
+  }
   collectImbueAction(abilities, out)
   collectUnspentApAction(abilities, out)
 }
 
+function summarizeTopKillers(points: PositioningCoachingSection['deathPoints']): string {
+  const counts = new Map<string, number>()
+  for (const pt of points) {
+    if (pt.killerName && pt.killerName !== 'Противник')
+      counts.set(pt.killerName, (counts.get(pt.killerName) ?? 0) + 1)
+  }
+  const top = [
+    ...counts.entries(),
+  ]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+  return top.map(([name, cnt]) => (cnt > 1
+    ? `${name} (${cnt}x)`
+    : name)).join(', ')
+}
+
+function resolveDeathsRecommendation(positioning: PositioningCoachingSection): string {
+  const pts = positioning.deathPoints
+  if (pts.length === 0)
+    return 'Выходить из размена сразу после взятия объектива и не задерживаться без вижна на карте.'
+
+  let allyCount = 0
+  let enemyCount = 0
+  for (const pt of pts) {
+    if (pt.zone === 'enemy_side')
+      enemyCount += 1
+    else if (pt.zone === 'ally_side')
+      allyCount += 1
+  }
+
+  const { lane, mid, late } = positioning.deathsByPhase
+  const lateHeavy = late >= Math.max(3, lane + mid)
+  if (enemyCount >= Math.max(3, allyCount + 1)) {
+    return lateHeavy
+      ? 'Большинство смертей на вражеской половине в лейте - не затягивать глубокий пуш без инфы о всех 6 врагах на миникарте.'
+      : 'Слишком глубокие выходы на вражескую половину без информации о ротациях - отходить сразу после сноса волны или вышки.'
+  }
+  if (allyCount >= Math.max(3, enemyCount + 1))
+    return 'Большинство смертей на своей половине - держать дистанцию под дайвами врага, не защищать падающий Walker в одиночку и отходить за Shrine.'
+  return lateHeavy
+    ? 'Основные потери пришлись на лейт-тимфайты - входить во вторую волну драки и сохранять мобильность/сейв до фокуса врага.'
+    : 'Сокращать необязательные размены в центре карты без преимущества по числу игроков или кулдаунам.'
+}
+
+function collectMidBossDeathAction(
+  positioning: PositioningCoachingSection,
+  isBrawlMode: boolean,
+  out: RankedAdviceCandidate[],
+): void {
+  if (isBrawlMode || (positioning.deathsBeforeEnemyMidBoss ?? 0) < 1)
+    return
+  const count = positioning.deathsBeforeEnemyMidBoss!
+  const mbPoints = positioning.deathPoints.filter(p => p.beforeEnemyMidBoss)
+  const mbDetail = mbPoints.length > 0
+    ? ` (${mbPoints.slice(0, 2).map(p => `${formatMinSec(p.gameTimeS)} от ${p.killerName}`).join(', ')})`
+    : ''
+  out.push({
+    id: 'action-midboss-death',
+    dimension: 'positioning',
+    priority: 'high',
+    title: 'Не отдавать смерть перед окном Mid Boss',
+    evidence: `${formatCountRu(count, 'смерть', 'смерти', 'смертей')}${mbDetail} пришлась перед вражеским Mid Boss, оставив команду 5v6.`,
+    recommendation: 'В лейте (20+ мин) при живом Mid Boss играть строго рядом с командой и не подставляться на боковых волнах без инфы о врагах.',
+    impactLabel: 'Контроль Rejuvenator',
+    rankScore: 94 + Math.min(8, count * 4),
+  })
+}
+
+function collectBurstDeathsAction(
+  positioning: PositioningCoachingSection,
+  threatProfile: ThreatProfile,
+  durationS: number,
+  out: RankedAdviceCandidate[],
+): void {
+  const burstThreshold = durationS >= 2100
+    ? BURST_DEATH_WARN_COUNT + 1
+    : BURST_DEATH_WARN_COUNT
+  if (positioning.burstDeaths < burstThreshold)
+    return
+
+  const burstPoints = positioning.deathPoints.filter(p => p.isBurst)
+  const killersText = summarizeTopKillers(burstPoints)
+  const topSource = threatProfile.incomingDamage.topSources?.[0]
+  const topSourceSharePct = topSource && threatProfile.incomingDamage.total > 0
+    ? Math.round((topSource.damage / threatProfile.incomingDamage.total) * 100)
+    : 0
+  const killerPart = killersText
+    ? ` Чаще всего убивали: ${killersText}.`
+    : ''
+  const sourcePart = topSource && topSourceSharePct >= 10
+    ? ` Главный источник урона - ${topSource.label} (${topSourceSharePct}%).`
+    : ''
+  out.push({
+    id: 'action-burst-deaths',
+    dimension: 'positioning',
+    priority: 'high',
+    title: `Сократить мгновенные смерти (${positioning.burstDeaths} быстрее 3.5 с)`,
+    evidence: `Средний TTK ${positioning.avgTimeToKillS ?? 0} с, в таверне ${positioning.deadTimeSharePct}% матча.${killerPart}${sourcePart}`,
+    recommendation: killersText
+      ? `Держать дистанцию от ${killersText}, входить в файт после ключевых CC врага и раньше закрывать профильный защитный слот.`
+      : 'Держать дистанцию до инициаторов, выходить в драку после ключевых CC врага и раньше закрывать защитный слот.',
+    impactLabel: 'Выживаемость в файтах',
+    rankScore: 86 + Math.min(10, positioning.burstDeaths * 2.5),
+  })
+}
+
+function collectExcessDeathsAction(
+  positioning: PositioningCoachingSection,
+  durationMin: number,
+  playerBaseline: PlayerHeroBaseline | null,
+  out: RankedAdviceCandidate[],
+): void {
+  if (positioning.benchDeaths === null || positioning.totalDeaths < positioning.benchDeaths + 2.5)
+    return
+  const benchDeathsPerMin = positioning.benchDeaths / durationMin
+  const habitContext = playerBaseline
+    ? makeHabitBadge(playerBaseline.avgDeathsPerMin > benchDeathsPerMin * 1.15, playerBaseline.matchesPlayed)
+    : undefined
+  const enemyHalfNote = (positioning.deathsOnEnemyHalf ?? 0) >= 3
+    ? ` (${positioning.deathsOnEnemyHalf} на вражеской половине)`
+    : ''
+  out.push({
+    id: 'action-deaths',
+    dimension: 'positioning',
+    priority: positioning.totalDeaths >= positioning.benchDeaths + 4.5
+      ? 'high'
+      : 'medium',
+    title: `Снизить число смертей (${positioning.totalDeaths} против ${positioning.benchDeaths})`,
+    evidence: `Потеряно ${Math.round(positioning.totalDeadTimeS / 60)} мин времени в таверне (${positioning.deadTimeSharePct}% матча)${enemyHalfNote}.`,
+    recommendation: resolveDeathsRecommendation(positioning),
+    impactLabel: 'Сохранение темпа',
+    habitContext,
+    rankScore: 78 + (positioning.totalDeaths - positioning.benchDeaths) * 4,
+  })
+}
+
 function collectPositioningActions(
   positioning: PositioningCoachingSection,
+  threatProfile: ThreatProfile,
   durationS: number,
   isBrawlMode: boolean,
   playerBaseline: PlayerHeroBaseline | null,
   out: RankedAdviceCandidate[],
 ): void {
   const durationMin = Math.max(1, durationS / 60)
-
-  if (!isBrawlMode && (positioning.deathsBeforeEnemyMidBoss ?? 0) >= 1) {
-    const count = positioning.deathsBeforeEnemyMidBoss!
-    out.push({
-      id: 'action-midboss-death',
-      dimension: 'positioning',
-      priority: 'high',
-      title: 'Не отдавать смерть перед окном Mid Boss',
-      evidence: `${formatCountRu(count, 'смерть', 'смерти', 'смертей')} пришлась прямо перед тем, как враги забрали Mid Boss, оставив команду 5v6.`,
-      recommendation: 'В лейте (20+ мин) при живом Mid Boss играть строго рядом с командой и не подставляться на боковых волнах без инфы о врагах.',
-      impactLabel: 'Контроль Rejuvenator',
-      rankScore: 94 + Math.min(8, count * 4),
-    })
-  }
-
-  const burstThreshold = durationS >= 2100
-    ? BURST_DEATH_WARN_COUNT + 1
-    : BURST_DEATH_WARN_COUNT
-  if (positioning.burstDeaths >= burstThreshold) {
-    out.push({
-      id: 'action-burst-deaths',
-      dimension: 'positioning',
-      priority: 'high',
-      title: `Сократить мгновенные смерти (${positioning.burstDeaths} быстрее 3.5 с)`,
-      evidence: `Средний TTK ${positioning.avgTimeToKillS ?? 0} с, в таверне проведено ${positioning.deadTimeSharePct}% матча.`,
-      recommendation: 'Держать дистанцию до инициаторов, выходить в драку после ключевых CC врага и раньше закрывать защитный слот.',
-      impactLabel: 'Выживаемость в файтах',
-      rankScore: 86 + Math.min(10, positioning.burstDeaths * 2.5),
-    })
-  }
-
-  if (positioning.benchDeaths !== null && positioning.totalDeaths >= positioning.benchDeaths + 2.5) {
-    const benchDeathsPerMin = positioning.benchDeaths / durationMin
-    const habitContext = playerBaseline
-      ? makeHabitBadge(playerBaseline.avgDeathsPerMin > benchDeathsPerMin * 1.15, playerBaseline.matchesPlayed)
-      : undefined
-    const enemyHalfNote = (positioning.deathsOnEnemyHalf ?? 0) >= 3
-      ? ` (${positioning.deathsOnEnemyHalf} на вражеской половине)`
-      : ''
-    out.push({
-      id: 'action-deaths',
-      dimension: 'positioning',
-      priority: positioning.totalDeaths >= positioning.benchDeaths + 4.5
-        ? 'high'
-        : 'medium',
-      title: `Снизить число смертей (${positioning.totalDeaths} против ${positioning.benchDeaths})`,
-      evidence: `Потеряно ${Math.round(positioning.totalDeadTimeS / 60)} мин времени в таверне (${positioning.deadTimeSharePct}% матча)${enemyHalfNote}.`,
-      recommendation: 'Не затягивать пуш глубоких линий без информации о врагах и выходить из размена сразу после взятия объектива.',
-      impactLabel: 'Сохранение темпа',
-      habitContext,
-      rankScore: 78 + (positioning.totalDeaths - positioning.benchDeaths) * 4,
-    })
-  }
+  collectMidBossDeathAction(positioning, isBrawlMode, out)
+  collectBurstDeathsAction(positioning, threatProfile, durationS, out)
+  collectExcessDeathsAction(positioning, durationMin, playerBaseline, out)
 }
 
 function scoreBuildInsightForAction(ins: BuildInsight): { rankScore: number, impactLabel: string } {
@@ -977,10 +1155,27 @@ function scoreBuildInsightForAction(ins: BuildInsight): { rankScore: number, imp
   return { rankScore: 50, impactLabel: 'Коррекция билда' }
 }
 
+function formatBuildActionRecommendation(ins: BuildInsight): string {
+  const names = ins.suggestedItems.slice(0, 2).map(i => i.name).join(' / ')
+  if (!names)
+    return 'Скорректировать тайминг или ситуативный слот под профиль угроз вражеского пика.'
+
+  if (ins.category === 'investment')
+    return `Добрать ${names}, чтобы закрыть спайк 4 800 и забрать бесплатный скачок статов ветки.`
+  if (ins.category === 'defense')
+    return `Закрыть ${names} до основных тимфайтов, чтобы резко поднять эффективное HP против этого пика.`
+  if (ins.category === 'counter')
+    return `Планировать ${names} в ранний мидгейм (до 16-18 мин), пока угроза врага не перевернула игру.`
+  if (ins.category === 'offense')
+    return `Добавить ${names} после кор-слотов, чтобы пробивать накопленные резисты врагов.`
+  return `В похожем матче заложить ${names} под профиль угроз вражеского пика.`
+}
+
 function collectBuildActions(
   threat: ThreatProfile,
   insights: BuildInsight[],
   efficiency: BuildEfficiencyBreakdown | undefined,
+  recommendedBuild: RecommendedItem<CatalogItem>[] | undefined,
   out: RankedAdviceCandidate[],
 ): void {
   const actionable = insights
@@ -992,18 +1187,13 @@ function collectBuildActions(
     .sort((a, b) => b.meta.rankScore - a.meta.rankScore)
 
   for (const { ins, meta } of actionable.slice(0, 2)) {
-    const names = ins.suggestedItems.slice(0, 2).map(i => i.name).join(' / ')
-    const recommendation = names
-      ? `В похожем матче заранее заложить ${names} в мидгейм-слот.`
-      : 'Скорректировать тайминг или ситуативный слот под профиль угроз вражеского пика.'
-
     out.push({
       id: ins.id,
       dimension: 'build',
       priority: ins.severity,
       title: ins.title,
       evidence: ins.detail,
-      recommendation,
+      recommendation: formatBuildActionRecommendation(ins),
       impactLabel: meta.impactLabel,
       iconKey: ins.iconKey,
       suggestedItems: ins.suggestedItems.slice(0, 2),
@@ -1013,18 +1203,30 @@ function collectBuildActions(
 
   if (efficiency && efficiency.ehpEfficiencyPct < 80 && efficiency.recommendedEhp > efficiency.actualEhp + 400) {
     const ehpGap = efficiency.recommendedEhp - efficiency.actualEhp
-    const iconKey: keyof DeadlockSemanticIcons = threat.incomingDamage.spiritPct >= threat.incomingDamage.bulletPct
+    const dominantTag: TacticalTag = threat.incomingDamage.spiritPct >= threat.incomingDamage.bulletPct
+      ? 'spirit_defense'
+      : 'bullet_defense'
+    const iconKey: keyof DeadlockSemanticIcons = dominantTag === 'spirit_defense'
       ? 'spiritResist'
       : 'bulletResist'
+    const ehpSuggestions = (recommendedBuild ?? [])
+      .filter(r => !r.wasBought && (r.tags.includes(dominantTag) || r.item.slotType === 'vitality'))
+      .map(r => r.item)
+      .slice(0, 2)
     out.push({
       id: 'action-build-ehp',
       dimension: 'build',
       priority: 'medium',
       title: `Недобор выживаемости (-${ehpGap.toLocaleString('ru-RU')} эфф. HP)`,
       evidence: `Твоё эффективное HP (с учётом резистов) - ${efficiency.actualEhp.toLocaleString('ru-RU')} против ${efficiency.recommendedEhp.toLocaleString('ru-RU')} у оптимального билда (${threat.incomingDamage.bulletPct}% Bullet / ${threat.incomingDamage.spiritPct}% Spirit).`,
-      recommendation: 'Добавить один профильный резист под доминирующий тип урона вместо лишнего дублирующего слота урона.',
+      recommendation: ehpSuggestions.length > 0
+        ? `Добавить ${ehpSuggestions.map(i => i.name).join(' / ')} вместо наименее эффективного слота под этот тип урона.`
+        : 'Добавить один профильный защитный слот под доминирующий тип урона вместо наименее эффективного слота.',
       impactLabel: `+${ehpGap.toLocaleString('ru-RU')} эфф. HP`,
       iconKey,
+      suggestedItems: ehpSuggestions.length > 0
+        ? ehpSuggestions
+        : undefined,
       rankScore: 79,
     })
   }
@@ -1077,6 +1279,7 @@ export function buildCoachingActionPlan(params: {
   insights: BuildInsight[]
   buildAlignmentScore: number
   efficiencyBreakdown?: BuildEfficiencyBreakdown
+  recommendedBuild?: RecommendedItem<CatalogItem>[]
   durationS?: number
   boughtEarlyDefensiveT1?: boolean
   isBrawlMode?: boolean
@@ -1087,12 +1290,12 @@ export function buildCoachingActionPlan(params: {
   const playerBaseline = params.playerBaseline ?? null
   const candidates: RankedAdviceCandidate[] = []
 
-  collectLaningActions(params.laning, Boolean(params.boughtEarlyDefensiveT1), isBrawlMode, candidates)
+  collectLaningActions(params.laning, params.threatProfile, Boolean(params.boughtEarlyDefensiveT1), isBrawlMode, candidates)
   collectEconomyActions(params.economy, durationS, isBrawlMode, playerBaseline, candidates)
-  collectCombatActions(params.combat, durationS, isBrawlMode, playerBaseline, candidates)
-  collectAbilityActions(params.abilities, isBrawlMode, candidates)
-  collectPositioningActions(params.positioning, durationS, isBrawlMode, playerBaseline, candidates)
-  collectBuildActions(params.threatProfile, params.insights, params.efficiencyBreakdown, candidates)
+  collectCombatActions(params.combat, params.threatProfile, durationS, isBrawlMode, playerBaseline, candidates)
+  collectAbilityActions(params.abilities, durationS, isBrawlMode, candidates)
+  collectPositioningActions(params.positioning, params.threatProfile, durationS, isBrawlMode, playerBaseline, candidates)
+  collectBuildActions(params.threatProfile, params.insights, params.efficiencyBreakdown, params.recommendedBuild, candidates)
 
   const topActions = selectDiverseTopActions(candidates)
 

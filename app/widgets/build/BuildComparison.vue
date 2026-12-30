@@ -5,7 +5,9 @@ import type {
   PurchaseStep,
   PurchaseStepStage,
   RecommendedItem,
+  SpecialOwnedItem,
 } from '~~/shared/types/deadlock'
+import { Info } from '@lucide/vue'
 import { formatDuration, formatSoulsExact, formatStageLabel } from '~/utils/formatters'
 
 export type BuildGroupMode = 'stage' | 'order'
@@ -16,11 +18,15 @@ const props = withDefaults(
     recommendedBuild: RecommendedItem[]
     purchaseOrder?: PurchaseStep[]
     missedHighImpactItems: RecommendedItem[]
+    specialItems?: SpecialOwnedItem[]
+    isBrawlMode?: boolean
     initialGroupMode?: BuildGroupMode
     headingId?: string
   }>(),
   {
     purchaseOrder: () => [],
+    specialItems: () => [],
+    isBrawlMode: false,
     initialGroupMode: 'stage',
     headingId: 'build-comparison-heading',
   },
@@ -55,20 +61,26 @@ const groupModeOptions = computed(() => {
     { value: 'stage', label: 'По стадиям' },
   ]
   if (props.purchaseOrder.length > 0) {
-    opts.push({ value: 'order', label: 'Закупка от 800' })
+    opts.push({
+      value: 'order',
+      label: props.isBrawlMode ? 'Порядок сборки' : 'Закупка от 800',
+    })
   }
   return opts
 })
 
-const purchaseStages: Array<{ key: PurchaseStepStage, label: string }> = [
-  { key: 'lane', label: 'Старт линии (800)' },
+const purchaseStages = computed<Array<{ key: PurchaseStepStage, label: string }>>(() => [
+  {
+    key: 'lane',
+    label: props.isBrawlMode ? 'Ранние раунды' : 'Старт линии (800)',
+  },
   { key: 'early_mid', label: 'Ранний мид' },
   { key: 'mid', label: 'Мидгейм' },
   { key: 'late', label: 'Лейт' },
-]
+])
 
 const purchaseStageGroups = computed(() =>
-  purchaseStages
+  purchaseStages.value
     .map(st => ({
       ...st,
       steps: props.purchaseOrder
@@ -80,6 +92,14 @@ const purchaseStageGroups = computed(() =>
     }))
     .filter(g => g.steps.length > 0),
 )
+
+function formatSpecialKindLabel(entry: SpecialOwnedItem): string {
+  if (entry.item.tier >= 5)
+    return 'Тир V'
+  if (entry.isCorrupted)
+    return 'Осквернён'
+  return 'Ивент / Брокер'
+}
 
 function formatStepAction(action: PurchaseStep['action']): { label: string, tone: 'neutral' | 'accent' | 'spirit' } {
   if (action === 'upgrade')
@@ -124,9 +144,19 @@ const actualGroups = computed(() =>
     <header class="build-comparison__header">
       <div class="build-comparison__titles">
         <span class="build-comparison__eyebrow">CURIOSITY SHOP · АРСЕНАЛ</span>
-        <h2 :id="headingId" class="build-comparison__title">
-          Сравнение билда
-        </h2>
+        <div class="build-comparison__title-row">
+          <h2 :id="headingId" class="build-comparison__title">
+            Сравнение билда
+          </h2>
+          <UiPopover label="Пояснение метрик билда (WPA, пикрейт)" size="sm">
+            <template #trigger>
+              <Info :size="14" :stroke-width="2" aria-hidden="true" />
+            </template>
+            <p class="build-comparison__legend-text">
+              <strong>WPA (Win Probability Added)</strong> - чистый вклад предмета в шанс победы с учётом момента покупки и состояния матча (до/после отставания).
+            </p>
+          </UiPopover>
+        </div>
       </div>
 
       <UiSegmented
@@ -139,35 +169,27 @@ const actualGroups = computed(() =>
       />
     </header>
 
-    <!-- Missed high-impact shelf -->
+    <!-- Compact Priority Strip of Missed High-Impact Items (avoids duplicating full cards) -->
     <UiPanel
       v-if="missedHighImpactItems.length > 0"
       as="aside"
-      title="Топ пропущенных предметов"
-      caption="ДОБРАТЬ В ПЕРВУЮ ОЧЕРЕДЬ"
+      title="Добрать в первую очередь"
+      caption="ПРИОРИТЕТЫ"
       heading-id="build-missed-heading"
       heading-tag="h3"
       tone="accent"
-      padding="md"
+      padding="sm"
     >
-      <ul class="build-missed">
+      <ul class="build-missed-strip">
         <li
           v-for="entry in missedHighImpactItems.slice(0, 4)"
           :key="entry.item.id"
-          class="build-missed__item"
+          class="build-missed-strip__item"
         >
-          <BuildItemCard
-            :item="entry.item"
-            status="missing"
-            :role="entry.role"
-            :pick-rate-pct="entry.pickRatePct"
-            :win-rate="entry.metaWinRate"
-            :flow-win-rate-delta="entry.flowWinRateDelta"
-            :wpa-low="entry.wpaLow"
-            :matchup-win-rate="entry.matchupWinRate"
-            :upgrades-from="entry.upgradesFrom"
-            :note="entry.reasons[0]"
-          />
+          <ItemChip :item="entry.item" show-cost />
+          <span v-if="entry.reasons[0]" class="build-missed-strip__reason">
+            {{ entry.reasons[0] }}
+          </span>
         </li>
       </ul>
     </UiPanel>
@@ -176,7 +198,7 @@ const actualGroups = computed(() =>
     <section
       v-if="groupMode === 'order' && purchaseStageGroups.length > 0"
       class="build-timeline"
-      aria-label="Пошаговая закупка от 800 душ"
+      :aria-label="isBrawlMode ? 'Порядок сборки по раундам' : 'Пошаговая закупка от 800 душ'"
     >
       <UiPanel
         v-for="stageGroup in purchaseStageGroups"
@@ -339,6 +361,7 @@ const actualGroups = computed(() =>
                   :win-rate="owned.metaWinRate"
                   :time-s="owned.boughtAtS"
                   time-label="куплен"
+                  :is-corrupted="owned.isCorrupted"
                   :note="owned.note"
                 />
               </li>
@@ -347,6 +370,32 @@ const actualGroups = computed(() =>
         </div>
       </UiPanel>
     </div>
+
+    <!-- Isolated Holiday / Broker / Street Brawl Tier V Items Shelf -->
+    <UiPanel
+      v-if="specialItems.length > 0"
+      as="aside"
+      title="Особые и ивентовые предметы"
+      subtitle="Не участвуют в расчёте стандартных слотов, бюджета и спайков 4.8k"
+      caption="БРОКЕР / ИВЕНТ"
+      heading-id="build-special-heading"
+      heading-tag="h3"
+      padding="sm"
+    >
+      <ul class="build-special-list">
+        <li
+          v-for="entry in specialItems"
+          :key="`${entry.item.id}-${entry.boughtAtS}`"
+          class="build-special-list__item"
+        >
+          <ItemChip :item="entry.item" :show-cost="entry.item.cost > 0" />
+          <UiBadge variant="tag" tone="spirit" size="sm">
+            {{ formatSpecialKindLabel(entry) }}
+          </UiBadge>
+          <span class="build-special-list__time">{{ formatDuration(entry.boughtAtS) }}</span>
+        </li>
+      </ul>
+    </UiPanel>
   </section>
 </template>
 
@@ -370,6 +419,19 @@ const actualGroups = computed(() =>
     gap: 2px;
   }
 
+  &__title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  &__legend-text {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+  }
+
   &__eyebrow {
     @include eyebrow-label;
   }
@@ -389,18 +451,53 @@ const actualGroups = computed(() =>
   }
 }
 
-.build-missed {
+.build-missed-strip {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
 
   @container (min-width: 660px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 1fr;
   }
 
   &__item {
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-xs);
+  }
+
+  &__reason {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    line-height: 1.35;
+  }
+}
+
+.build-special-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: var(--space-3xs) var(--space-xs);
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-xs);
+  }
+
+  &__time {
+    @include tabular-nums;
+
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
   }
 }
 

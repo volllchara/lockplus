@@ -182,7 +182,10 @@ function buildCustomStatNameMap(defs: MatchMetadataInfo['custom_user_stats']): M
 }
 
 function resolveMatchAverageBadge(info: MatchMetadataInfo, players: MatchPlayer[]): number | null {
-  const playerMedianBadge = computeMedianBadge(players.map(p => p.rankBadge))
+  const validPlayerBadges = players.map(p => p.rankBadge).filter((b): b is number => typeof b === 'number' && b >= 11)
+  const playerMedianBadge = validPlayerBadges.length >= 6
+    ? computeMedianBadge(validPlayerBadges)
+    : null
   const matchAverageBadge = info.average_badge && info.average_badge >= 11
     ? info.average_badge
     : null
@@ -193,7 +196,8 @@ function resolveMatchAverageBadge(info: MatchMetadataInfo, players: MatchPlayer[
     ? info.average_badge_team1
     : null
   const teamMedianBadge = computeMedianBadge([team0Badge, team1Badge])
-  return playerMedianBadge ?? matchAverageBadge ?? teamMedianBadge
+  const fallbackPlayerMedian = computeMedianBadge(validPlayerBadges)
+  return playerMedianBadge ?? matchAverageBadge ?? teamMedianBadge ?? fallbackPlayerMedian
 }
 
 export async function fetchNormalizedMatch(
@@ -235,7 +239,7 @@ export async function fetchNormalizedMatch(
       )
 
       const averageBadge = resolveMatchAverageBadge(info, players)
-      const { objectives, unlockedSlotsByTeam } = normalizeObjectivesAndFlexSlots(info.objectives)
+      const { objectives, unlockedSlotsByTeam, walkerUnlockTimesByTeam } = normalizeObjectivesAndFlexSlots(info.objectives)
       const midBoss = normalizeMidBossEvents(info.mid_boss)
       const durationS = info.duration_s ?? 1800
       const deathTimesBySlot = new Map(
@@ -257,6 +261,7 @@ export async function fetchNormalizedMatch(
         matchMode: info.match_mode ?? 1,
         averageBadge,
         unlockedSlotsByTeam,
+        walkerUnlockTimesByTeam,
         objectives: objectives.length > 0
           ? objectives
           : undefined,

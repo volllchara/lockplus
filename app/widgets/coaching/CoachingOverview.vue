@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MatchCoachingReport } from '~~/shared/types/deadlock'
-import { Coins, Compass, Crosshair, Flame, Info, Sparkles, Swords, Target } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Coins, Compass, Crosshair, Flame, Info, Sparkles, Swords, Target } from '@lucide/vue'
 import {
   BURST_DEATH_WARN_COUNT,
   FALLOFF_MAX_WARN_PCT,
@@ -13,63 +13,71 @@ const props = defineProps<{
   heroName: string
 }>()
 
-const scoreCards = computed(() => {
-  const s = props.coaching.scores
-  const all = [
-    {
-      key: 'overall',
-      label: 'Общая',
-      value: s.overall,
-      primary: true,
-    },
-    {
-      key: 'laning',
-      label: 'Линия',
-      value: s.laning,
-      primary: false,
-    },
-    {
-      key: 'economy',
-      label: 'Экономика',
-      value: s.economy,
-      primary: false,
-    },
-    {
-      key: 'combat',
-      label: 'Бой',
-      value: s.combat,
-      primary: false,
-    },
-    {
-      key: 'abilities',
-      label: 'Способности',
-      value: s.abilities,
-      primary: false,
-    },
-    {
-      key: 'positioning',
-      label: 'Позиция',
-      value: s.positioning,
-      primary: false,
-    },
-    {
-      key: 'build',
-      label: 'Билд',
-      value: s.build,
-      primary: false,
-    },
-  ]
-  if (props.coaching.isBrawlMode)
-    return all.filter(c => c.key !== 'laning')
-  return all
+type CoachingSectionKey = 'laning' | 'abilities' | 'combat' | 'economy' | 'positioning'
+
+function scoreBadgeTone(score: number): 'good' | 'warn' | 'danger' {
+  if (score >= 75)
+    return 'good'
+  if (score >= 55)
+    return 'warn'
+  return 'danger'
+}
+
+const showAbilitiesPanel = computed(() => {
+  if (!props.coaching.isBrawlMode)
+    return true
+  const ab = props.coaching.abilities
+  return Boolean(
+    (ab.imbueAudits && ab.imbueAudits.length > 0)
+    || (ab.avgUnspentAp !== null && ab.avgUnspentAp >= UNSPENT_AP_WARN),
+  )
 })
 
-function scoreMeterTone(score: number): 'vitality' | 'weapon' | 'danger' {
-  if (score >= 75)
-    return 'vitality'
-  if (score >= 55)
-    return 'weapon'
-  return 'danger'
+function buildDefaultExpanded(report: MatchCoachingReport): Record<CoachingSectionKey, boolean> {
+  const actionDims = new Set(report.topActions.map(a => a.dimension))
+  const shouldOpen = (key: CoachingSectionKey, score: number) =>
+    score < 70 || actionDims.has(key)
+
+  const state: Record<CoachingSectionKey, boolean> = {
+    laning: !report.isBrawlMode && shouldOpen('laning', report.scores.laning),
+    abilities: !report.isBrawlMode && shouldOpen('abilities', report.scores.abilities),
+    combat: shouldOpen('combat', report.scores.combat),
+    economy: shouldOpen('economy', report.scores.economy),
+    positioning: shouldOpen('positioning', report.scores.positioning),
+  }
+
+  // Ensure at least one detailed section is open (the lowest-scoring active dimension)
+  const anyOpen = Object.values(state).some(Boolean)
+  if (!anyOpen) {
+    const candidates: Array<{ key: CoachingSectionKey, score: number }> = [
+      { key: 'economy', score: report.scores.economy },
+      { key: 'combat', score: report.scores.combat },
+      { key: 'positioning', score: report.scores.positioning },
+    ]
+    if (!report.isBrawlMode) {
+      candidates.push(
+        { key: 'laning', score: report.scores.laning },
+        { key: 'abilities', score: report.scores.abilities },
+      )
+    }
+    candidates.sort((a, b) => a.score - b.score)
+    if (candidates[0])
+      state[candidates[0].key] = true
+  }
+  return state
+}
+
+const expanded = ref<Record<CoachingSectionKey, boolean>>(buildDefaultExpanded(props.coaching))
+
+watch(
+  () => props.coaching,
+  (next) => {
+    expanded.value = buildDefaultExpanded(next)
+  },
+)
+
+function toggleSection(key: CoachingSectionKey) {
+  expanded.value[key] = !expanded.value[key]
 }
 
 const laningVerdictMeta = computed(() => {
@@ -147,40 +155,6 @@ const economyPaceMeta = computed(() => {
     return { label: 'Фарм ниже нормы', tone: 'warn' as const, hint }
   return { label: 'Сильное отставание по фарму', tone: 'danger' as const, hint }
 })
-
-const scoresListEl = ref<HTMLUListElement | null>(null)
-
-function syncTruncatedLabels() {
-  if (!scoresListEl.value)
-    return
-  const labels = scoresListEl.value.querySelectorAll<HTMLElement>('.coaching-score__label')
-  for (const el of labels) {
-    const text = el.textContent?.trim() ?? ''
-    if (el.scrollWidth > el.clientWidth && text)
-      el.title = text
-    else
-      el.removeAttribute('title')
-  }
-}
-
-let scoresResizeObserver: ResizeObserver | null = null
-
-onMounted(() => {
-  syncTruncatedLabels()
-  if (!scoresListEl.value || typeof ResizeObserver === 'undefined')
-    return
-  scoresResizeObserver = new ResizeObserver(syncTruncatedLabels)
-  scoresResizeObserver.observe(scoresListEl.value)
-})
-
-onBeforeUnmount(() => {
-  scoresResizeObserver?.disconnect()
-  scoresResizeObserver = null
-})
-
-watch(scoreCards, () => {
-  nextTick(syncTruncatedLabels)
-})
 </script>
 
 <template>
@@ -194,38 +168,20 @@ watch(scoreCards, () => {
       tone="accent"
     >
       <template #actions>
+        <UiBadge variant="tag" :tone="scoreBadgeTone(coaching.scores.overall)">
+          Индекс игры: {{ coaching.scores.overall }}/100
+        </UiBadge>
         <UiBadge v-if="coaching.isBrawlMode" variant="tag" tone="neutral">
           Street Brawl
         </UiBadge>
         <UiBadge v-if="coaching.playerBaseline" variant="tag" tone="neutral">
-          Твой профиль: {{ coaching.playerBaseline.matchesPlayed }} игр · {{ coaching.playerBaseline.winRatePct }}% WR
+          Профиль: {{ coaching.playerBaseline.matchesPlayed }} игр · {{ coaching.playerBaseline.winRatePct }}% WR
         </UiBadge>
       </template>
       <CoachingActionList :actions="coaching.topActions" />
     </UiPanel>
 
-    <!-- 6-Dimension Scorecard -->
-    <ul
-      ref="scoresListEl"
-      class="coaching-scores"
-      :class="{ 'coaching-scores--brawl': coaching.isBrawlMode }"
-      aria-label="Оценки по аспектам матча"
-    >
-      <li
-        v-for="card in scoreCards"
-        :key="card.key"
-        class="coaching-score"
-        :class="{ 'coaching-score--primary': card.primary }"
-      >
-        <span class="coaching-score__label">{{ card.label }}</span>
-        <span class="coaching-score__value">
-          {{ card.value }}<span>/100</span>
-        </span>
-        <UiMeter :value="card.value" :tone="scoreMeterTone(card.value)" height="xs" striped />
-      </li>
-    </ul>
-
-    <!-- Deep-Dive Coaching Panels -->
+    <!-- Deep-Dive Coaching Panels with Progressive Disclosure -->
     <div class="coaching-grid">
       <!-- 1. Laning (0-9m, hidden in Street Brawl) -->
       <UiPanel
@@ -235,6 +191,9 @@ watch(scoreCards, () => {
         heading-id="coaching-laning-heading"
       >
         <template #actions>
+          <UiBadge variant="tag" :tone="scoreBadgeTone(coaching.scores.laning)">
+            {{ coaching.scores.laning }}/100
+          </UiBadge>
           <UiBadge v-if="coaching.laning.laneSwapped" variant="tag" tone="neutral">
             Свап линии
           </UiBadge>
@@ -244,6 +203,17 @@ watch(scoreCards, () => {
           >
             {{ laningVerdictMeta.label }}
           </UiBadge>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :aria-expanded="expanded.laning"
+            aria-controls="coaching-laning-body"
+            @click="toggleSection('laning')"
+          >
+            {{ expanded.laning ? 'Свернуть' : 'Подробнее' }}
+            <ChevronUp v-if="expanded.laning" :size="13" aria-hidden="true" />
+            <ChevronDown v-else :size="13" aria-hidden="true" />
+          </UiButton>
         </template>
 
         <p class="coaching-dim-summary">
@@ -251,7 +221,7 @@ watch(scoreCards, () => {
           {{ coaching.laning.summary }}
         </p>
 
-        <dl class="coaching-dim-kpis">
+        <dl v-if="expanded.laning" id="coaching-laning-body" class="coaching-dim-kpis">
           <UiStat label="Линия" :value="coaching.laning.laneName" boxed />
           <UiStat
             v-if="coaching.laning.netWorthAt9m !== null"
@@ -305,12 +275,16 @@ watch(scoreCards, () => {
 
       <!-- 2. Ability Upgrade Order & Imbue -->
       <UiPanel
+        v-if="showAbilitiesPanel"
         :class="{ 'coaching-grid__wide': coaching.isBrawlMode }"
         title="Способности и Imbue"
         caption="СПОСОБНОСТИ"
         heading-id="coaching-abilities-heading"
       >
         <template #actions>
+          <UiBadge v-if="!coaching.isBrawlMode" variant="tag" :tone="scoreBadgeTone(coaching.scores.abilities)">
+            {{ coaching.scores.abilities }}/100
+          </UiBadge>
           <UiBadge
             v-if="coaching.abilities.avgUnspentAp !== null && coaching.abilities.avgUnspentAp >= UNSPENT_AP_WARN"
             variant="tag"
@@ -321,6 +295,17 @@ watch(scoreCards, () => {
           <UiBadge v-else-if="!coaching.usedAbilityStats" variant="tag" tone="neutral">
             Без мета-статистики
           </UiBadge>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :aria-expanded="expanded.abilities"
+            aria-controls="coaching-abilities-body"
+            @click="toggleSection('abilities')"
+          >
+            {{ expanded.abilities ? 'Свернуть' : 'Подробнее' }}
+            <ChevronUp v-if="expanded.abilities" :size="13" aria-hidden="true" />
+            <ChevronDown v-else :size="13" aria-hidden="true" />
+          </UiButton>
         </template>
 
         <p class="coaching-dim-summary">
@@ -328,62 +313,64 @@ watch(scoreCards, () => {
           {{ coaching.abilities.summary }}
         </p>
 
-        <div v-if="coaching.abilities.unlockOrder.length > 0" class="coaching-unlock-strip">
-          <span class="coaching-unlock-strip__label">Порядок открытия</span>
-          <ol class="coaching-unlock-strip__list">
-            <li v-for="(ab, i) in coaching.abilities.unlockOrder" :key="ab.abilityId" class="coaching-unlock-chip">
-              <span class="coaching-unlock-chip__idx">{{ i + 1 }}</span>
-              <span v-if="ab.image" class="coaching-unlock-chip__well">
-                <img
-                  :src="ab.image"
-                  alt=""
-                  aria-hidden="true"
-                  width="18"
-                  height="18"
-                  loading="lazy"
-                >
-              </span>
-              <span>{{ ab.name }}</span>
-            </li>
-          </ol>
-        </div>
+        <div v-if="expanded.abilities" id="coaching-abilities-body" class="coaching-dim-body">
+          <div v-if="coaching.abilities.unlockOrder.length > 0" class="coaching-unlock-strip">
+            <span class="coaching-unlock-strip__label">Порядок открытия</span>
+            <ol class="coaching-unlock-strip__list">
+              <li v-for="(ab, i) in coaching.abilities.unlockOrder" :key="ab.abilityId" class="coaching-unlock-chip">
+                <span class="coaching-unlock-chip__idx">{{ i + 1 }}</span>
+                <span v-if="ab.image" class="coaching-unlock-chip__well">
+                  <img
+                    :src="ab.image"
+                    alt=""
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    loading="lazy"
+                  >
+                </span>
+                <span>{{ ab.name }}</span>
+              </li>
+            </ol>
+          </div>
 
-        <ul v-if="coaching.abilities.maxFirstRankings.length > 0" class="coaching-ability-bars">
-          <li
-            v-for="row in coaching.abilities.maxFirstRankings"
-            :key="row.abilityId"
-            class="coaching-ability-row"
-            :class="{ 'coaching-ability-row--picked': row.isPlayerChoice }"
-          >
-            <div class="coaching-ability-row__head">
-              <span class="coaching-ability-row__name">
-                {{ row.name }}
-                <UiBadge v-if="row.isPlayerChoice" variant="tag" tone="accent">Твой выбор</UiBadge>
-              </span>
-              <span class="coaching-ability-row__meta">
-                <strong>{{ row.winRatePct }}% WR</strong> · {{ row.pickPct }}% пик
-              </span>
-            </div>
-            <UiMeter
-              :value="Math.min(100, Math.max(12, (row.winRatePct - 35) * 3.2))"
-              tone="spirit"
-              height="xs"
-              striped
-            />
-          </li>
-        </ul>
-
-        <div v-if="coaching.abilities.imbueAudits && coaching.abilities.imbueAudits.length > 0" class="coaching-imbue-list">
-          <span class="coaching-unlock-strip__label">Аудит Imbue</span>
-          <ul class="coaching-imbue-list__items">
-            <li v-for="audit in coaching.abilities.imbueAudits" :key="audit.itemId" class="coaching-imbue-row">
-              <strong>{{ audit.itemName }}</strong>
-              <span>{{ audit.playerAbilityName }} -> {{ audit.bestAbilityName }}</span>
-              <UiBadge v-if="audit.wrGapPct > 0" variant="tag" tone="warn">
-                +{{ audit.wrGapPct }}% WR
-              </UiBadge>
+          <ul v-if="coaching.abilities.maxFirstRankings.length > 0" class="coaching-ability-bars">
+            <li
+              v-for="row in coaching.abilities.maxFirstRankings"
+              :key="row.abilityId"
+              class="coaching-ability-row"
+              :class="{ 'coaching-ability-row--picked': row.isPlayerChoice }"
+            >
+              <div class="coaching-ability-row__head">
+                <span class="coaching-ability-row__name">
+                  {{ row.name }}
+                  <UiBadge v-if="row.isPlayerChoice" variant="tag" tone="accent">Твой выбор</UiBadge>
+                </span>
+                <span class="coaching-ability-row__meta">
+                  <strong>{{ row.winRatePct }}% WR</strong> · {{ row.pickPct }}% пик
+                </span>
+              </div>
+              <UiMeter
+                :value="Math.min(100, Math.max(12, (row.winRatePct - 35) * 3.2))"
+                tone="spirit"
+                height="xs"
+                striped
+              />
             </li>
           </ul>
+
+          <div v-if="coaching.abilities.imbueAudits && coaching.abilities.imbueAudits.length > 0" class="coaching-imbue-list">
+            <span class="coaching-unlock-strip__label">Аудит Imbue</span>
+            <ul class="coaching-imbue-list__items">
+              <li v-for="audit in coaching.abilities.imbueAudits" :key="audit.itemId" class="coaching-imbue-row">
+                <strong>{{ audit.itemName }}</strong>
+                <span>{{ audit.playerAbilityName }} -> {{ audit.bestAbilityName }}</span>
+                <UiBadge v-if="audit.wrGapPct > 0" variant="tag" tone="warn">
+                  +{{ audit.wrGapPct }}% WR
+                </UiBadge>
+              </li>
+            </ul>
+          </div>
         </div>
       </UiPanel>
 
@@ -395,6 +382,9 @@ watch(scoreCards, () => {
         heading-id="coaching-combat-heading"
       >
         <template #actions>
+          <UiBadge variant="tag" :tone="scoreBadgeTone(coaching.scores.combat)">
+            {{ coaching.scores.combat }}/100
+          </UiBadge>
           <span v-if="accuracyMeta" class="coaching-badge-hint">
             <UiBadge variant="tag" :tone="accuracyMeta.tone">
               {{ accuracyMeta.label }}
@@ -411,6 +401,17 @@ watch(scoreCards, () => {
           <UiBadge v-if="coaching.combat.midBossStolenByEnemy > 0" variant="stamp" tone="danger">
             Mid Boss украден
           </UiBadge>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :aria-expanded="expanded.combat"
+            aria-controls="coaching-combat-body"
+            @click="toggleSection('combat')"
+          >
+            {{ expanded.combat ? 'Свернуть' : 'Подробнее' }}
+            <ChevronUp v-if="expanded.combat" :size="13" aria-hidden="true" />
+            <ChevronDown v-else :size="13" aria-hidden="true" />
+          </UiButton>
         </template>
 
         <p class="coaching-dim-summary">
@@ -418,7 +419,7 @@ watch(scoreCards, () => {
           {{ coaching.combat.summary }}
         </p>
 
-        <dl class="coaching-dim-kpis coaching-dim-kpis--combat">
+        <dl v-if="expanded.combat" id="coaching-combat-body" class="coaching-dim-kpis coaching-dim-kpis--combat">
           <UiStat
             label="Урон по героям"
             :value="coaching.combat.playerDamage.toLocaleString('ru-RU')"
@@ -485,6 +486,9 @@ watch(scoreCards, () => {
         heading-id="coaching-economy-heading"
       >
         <template #actions>
+          <UiBadge variant="tag" :tone="scoreBadgeTone(coaching.scores.economy)">
+            {{ coaching.scores.economy }}/100
+          </UiBadge>
           <span v-if="economyPaceMeta" class="coaching-badge-hint">
             <UiBadge
               :variant="economyPaceMeta.tone === 'danger' ? 'stamp' : 'tag'"
@@ -504,6 +508,17 @@ watch(scoreCards, () => {
           <UiBadge v-else-if="!coaching.usedPerformanceCurve" variant="tag" tone="neutral">
             Без нормы ранга
           </UiBadge>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :aria-expanded="expanded.economy"
+            aria-controls="coaching-economy-body"
+            @click="toggleSection('economy')"
+          >
+            {{ expanded.economy ? 'Свернуть' : 'Подробнее' }}
+            <ChevronUp v-if="expanded.economy" :size="13" aria-hidden="true" />
+            <ChevronDown v-else :size="13" aria-hidden="true" />
+          </UiButton>
         </template>
 
         <p class="coaching-dim-summary">
@@ -511,49 +526,51 @@ watch(scoreCards, () => {
           {{ coaching.economy.summary }}
         </p>
 
-        <CoachingEconomyChart :economy="coaching.economy" :hero-name="heroName" />
+        <div v-if="expanded.economy" id="coaching-economy-body" class="coaching-dim-body">
+          <CoachingEconomyChart :economy="coaching.economy" :hero-name="heroName" />
 
-        <ul v-if="topSourceDeficits.length > 0" class="coaching-source-diffs" aria-label="Сравнение источников душ с нормой">
-          <li v-for="src in topSourceDeficits" :key="src.source" class="coaching-source-diff">
-            <span>{{ src.label }}</span>
-            <strong
-              class="coaching-dim-delta"
-              :class="src.diff >= 0 ? 'coaching-dim-delta--pos' : 'coaching-dim-delta--neg'"
-            >
-              {{ src.diff >= 0 ? '+' : '' }}{{ src.diff.toLocaleString('ru-RU') }}
-            </strong>
-          </li>
-        </ul>
+          <ul v-if="topSourceDeficits.length > 0" class="coaching-source-diffs" aria-label="Сравнение источников душ с нормой">
+            <li v-for="src in topSourceDeficits" :key="src.source" class="coaching-source-diff">
+              <span>{{ src.label }}</span>
+              <strong
+                class="coaching-dim-delta"
+                :class="src.diff >= 0 ? 'coaching-dim-delta--pos' : 'coaching-dim-delta--neg'"
+              >
+                {{ src.diff >= 0 ? '+' : '' }}{{ src.diff.toLocaleString('ru-RU') }}
+              </strong>
+            </li>
+          </ul>
 
-        <dl class="coaching-dim-kpis coaching-dim-kpis--economy">
-          <UiStat
-            label="Душ / мин"
-            :value="coaching.economy.soulsPerMin.toLocaleString('ru-RU')"
-            :sub="coaching.economy.benchSoulsPerMin ? `/ ${coaching.economy.benchSoulsPerMin.toLocaleString('ru-RU')}` : undefined"
-            boxed
-          />
-          <UiStat
-            v-if="coaching.economy.avgUnspentSouls !== null"
-            label="В кармане (ср.)"
-            :value="coaching.economy.avgUnspentSouls.toLocaleString('ru-RU')"
-            :sub="coaching.economy.lobbyAvgUnspentSouls !== null ? `/ ${coaching.economy.lobbyAvgUnspentSouls.toLocaleString('ru-RU')}` : undefined"
-            boxed
-          />
-          <UiStat
-            v-if="!coaching.isBrawlMode"
-            label="Вечные баффы"
-            :value="coaching.economy.permanentBuffsCount"
-            :sub="coaching.economy.benchPermanentBuffs !== null ? `/ ${coaching.economy.benchPermanentBuffs} норма` : undefined"
-            boxed
-          />
-          <UiStat
-            v-if="(coaching.economy.itemChurnLostSouls ?? 0) > 0"
-            label="Потери на продажах"
-            :value="`-${coaching.economy.itemChurnLostSouls!.toLocaleString('ru-RU')}`"
-            :sub="`${coaching.economy.itemChurnSoldCount} сл.`"
-            boxed
-          />
-        </dl>
+          <dl class="coaching-dim-kpis coaching-dim-kpis--economy">
+            <UiStat
+              label="Душ / мин"
+              :value="coaching.economy.soulsPerMin.toLocaleString('ru-RU')"
+              :sub="coaching.economy.benchSoulsPerMin ? `/ ${coaching.economy.benchSoulsPerMin.toLocaleString('ru-RU')}` : undefined"
+              boxed
+            />
+            <UiStat
+              v-if="coaching.economy.avgUnspentSouls !== null"
+              label="В кармане (ср.)"
+              :value="coaching.economy.avgUnspentSouls.toLocaleString('ru-RU')"
+              :sub="coaching.economy.lobbyAvgUnspentSouls !== null ? `/ ${coaching.economy.lobbyAvgUnspentSouls.toLocaleString('ru-RU')}` : undefined"
+              boxed
+            />
+            <UiStat
+              v-if="!coaching.isBrawlMode"
+              label="Вечные баффы"
+              :value="coaching.economy.permanentBuffsCount"
+              :sub="coaching.economy.benchPermanentBuffs !== null ? `/ ${coaching.economy.benchPermanentBuffs} норма` : undefined"
+              boxed
+            />
+            <UiStat
+              v-if="(coaching.economy.itemChurnLostSouls ?? 0) > 0"
+              label="Потери на продажах"
+              :value="`-${coaching.economy.itemChurnLostSouls!.toLocaleString('ru-RU')}`"
+              :sub="`${coaching.economy.itemChurnSoldCount} сл.`"
+              boxed
+            />
+          </dl>
+        </div>
       </UiPanel>
 
       <!-- 5. Positioning & Deaths Map -->
@@ -564,6 +581,9 @@ watch(scoreCards, () => {
         heading-id="coaching-pos-heading"
       >
         <template #actions>
+          <UiBadge variant="tag" :tone="scoreBadgeTone(coaching.scores.positioning)">
+            {{ coaching.scores.positioning }}/100
+          </UiBadge>
           <UiBadge v-if="(coaching.positioning.deathsBeforeEnemyMidBoss ?? 0) > 0" variant="stamp" tone="danger">
             Перед Mid Boss: {{ coaching.positioning.deathsBeforeEnemyMidBoss }}
           </UiBadge>
@@ -573,6 +593,17 @@ watch(scoreCards, () => {
           >
             Берст-смерти: {{ coaching.positioning.burstDeaths }}
           </UiBadge>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :aria-expanded="expanded.positioning"
+            aria-controls="coaching-pos-body"
+            @click="toggleSection('positioning')"
+          >
+            {{ expanded.positioning ? 'Свернуть' : 'Подробнее' }}
+            <ChevronUp v-if="expanded.positioning" :size="13" aria-hidden="true" />
+            <ChevronDown v-else :size="13" aria-hidden="true" />
+          </UiButton>
         </template>
 
         <p class="coaching-dim-summary">
@@ -581,6 +612,8 @@ watch(scoreCards, () => {
         </p>
 
         <div
+          v-if="expanded.positioning"
+          id="coaching-pos-body"
           class="coaching-pos-layout"
           :class="{ 'coaching-pos-layout--with-map': coaching.positioning.deathPoints.length > 0 }"
         >
@@ -600,7 +633,8 @@ watch(scoreCards, () => {
             />
             <UiStat
               v-if="coaching.positioning.avgTimeToKillS !== null"
-              label="Средний TTK"
+              label="Время до смерти (TTK)"
+              hint="Среднее время от получения первого урона до смерти. Меньше 3.5 с считается мгновенным фокусом (берст-смертью)."
               :value="`${coaching.positioning.avgTimeToKillS} с`"
               boxed
             />
@@ -610,8 +644,8 @@ watch(scoreCards, () => {
               boxed
             />
             <UiStat
-              label="По фазам"
-              :value="`${coaching.positioning.deathsByPhase.lane}Л / ${coaching.positioning.deathsByPhase.mid}М / ${coaching.positioning.deathsByPhase.late}Лт`"
+              label="Смерти по стадиям"
+              :value="`Линия ${coaching.positioning.deathsByPhase.lane} · Мид ${coaching.positioning.deathsByPhase.mid} · Лейт ${coaching.positioning.deathsByPhase.late}`"
               boxed
             />
             <UiStat
@@ -619,12 +653,6 @@ watch(scoreCards, () => {
               label="На враж. половине"
               :value="coaching.positioning.deathsOnEnemyHalf"
               :sub="`из ${coaching.positioning.deathPoints.length}`"
-              boxed
-            />
-            <UiStat
-              v-if="!coaching.isBrawlMode && (coaching.positioning.deathsBeforeEnemyMidBoss ?? 0) > 0"
-              label="Перед враж. Mid Boss"
-              :value="coaching.positioning.deathsBeforeEnemyMidBoss!"
               boxed
             />
           </dl>
@@ -641,58 +669,10 @@ watch(scoreCards, () => {
   gap: var(--space-md);
 }
 
-.coaching-scores {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: var(--space-xs);
-
-  @container (min-width: 820px) {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
-
-  &--brawl {
-    @container (min-width: 820px) {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-  }
-}
-
-.coaching-score {
+.coaching-dim-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xs);
-  min-width: 0;
-  padding: var(--space-sm);
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-xs);
-
-  &--primary {
-    border-top: 3px solid var(--color-border-brass);
-    background: var(--color-bg-elevated);
-  }
-
-  &__label {
-    @include eyebrow-label;
-    @include truncate;
-  }
-
-  &__value {
-    @include tabular-nums;
-
-    font-family: var(--font-display);
-    font-size: var(--text-xl);
-    font-weight: 700;
-    line-height: 1.05;
-    color: var(--color-text-primary);
-
-    span {
-      font-family: var(--font-sans);
-      font-size: var(--text-2xs);
-      color: var(--color-text-muted);
-      margin-left: var(--space-3xs);
-    }
-  }
+  gap: var(--space-sm);
 }
 
 .coaching-grid {

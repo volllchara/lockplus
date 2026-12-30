@@ -2,6 +2,7 @@ import type {
   CatalogHero,
   CatalogItem,
   DeadlockCatalog,
+  HeroCounterStatEntry,
   ItemFlowData,
   ItemSlotType,
   ItemStatEntry,
@@ -11,7 +12,7 @@ import type {
 import type { EffectiveWpaResult } from './matchup-bayes'
 import type { CandidateItem } from './optimizer'
 import { clamp } from '../utils/math'
-import { getCostBonusCurve } from './investments'
+import { isStandardShopItem } from './item-eligibility'
 import { getItemTags, getWeightedCounterTags } from './item-tags'
 import { computeEmpiricalBayesMatchupLift } from './matchup-bayes'
 import { COUNTER_INDEX, COUNTER_KEYS, SLOT_INDEX } from './optimizer'
@@ -47,11 +48,18 @@ function computeCcIntensity(
   offenseBoost: number,
 ): number {
   const hardCcPerMin = threat.enemyCcSeconds.hardCcPerMin
-  const ccRaw = hardCcPerMin !== undefined
-    ? (hardCcPerMin - 0.33) / 0.72
-    : (threat.enemyCcSeconds.hardCc + threat.enemyCcSeconds.slow * 0.2 - 10) / 22
-  const needsCcBoost = hardCcPerMin !== undefined
-    ? hardCcPerMin >= 0.45
+  const durationMin = Math.max(1, threat.enemyCcSeconds.hardCc / Math.max(0.01, hardCcPerMin ?? 1))
+  const slowPerMin = hardCcPerMin !== undefined && threat.enemyCcSeconds.hardCc > 0
+    ? threat.enemyCcSeconds.slow / durationMin
+    : 0
+  const weightedCcPerMin = hardCcPerMin !== undefined
+    ? hardCcPerMin + slowPerMin * 0.25
+    : undefined
+  const ccRaw = weightedCcPerMin !== undefined
+    ? (weightedCcPerMin - 0.33) / 0.72
+    : (threat.enemyCcSeconds.hardCc + threat.enemyCcSeconds.slow * 0.25 - 10) / 22
+  const needsCcBoost = weightedCcPerMin !== undefined
+    ? weightedCcPerMin >= 0.45
     : threat.enemyCcSeconds.hardCc >= 12
   const boost = needsCcBoost
     ? Math.max(defenseBoost, offenseBoost)
@@ -108,8 +116,21 @@ export function buildThreatIntensityVector(threat: ThreatProfile): Float64Array 
   )
   vec[COUNTER_INDEX.melee_defense] = clamp((threat.incomingDamage.meleePct - 10) / 16, 0, 1)
 
-  const antiHealRaw = clamp((threat.enemyHealingPerMin - 1600) / 2600, 0, 1)
-  const allyCoverage = threat.enemyHealingDetails?.allyAntiHealCoveragePct ?? 0
+  const details = threat.enemyHealingDetails
+  const sustainRatioBoost = details && details.sustainToDamageRatioPct >= 30 && threat.enemyHealingPerMin >= 900
+    ? clamp((details.sustainToDamageRatioPct - 25) * 45, 0, 1800)
+    : 0
+  const healScore = threat.enemyHealingPerMin
+    + threat.enemySustainItemCount * 350
+    + (threat.severities.healThreat === 'high'
+      ? 600
+      : 0)
+    + sustainRatioBoost
+  const antiHealRaw = Math.max(
+    clamp((threat.enemyHealingPerMin - 1600) / 2600, 0, 1),
+    clamp((healScore - 2000) / 2600, 0, 1),
+  )
+  const allyCoverage = details?.allyAntiHealCoveragePct ?? 0
   const allyDampening = allyCoverage >= 55 && threat.severities.healThreat !== 'high'
     ? 0.82
     : 1
@@ -130,7 +151,8 @@ export function buildThreatIntensityVector(threat: ThreatProfile): Float64Array 
     ctx.allyDamageSplit.skewedType === 'spirit',
     offenseBoost,
   )
-  vec[COUNTER_INDEX.anti_mobility] = clamp((threat.enemyMobilityThreats - 1) / 3, 0, 1)
+  // Do not zero out anti-mobility when 1 fed hyper-mobile/channeling carry is present
+  vec[COUNTER_INDEX.anti_mobility] = clamp(threat.enemyMobilityThreats / 3, 0, 1)
 
   return vec
 }
@@ -149,7 +171,7 @@ export function aggregateFlowData(
     if (node.column > maxColumn)
       continue
     const item = catalog.items[node.itemId]
-    if (!item || !item.shopable || item.tier > maxAllowedTier || item.cost <= 0)
+    if (!isStandardShopItem(item, maxAllowedTier))
       continue
 
     const colReached = flowData.reachedPerColumn[node.column] || 1
@@ -199,11 +221,12 @@ function accumulateGoldBySlotFromBase(
   baseMap: Map<number, ItemStatEntry>,
   catalog: DeadlockCatalog,
   totalMatches: number,
+  maxAllowedTier = 4,
 ): Record<ItemSlotType, number> {
   const gold: Record<ItemSlotType, number> = { weapon: 0, vitality: 0, spirit: 0 }
   for (const [itemId, bs] of baseMap) {
     const item = catalog.items[itemId]
-    if (!item || !item.shopable || item.tier > 4)
+    if (!isStandardShopItem(item, maxAllowedTier))
       continue
     const retention = bs.matches > 0
       ? clamp(1 - bs.sold / bs.matches, 0.1, 1)
@@ -213,18 +236,19 @@ function accumulateGoldBySlotFromBase(
   return gold
 }
 
-function fallbackCategoryShare(hero: CatalogHero, threat: ThreatProfile): Record<ItemSlotType, number> {
-  const wMax = getCostBonusCurve(hero.costBonuses, 'weapon').at(-1)?.bonus ?? 100
-  const vMax = getCostBonusCurve(hero.costBonuses, 'vitality').at(-1)?.bonus ?? 66
-  const sMax = getCostBonusCurve(hero.costBonuses, 'spirit').at(-1)?.bonus ?? 100
-
-  let w = wMax
-  const v = vMax * 0.9
-  let s = sMax
-  if (threat.outgoingDamage.dominantType === 'bullet')
-    w *= 1.35
-  else if (threat.outgoingDamage.dominantType === 'spirit')
-    s *= 1.35
+function fallbackCategoryShare(_hero: CatalogHero, threat: ThreatProfile): Record<ItemSlotType, number> {
+  // Unit-safe baseline ratios (avoids adding % Weapon, flat/pct Vitality, and flat Spirit Power)
+  let w = 0.35
+  const v = 0.3
+  let s = 0.35
+  if (threat.outgoingDamage.dominantType === 'bullet') {
+    w = 0.44
+    s = 0.26
+  }
+  else if (threat.outgoingDamage.dominantType === 'spirit') {
+    s = 0.44
+    w = 0.26
+  }
   const sum = w + v + s
   return { weapon: w / sum, vitality: v / sum, spirit: s / sum }
 }
@@ -334,6 +358,9 @@ function resolveMatchupSignal(params: {
   vs: ItemStatEntry | undefined
   enemyBucketIndex: Map<number, Map<number, ItemStatEntry>>
   enemyWeights: Map<number, number>
+  heroCounterByEnemy?: Map<number, HeroCounterStatEntry>
+  enemyBucketBaselineWr?: Map<number, number>
+  heroBaselineWr?: number
   catalog: DeadlockCatalog
 }): {
   vsDelta: number
@@ -341,13 +368,26 @@ function resolveMatchupSignal(params: {
   sampleMatches: number
   topCounteredEnemy: CandidateItem['topCounteredEnemy']
 } {
-  const { itemId, bs, vs, enemyBucketIndex, enemyWeights, catalog } = params
+  const {
+    itemId,
+    bs,
+    vs,
+    enemyBucketIndex,
+    enemyWeights,
+    heroCounterByEnemy,
+    enemyBucketBaselineWr,
+    heroBaselineWr,
+    catalog,
+  } = params
 
   if (enemyBucketIndex.size > 0 && enemyWeights.size > 0) {
     const eb = computeEmpiricalBayesMatchupLift({
       baseStat: bs,
       perEnemyStats: enemyBucketIndex.get(itemId),
       enemyWeights,
+      heroCounterByEnemy,
+      enemyBucketBaselineWr,
+      heroBaselineWr,
     })
     return {
       vsDelta: eb.vsDelta,
@@ -390,6 +430,9 @@ interface BuildCandidatePoolParams {
   matchupMap: Map<number, ItemStatEntry>
   enemyBucketIndex: Map<number, Map<number, ItemStatEntry>>
   enemyWeights: Map<number, number>
+  heroCounterByEnemy?: Map<number, HeroCounterStatEntry>
+  enemyBucketBaselineWr?: Map<number, number>
+  heroBaselineWr?: number
   laneMap: Map<number, ItemStatEntry>
   flowByItem: Map<number, AggregatedFlowMetric>
   wpaMap: Map<number, EffectiveWpaResult>
@@ -408,11 +451,15 @@ interface BuildCandidatePoolParams {
 function computeItemFlowDelta(
   fm: AggregatedFlowMetric | undefined,
   bs: ItemStatEntry | undefined,
+  heroBaselineWr = 0.5,
 ): number {
   if (fm && fm.matches > 0)
     return (fm.matches / (fm.matches + 300)) * clamp(fm.deltaSum / fm.matches, -0.05, 0.05)
-  if (bs && bs.matches > 0)
-    return (bs.matches / (bs.matches + 300)) * clamp(wilsonLowerBound(bs.wins, bs.matches) - 0.5, -0.05, 0.05)
+  if (bs && bs.matches > 0) {
+    // Empirical Bayes shrinkage toward hero baseline WR (avoids double-shrinkage Wilson inversion)
+    const shrunkWr = (bs.wins + 160 * heroBaselineWr) / (bs.matches + 160)
+    return clamp(shrunkWr - heroBaselineWr, -0.05, 0.05)
+  }
   return 0
 }
 
@@ -492,8 +539,8 @@ function computeCandidateViability(hasStats: boolean, isCriticalCounter: boolean
   if (!hasStats)
     return 0.85
   if (isCriticalCounter)
-    return clamp(Math.sqrt(Math.max(pickRate, 0.06) / 0.16), 0.55, 1.0)
-  return clamp(Math.sqrt(pickRate / 0.16), 0.3, 1.0)
+    return clamp(Math.sqrt(Math.max(pickRate, 0.08) / 0.16), 0.72, 1.0)
+  return clamp(Math.sqrt(pickRate / 0.16), 0.35, 1.0)
 }
 
 function extractCandidateDisplayMetrics(
@@ -581,7 +628,7 @@ function buildSingleCandidate(
   for (const entry of weightedTags)
     tagVec[COUNTER_INDEX[entry.tag]] = entry.weight * viability
 
-  const flowDelta = computeItemFlowDelta(fm, bs)
+  const flowDelta = computeItemFlowDelta(fm, bs, params.heroBaselineWr ?? 0.5)
   const validWpa = wpa && wpa.effectivePurchases >= 20
     ? wpa
     : null
@@ -595,6 +642,9 @@ function buildSingleCandidate(
     vs,
     enemyBucketIndex: params.enemyBucketIndex,
     enemyWeights: params.enemyWeights,
+    heroCounterByEnemy: params.heroCounterByEnemy,
+    enemyBucketBaselineWr: params.enemyBucketBaselineWr,
+    heroBaselineWr: params.heroBaselineWr,
     catalog: params.catalog,
   })
   const laneDelta = computeLaneDelta(item, ls, bs)
@@ -604,16 +654,16 @@ function buildSingleCandidate(
     : pickRate * retention
   const offMetaPriorDenom = Math.max(0.05, params.offMetaSlotEmpShare ?? 0.12)
   const effectivePick = isOffMetaPrimarySlot
-    ? clamp(rawEffectivePick / offMetaPriorDenom, 0, 1)
+    ? clamp(rawEffectivePick / (rawEffectivePick + offMetaPriorDenom * 0.5), 0, 0.85)
     : isOffMetaDampened
-      ? rawEffectivePick * 0.35
+      ? rawEffectivePick * 0.25
       : rawEffectivePick
   const corePrior = Math.log(1 + 30 * effectivePick) / Math.log(31)
   const tierFit = -0.15 * Math.abs(Math.log2(item.cost / Math.max(800, params.avgBudgetPerSlot)))
   const qualityTerm = hasWpa && validWpa
     ? 5.0 * wpaSignal + 2.4 * flowDelta
     : 4.5 * flowDelta
-  const intrinsicValue = qualityTerm + 3.8 * matchup.vsDelta + 2.5 * laneDelta + 0.48 * corePrior + tierFit
+  const intrinsicValue = qualityTerm + 3.8 * matchup.vsDelta + 2.5 * laneDelta + 0.36 * corePrior + tierFit
 
   const candidate: CandidateItem = {
     item,
@@ -663,6 +713,31 @@ function addTierQuotaCandidates(
   }
 }
 
+function reservePerThreatCounters(
+  sorted: CandidateItem[],
+  threatIntensity: Float64Array,
+  picked: Set<number>,
+  pushUnique: (cand: CandidateItem) => void,
+): void {
+  let added = 0
+  for (let t = 0; t < COUNTER_KEYS.length && added < 14; t++) {
+    const intensity = threatIntensity[t]!
+    if (intensity < 0.35)
+      continue
+    const rankedForThreat = sorted
+      .filter(cand => cand.tagVec[t]! * intensity >= 0.25 && !picked.has(cand.item.id))
+      .sort((a, b) => (b.tagVec[t]! * intensity + b.intrinsicValue * 0.3) - (a.tagVec[t]! * intensity + a.intrinsicValue * 0.3))
+    for (const cand of rankedForThreat.slice(0, 2)) {
+      if (added >= 14)
+        break
+      const sizeBefore = picked.size
+      pushUnique(cand)
+      if (picked.size > sizeBefore)
+        added += 1
+    }
+  }
+}
+
 function selectStratifiedSearchPool(
   eligibleCandidates: CandidateItem[],
   threatIntensity: Float64Array,
@@ -679,15 +754,18 @@ function selectStratifiedSearchPool(
     picked.add(cand.item.id)
   }
 
+  // Reserve top 2 counter candidates PER active threat so popular armor cannot starve anti-heal/CC/mobility
+  reservePerThreatCounters(sorted, threatIntensity, picked, pushUnique)
+
   const counterRanked = sorted
     .map(cand => ({
       cand,
       maxDrive: computeMaxCounterDrive(cand, threatIntensity),
     }))
-    .filter(entry => entry.maxDrive >= 0.35)
+    .filter(entry => entry.maxDrive >= 0.4 && !picked.has(entry.cand.item.id))
     .sort((a, b) => b.maxDrive - a.maxDrive)
 
-  for (const entry of counterRanked.slice(0, 8))
+  for (const entry of counterRanked.slice(0, 4))
     pushUnique(entry.cand)
 
   if (offMetaSlot) {
@@ -729,7 +807,7 @@ export function buildCandidatePool(params: BuildCandidatePoolParams): {
   const allCandidatesById = new Map<number, CandidateItem>()
 
   for (const item of Object.values(params.catalog.items)) {
-    if (!item.shopable || item.tier < 1 || item.tier > params.maxAllowedTier || item.cost <= 0)
+    if (!isStandardShopItem(item, params.maxAllowedTier) || item.tier < 1)
       continue
     const isOwned = params.actualOwnedSet.has(item.id)
     const { candidate, eligibleForSearch } = buildSingleCandidate(item, params, hasWpa)
