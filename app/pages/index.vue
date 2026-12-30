@@ -386,7 +386,7 @@ const heroStrips = HERO_STRIPS
   }
 
   &:hover {
-    box-shadow: var(--bevel-panel), var(--shadow-ink-lg);
+    box-shadow: var(--bevel-panel), var(--shadow-ink-climax);
 
     .hero-strip__img {
       transform: scale(1.05);

@@ -338,7 +338,7 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
 
 .map-rim {
   fill: none;
-  stroke: rgb(243 231 209 / 28%);
+  stroke: var(--color-border-default);
   stroke-width: 1.5;
 }
 

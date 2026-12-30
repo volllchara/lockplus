@@ -489,7 +489,6 @@ const actualGroups = computed(() =>
   &__num {
     @include tabular-nums;
 
-    font-family: var(--font-display);
     font-size: var(--text-sm);
     font-weight: 700;
     color: var(--color-brass-text);

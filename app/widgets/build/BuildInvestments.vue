@@ -162,15 +162,15 @@ function barPct(souls: number): number {
 
   @include category-accent(border-top-color);
 
-  &--weapon .build-investments-row__bonus {
+  &--weapon .build-investments-row__bonus:not(.build-investments-row__bonus--actual) {
     color: var(--color-weapon-light);
   }
 
-  &--vitality .build-investments-row__bonus {
+  &--vitality .build-investments-row__bonus:not(.build-investments-row__bonus--actual) {
     color: var(--color-vitality-light);
   }
 
-  &--spirit .build-investments-row__bonus {
+  &--spirit .build-investments-row__bonus:not(.build-investments-row__bonus--actual) {
     color: var(--color-spirit-light);
   }
 

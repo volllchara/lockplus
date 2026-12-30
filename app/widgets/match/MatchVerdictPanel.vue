@@ -340,9 +340,13 @@ const comparisonBars = computed(() => {
             >
           </span>
           <span class="figure-card__identity">
-            <strong class="figure-card__hero">{{ card.player.hero.name }}</strong>
-            <span class="figure-card__meta">
-              {{ card.player.personaName }} · {{ card.player.kills }}/{{ card.player.deaths }}/{{ card.player.assists }}
+            <strong class="figure-card__hero" :title="card.player.hero.name">{{ card.player.hero.name }}</strong>
+            <span
+              class="figure-card__meta"
+              :title="`${card.player.personaName} · ${card.player.kills}/${card.player.deaths}/${card.player.assists}`"
+            >
+              <span class="figure-card__persona">{{ card.player.personaName }}</span>
+              <span class="figure-card__kda">· {{ card.player.kills }}/{{ card.player.deaths }}/{{ card.player.assists }}</span>
             </span>
             <span class="figure-card__role">{{ formatRoleLabel(card.rating.roleProfile) }}</span>
           </span>
@@ -660,10 +664,23 @@ const comparisonBars = computed(() => {
   &__meta {
     @include tabular-nums;
 
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3xs);
+    min-width: 0;
     font-size: var(--text-2xs);
     color: var(--color-text-secondary);
+  }
+
+  &__persona {
+    min-width: 0;
 
     @include truncate;
+  }
+
+  &__kda {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   &__role {

@@ -23,6 +23,12 @@ const props = withDefaults(
 const model = defineModel<string>({ required: true })
 const autoPrefix = useId()
 const prefix = computed(() => props.idPrefix ?? autoPrefix)
+const activeTabIndex = computed(() => {
+  const idx = props.options.findIndex(opt => opt.value === model.value)
+  return idx >= 0
+    ? idx
+    : 0
+})
 
 function onKeydown(event: KeyboardEvent, index: number) {
   if (props.variant !== 'tabs')
@@ -71,8 +77,8 @@ function onKeydown(event: KeyboardEvent, index: number) {
       class="ui-segmented__btn"
       :class="{ 'ui-segmented__btn--active': model === opt.value }"
       :aria-selected="model === opt.value"
-      :aria-controls="model === opt.value ? `${prefix}-panel-${opt.value}` : undefined"
-      :tabindex="model === opt.value ? 0 : -1"
+      :aria-controls="props.idPrefix && model === opt.value ? `${props.idPrefix}-panel-${opt.value}` : undefined"
+      :tabindex="idx === activeTabIndex ? 0 : -1"
       @click="model = opt.value"
       @keydown="onKeydown($event, idx)"
     >

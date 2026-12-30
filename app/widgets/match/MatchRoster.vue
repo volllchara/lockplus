@@ -271,7 +271,12 @@ function handleSelect(accountId: number) {
 
                 <span class="match-roster-player__identity">
                   <span class="match-roster-player__hero-row">
-                    <span class="match-roster-player__hero">{{ entry.player.hero.name }}</span>
+                    <span
+                      class="match-roster-player__hero"
+                      :title="entry.player.hero.name"
+                    >
+                      {{ entry.player.hero.name }}
+                    </span>
                     <UiBadge
                       v-if="entry.verdict"
                       variant="stamp"

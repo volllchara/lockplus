@@ -1,25 +1,19 @@
 :root {
   // Surfaces (Noir - "Полночный гримуар")
-  --color-bg-desk: #0b0a08;
   --color-bg-canvas: #13110e;
   --color-bg-surface: #1a1713;
   --color-bg-elevated: #221e18;
   --color-bg-hover: #2b261e;
   --color-bg-inset: #0d0b09;
-  --color-art-well: #12100d;
-  --color-art-well-fg: #f3e7d1;
-  --color-art-well-accent: #f6ca7d;
+  --color-art-well: var(--color-bg-canvas);
+  --color-art-well-fg: var(--color-text-primary);
+  --color-art-well-accent: var(--color-brass-text);
   --color-art-well-scrim-strong: rgb(11 10 8 / 92%);
   --color-art-well-scrim-soft: rgb(11 10 8 / 42%);
 
   // Inverted comic captions & active segments
   --color-caption-bg: #f0e3ca;
-  --color-caption-fg: #120e0a;
-
-  // Scrims & overlays
-  --color-scrim-strong: rgb(11 10 8 / 94%);
-  --color-scrim-mid: rgb(11 10 8 / 78%);
-  --color-scrim-soft: rgb(11 10 8 / 52%);
+  --color-caption-fg: var(--color-text-inverse);
 
   // Ink borders & editorial rules
   --color-border-ink: #4d4437;
@@ -45,68 +39,51 @@
 
   // Deadlock Curiosity Shop category accents (isolated to item hoods, gauges, and chips)
   --color-weapon: #d9871e;
-  --hood-weapon-fg: #170f05;
-  --color-weapon-light: #f6ca7d;
-  --color-weapon-deep: #2a1d0b;
+  --hood-weapon-fg: var(--color-text-inverse);
+  --color-weapon-light: var(--color-brass-text);
   --color-weapon-soft: rgb(217 135 30 / 14%);
   --color-weapon-border: rgb(217 135 30 / 42%);
 
   --color-vitality: #6fa829;
   --hood-vitality-fg: #0e1804;
   --color-vitality-light: #c5eb98;
-  --color-vitality-deep: #182609;
-  --color-vitality-soft: rgb(111 168 41 / 14%);
-  --color-vitality-border: rgb(111 168 41 / 42%);
 
   --color-spirit: #8f53c9;
   --hood-spirit-fg: #fff6ff;
   --color-spirit-light: #e1c7ff;
-  --color-spirit-deep: #241634;
-  --color-spirit-soft: rgb(143 83 201 / 14%);
-  --color-spirit-border: rgb(143 83 201 / 42%);
 
   // Deadlock Souls
   --color-soul: #5ce6c6;
-  --color-soul-text: #66dec1;
+  --color-soul-text: var(--color-soul);
   --color-soul-soft: rgb(92 230 198 / 12%);
-  --color-soul-border: rgb(92 230 198 / 38%);
 
   // Deadlock Factions (Amber Hand vs Sapphire Flame duotone)
   --color-team-amber: #df8e22;
-  --color-team-amber-text: #f7c97e;
-  --color-team-amber-bright: #f7c97e;
+  --color-team-amber-text: var(--color-brass-text);
   --color-team-amber-soft: rgb(223 142 34 / 15%);
 
   --color-team-sapphire: #537fd6;
   --color-team-sapphire-text: #b7ceff;
-  --color-team-sapphire-bright: #b7ceff;
+  --color-team-sapphire-bright: var(--color-team-sapphire-text);
   --color-team-sapphire-soft: rgb(83 127 214 / 16%);
 
   // Semantic feedback & wax/ink stamps
-  --color-good-text: #c5eb98;
-  --color-status-good-light: #c5eb98;
-  --color-status-good-soft: rgb(111 168 41 / 14%);
-  --color-status-good-border: rgb(111 168 41 / 42%);
-
-  --color-status-warn-light: #f6ca7d;
-  --color-status-warn-soft: rgb(217 135 30 / 14%);
-  --color-status-warn-border: rgb(217 135 30 / 42%);
+  --color-good-text: var(--color-vitality-light);
 
   --color-status-danger: #d94a44;
   --color-danger-text: #ff8e85;
-  --color-status-danger-light: #ff8e85;
   --color-status-danger-soft: rgb(217 74 68 / 15%);
   --color-status-danger-border: rgb(217 74 68 / 45%);
 
-  --color-stamp-gold-bg: #e09224;
+  --color-stamp-gold-bg: var(--color-team-amber);
   --color-stamp-gold-hover: #ee9f30;
-  --color-stamp-gold-fg: #140e06;
+  --color-stamp-gold-fg: var(--color-text-inverse);
   --color-stamp-crimson-bg: #8a231e;
   --color-stamp-crimson-fg: #ffe2de;
   --color-stamp-good-bg: #3b6312;
   --color-stamp-good-fg: #eefad9;
   --color-stamp-neutral-bg: #29241c;
-  --color-stamp-neutral-fg: #f3e7d1;
+  --color-stamp-neutral-fg: var(--color-text-primary);
 
   // Local Typography (Cyrillic + Latin, calibrated fallbacks)
   --font-display: 'Oswald', 'Oswald Fallback', 'Arial Narrow', sans-serif;

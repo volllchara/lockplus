@@ -39,9 +39,13 @@ const inputId = computed(() => props.id ?? autoId)
 const errorId = computed(() => `${inputId.value}-error`)
 const isInvalid = computed(() => Boolean(props.error) || props.invalid)
 const ariaDescribedBy = computed(() => {
-  if (props.error)
-    return errorId.value
-  return props.describedBy
+  const ids = [
+    props.error ? errorId.value : null,
+    props.describedBy,
+  ].filter(Boolean)
+  return ids.length > 0
+    ? ids.join(' ')
+    : undefined
 })
 </script>
 

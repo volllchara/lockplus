@@ -419,6 +419,7 @@ const liveTeamTotals = computed(() => {
           <button
             type="button"
             class="nw-bar-row__hero"
+            :title="row.player.hero.name"
             @click="emit('selectPlayer', row.player.accountId)"
           >
             <span v-if="row.player.hero.cardImage || row.player.hero.smallImage" class="nw-bar-row__well">

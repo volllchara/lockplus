@@ -20,8 +20,11 @@ const placement = ref<'below' | 'above'>('below')
 const rootEl = ref<HTMLElement | null>(null)
 const triggerEl = ref<HTMLButtonElement | null>(null)
 const contentEl = ref<HTMLElement | null>(null)
+const scrollEl = ref<HTMLElement | null>(null)
 const panelStyle = ref<Record<string, string>>({})
 const panelId = useId()
+
+const FOCUSABLE_SELECTOR = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
 function updatePlacement() {
   if (!import.meta.client || !triggerEl.value)
@@ -73,7 +76,7 @@ function toggle() {
   updatePlacement()
   isOpen.value = true
   nextTick(() => {
-    contentEl.value?.focus()
+    scrollEl.value?.focus()
   })
 }
 
@@ -109,8 +112,25 @@ function onKeydown(event: KeyboardEvent) {
   }
 
   if (event.key === 'Tab') {
-    event.preventDefault()
-    close(true)
+    const focusables = contentEl.value
+      ? Array.from(contentEl.value.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+      : []
+    if (focusables.length === 0) {
+      event.preventDefault()
+      close(true)
+      return
+    }
+    const active = document.activeElement as HTMLElement | null
+    const first = focusables[0]!
+    const last = focusables.at(-1)!
+    if (event.shiftKey && (active === first || active === scrollEl.value || active === contentEl.value)) {
+      event.preventDefault()
+      close(true)
+    }
+    else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      close(true)
+    }
   }
 }
 
@@ -177,11 +197,10 @@ watch(isOpen, (open) => {
         :class="`ui-popover__content--${placement}`"
         :style="panelStyle"
         role="dialog"
-        tabindex="-1"
         :aria-label="props.label"
         @focusout="onFocusOut"
       >
-        <div class="ui-popover__scroll">
+        <div ref="scrollEl" class="ui-popover__scroll" tabindex="-1">
           <slot />
         </div>
       </div>
@@ -279,6 +298,8 @@ watch(isOpen, (open) => {
   &__scroll {
     overflow-y: auto;
     padding: var(--space-sm);
+
+    @include focus-ring;
   }
 }
 </style>

@@ -85,7 +85,7 @@ async function handleSubmit() {
       class="match-search-form__label"
       :for="inputId"
     >
-      Номер дела (ID матча)
+      ID матча
     </label>
 
     <div class="match-search-form__row">

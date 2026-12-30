@@ -47,9 +47,17 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
       </p>
     </li>
   </ol>
+  <p v-else class="coaching-action-empty">
+    Критических просадок по итогам матча не выявлено.
+  </p>
 </template>
 
 <style lang="scss" scoped>
+.coaching-action-empty {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
 .coaching-action-list {
   display: grid;
   grid-template-columns: 1fr;

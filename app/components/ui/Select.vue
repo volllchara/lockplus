@@ -258,8 +258,8 @@ watch([isOpen, activeIndex], ([open]) => {
           @focus="activeIndex = idx"
           @mousedown.prevent
           @click="selectByIndex(idx)"
-          @keydown.enter.prevent="selectByIndex(idx)"
-          @keydown.space.prevent="selectByIndex(idx)"
+          @keydown.enter.prevent.stop="selectByIndex(idx)"
+          @keydown.space.prevent.stop="selectByIndex(idx)"
         >
           <span class="ui-select__option-label">{{ opt.label }}</span>
           <Check

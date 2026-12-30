@@ -36,6 +36,27 @@ const hasAnyBurstDeath = computed(() =>
   props.points.some(p => p.isBurst),
 )
 
+const selectedDetailPrimaryTitle = computed(() => {
+  const d = selectedDeath.value
+  if (!d)
+    return ''
+  const parts = [`#${d.index} ${formatDuration(d.gameTimeS)} (${formatPhaseLabel(d.phase)})`]
+  if (d.timeToKillS > 0)
+    parts.push(`· TTK ${d.timeToKillS} с`)
+  if (d.isBurst)
+    parts.push('· берст')
+  return parts.join(' ')
+})
+
+const selectedDetailSecondaryTitle = computed(() => {
+  const d = selectedDeath.value
+  if (!d)
+    return ''
+  return d.zone
+    ? `${d.killerName} · ${ZONE_LABELS[d.zone]}`
+    : d.killerName
+})
+
 function pointAriaLabel(pt: DeathMapPoint): string {
   const parts = [`Смерть #${pt.index}: ${formatDuration(pt.gameTimeS)}`, pt.killerName]
   if (pt.timeToKillS > 0)
@@ -96,6 +117,12 @@ function pointAriaLabel(pt: DeathMapPoint): string {
           @keydown.space.prevent="selectedIndex = pt.index"
         >
           <circle
+            :cx="pt.xNorm * 240"
+            :cy="pt.yNorm * 240"
+            r="12"
+            fill="transparent"
+          />
+          <circle
             v-if="pt.isBurst"
             :cx="pt.xNorm * 240"
             :cy="pt.yNorm * 240"
@@ -128,13 +155,16 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     </div>
 
     <div v-if="selectedDeath" class="coaching-death-map__detail" aria-live="polite">
-      <p class="coaching-death-map__detail-row">
+      <p class="coaching-death-map__detail-row" :title="selectedDetailPrimaryTitle">
         <strong>#{{ selectedDeath.index }}</strong>
         <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ formatPhaseLabel(selectedDeath.phase) }})</span>
         <span v-if="selectedDeath.timeToKillS > 0">· TTK {{ selectedDeath.timeToKillS }} с</span>
         <span v-if="selectedDeath.isBurst" class="coaching-death-map__burst-tag">· берст</span>
       </p>
-      <p class="coaching-death-map__detail-row coaching-death-map__detail-row--truncate">
+      <p
+        class="coaching-death-map__detail-row coaching-death-map__detail-row--truncate"
+        :title="selectedDetailSecondaryTitle"
+      >
         <span>{{ selectedDeath.killerName }}</span>
         <span v-if="selectedDeath.zone">· {{ ZONE_LABELS[selectedDeath.zone] }}</span>
       </p>
@@ -192,11 +222,11 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     stroke-width: 0.8;
 
     &--team0 {
-      fill: #f0a12d;
+      fill: var(--color-team-amber);
     }
 
     &--team1 {
-      fill: #88b0ff;
+      fill: var(--color-team-sapphire-text);
     }
   }
 
@@ -210,27 +240,27 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     outline: none;
 
     &:focus-visible {
-      outline: 2px solid #e09224;
+      outline: 2px solid var(--color-border-brass);
       outline-offset: 2px;
     }
 
     &:hover .coaching-death-map__dot,
     &:focus-visible .coaching-death-map__dot {
-      stroke: #f3e7d1;
+      stroke: var(--color-art-well-fg);
       stroke-width: 2.2;
     }
   }
 
   &__burst {
     fill: none;
-    stroke: #ff6961;
+    stroke: var(--color-danger-text);
     stroke-width: 1.6;
     stroke-dasharray: 2 2;
   }
 
   &__selected {
     fill: none;
-    stroke: #f3e7d1;
+    stroke: var(--color-art-well-fg);
     stroke-width: 1.8;
   }
 
@@ -240,15 +270,15 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     transition: stroke var(--transition-fast);
 
     &--lane {
-      fill: #e69b2a;
+      fill: var(--color-weapon);
     }
 
     &--mid {
-      fill: #b87df2;
+      fill: var(--color-spirit-light);
     }
 
     &--late {
-      fill: #ff6961;
+      fill: var(--color-status-danger);
     }
   }
 
@@ -275,22 +305,22 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     display: inline-block;
 
     &--lane {
-      background: #e69b2a;
+      background: var(--color-weapon);
     }
 
     &--mid {
-      background: #b87df2;
+      background: var(--color-spirit-light);
     }
 
     &--late {
-      background: #ff6961;
+      background: var(--color-status-danger);
     }
 
     &--burst {
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      border: 1.5px dashed #ff6961;
+      border: 1.5px dashed var(--color-danger-text);
       background: transparent;
     }
   }

@@ -67,6 +67,7 @@ withDefaults(
       <p v-if="title" class="ui-state__loading-text">
         {{ title }}
       </p>
+      <span v-else class="sr-only">Загрузка...</span>
     </template>
 
     <template v-else>
@@ -104,7 +105,7 @@ withDefaults(
   }
 
   &--info {
-    flex-direction: row;
+    flex-flow: row wrap;
     text-align: left;
     padding: var(--space-md) var(--space-lg);
     border-left: 3px solid var(--color-border-brass);

@@ -413,7 +413,12 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                   >
                 </span>
                 <span class="scoreboard-hero-btn__info">
-                  <span class="scoreboard-hero-btn__name">{{ row.player.hero.name }}</span>
+                  <span
+                    class="scoreboard-hero-btn__name"
+                    :title="row.player.hero.name"
+                  >
+                    {{ row.player.hero.name }}
+                  </span>
                   <span
                     class="scoreboard-hero-btn__sub"
                     :title="`${row.player.personaName} · ${formatTeamName(row.player.team)}`"

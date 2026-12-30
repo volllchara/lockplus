@@ -64,8 +64,7 @@ const resolvedSegments = computed<MeterSegment[]>(() => {
       :key="idx"
       class="ui-meter__marker"
       :class="{ 'ui-meter__marker--accent': marker.accent }"
-      :style="{ left: `${marker.pct}%` }"
-      :title="marker.label"
+      :style="{ left: `${Math.min(100, Math.max(0, marker.pct))}%` }"
     />
   </div>
 </template>

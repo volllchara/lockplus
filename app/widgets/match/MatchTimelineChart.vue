@@ -93,11 +93,36 @@ const chart = computed(() => {
 
   const halfMax = Math.round(maxAbs / 2)
   const yTicks = [
-    { y: padY, label: `+${formatSouls(maxAbs)}`, isZero: false },
-    { y: padY + innerH * 0.25, label: `+${formatSouls(halfMax)}`, isZero: false },
-    { y: zeroY, label: '0', isZero: true },
-    { y: padY + innerH * 0.75, label: `-${formatSouls(halfMax)}`, isZero: false },
-    { y: padY + innerH, label: `-${formatSouls(maxAbs)}`, isZero: false },
+    {
+      y: padY,
+      label: `+${formatSouls(maxAbs)}`,
+      isZero: false,
+      isMinor: false,
+    },
+    {
+      y: padY + innerH * 0.25,
+      label: `+${formatSouls(halfMax)}`,
+      isZero: false,
+      isMinor: true,
+    },
+    {
+      y: zeroY,
+      label: '0',
+      isZero: true,
+      isMinor: false,
+    },
+    {
+      y: padY + innerH * 0.75,
+      label: `-${formatSouls(halfMax)}`,
+      isZero: false,
+      isMinor: true,
+    },
+    {
+      y: padY + innerH,
+      label: `-${formatSouls(maxAbs)}`,
+      isZero: false,
+      isMinor: false,
+    },
   ].map(tick => ({
     ...tick,
     yPct: (tick.y / height) * 100,
@@ -114,7 +139,8 @@ const chart = computed(() => {
       label: `${m}м`,
     })
   }
-  if (maxMin - (xTicks.at(-1)?.minute ?? 0) >= 2) {
+  const trailingGap = maxMin - (xTicks.at(-1)?.minute ?? 0)
+  if (trailingGap >= 4) {
     const x = mapX(maxTimeS)
     xTicks.push({
       minute: maxMin,
@@ -122,6 +148,15 @@ const chart = computed(() => {
       xPct: (x / width) * 100,
       label: `${maxMin}м`,
     })
+  }
+  else if (trailingGap >= 2 && xTicks.length > 1) {
+    const x = mapX(maxTimeS)
+    xTicks[xTicks.length - 1] = {
+      minute: maxMin,
+      x,
+      xPct: (x / width) * 100,
+      label: `${maxMin}м`,
+    }
   }
 
   const phaseBands: Array<{ label: string, x: number, xPct: number }> = []
@@ -242,9 +277,9 @@ function onChartKeydown(event: KeyboardEvent) {
     return
   const cur = activeIdx.value ?? count - 1
   let nextIdx: number | null = null
-  if (event.key === 'ArrowRight')
+  if (event.key === 'ArrowRight' || event.key === 'ArrowUp')
     nextIdx = Math.min(count - 1, cur + 1)
-  else if (event.key === 'ArrowLeft')
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown')
     nextIdx = Math.max(0, cur - 1)
   else if (event.key === 'Home')
     nextIdx = 0
@@ -348,6 +383,7 @@ function formatDiffLeader(diff: number): string {
               v-for="tick in chart.yTicks"
               :key="`hy-label-${tick.label}`"
               class="timeline-chart__yaxis-label"
+              :class="{ 'timeline-chart__yaxis-label--minor': tick.isMinor }"
               :style="{ top: `${tick.yPct}%` }"
             >
               {{ tick.label }}
@@ -797,7 +833,7 @@ function formatDiffLeader(diff: number): string {
   &__phases {
     grid-column: 2;
     position: relative;
-    height: 18px;
+    min-height: 1.25rem;
   }
 
   &__phase-label {
@@ -830,6 +866,14 @@ function formatDiffLeader(diff: number): string {
     font-size: var(--text-2xs);
     white-space: nowrap;
     line-height: 1;
+
+    &--minor {
+      display: none;
+
+      @include bp-sm {
+        display: block;
+      }
+    }
   }
 
   &__plot {
@@ -848,7 +892,7 @@ function formatDiffLeader(diff: number): string {
   &__xaxis {
     grid-column: 2;
     position: relative;
-    height: 18px;
+    min-height: 1.25rem;
   }
 
   &__xaxis-label {
@@ -1004,6 +1048,7 @@ function formatDiffLeader(diff: number): string {
       stroke: var(--color-border-brass);
       stroke-width: 2;
       stroke-dasharray: 4 3;
+      vector-effect: non-scaling-stroke;
     }
   }
 }
@@ -1024,10 +1069,14 @@ function formatDiffLeader(diff: number): string {
   border-radius: var(--radius-xs);
   box-shadow: var(--shadow-popover);
   pointer-events: none;
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: var(--space-3xs);
   font-size: var(--text-2xs);
+
+  @include bp-sm {
+    display: flex;
+  }
 
   &--left {
     transform: translateX(calc(-100% - var(--space-sm)));

@@ -312,14 +312,13 @@ const formattedPickRate = computed(() => {
   &__hood-chip {
     padding: 0 5px;
     border-radius: var(--radius-xs);
-    background: #17120c;
-    color: #f3e7d1;
+    background: var(--color-art-well);
+    color: var(--color-art-well-fg);
     font-size: var(--text-2xs);
     line-height: 1.3;
   }
 
   &__hood-tier {
-    font-family: var(--font-display);
     font-weight: 700;
     letter-spacing: 0.06em;
   }
