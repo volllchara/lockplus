@@ -207,13 +207,35 @@ export function verdictToBadgeTone(verdict: PlayerVerdictTag): 'soul' | 'accent'
   return 'neutral'
 }
 
+const CYRILLIC_RE = /\p{Script=Cyrillic}/u
+
+function pickUserFriendlyMessage(raw: unknown): string | null {
+  if (typeof raw !== 'string')
+    return null
+  const trimmed = raw.trim()
+  if (!trimmed || !CYRILLIC_RE.test(trimmed))
+    return null
+  return trimmed
+}
+
 export function extractApiError(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message)
-    return err.message
+  if (err instanceof Error) {
+    if (err.name === 'DeadlockClientError' && err.message.trim())
+      return err.message.trim()
+    const localized = pickUserFriendlyMessage(err.message)
+    if (localized)
+      return localized
+  }
   const e = err as {
     data?: { message?: string, statusMessage?: string }
     statusMessage?: string
     message?: string
   } | null
-  return e?.data?.message || e?.data?.statusMessage || e?.statusMessage || e?.message || fallback
+  return (
+    pickUserFriendlyMessage(e?.data?.message)
+    || pickUserFriendlyMessage(e?.data?.statusMessage)
+    || pickUserFriendlyMessage(e?.statusMessage)
+    || pickUserFriendlyMessage(e?.message)
+    || fallback
+  )
 }

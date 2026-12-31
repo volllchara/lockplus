@@ -29,8 +29,14 @@ export class DeadlockClientError extends Error {
 }
 
 export function isOverloadError(err: unknown): boolean {
-  if (err instanceof DeadlockClientError)
-    return err.statusCode === 429 || err.statusCode === 503 || err.statusCode === 504
+  if (err instanceof DeadlockClientError) {
+    return (
+      err.statusCode === 408
+      || err.statusCode === 429
+      || err.statusCode === 503
+      || err.statusCode === 504
+    )
+  }
   return false
 }
 
@@ -114,10 +120,36 @@ export function getApiClients(): DeadlockApiClients {
   return cachedClients
 }
 
+const RETRY_AFTER_SECONDS_RE = /^\d+$/
+
+function parseRetryAfterSeconds(raw: string | number | undefined): string | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0)
+    return String(Math.ceil(raw))
+  if (typeof raw !== 'string')
+    return null
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return null
+  if (RETRY_AFTER_SECONDS_RE.test(trimmed)) {
+    const secs = Number(trimmed)
+    return Number.isFinite(secs) && secs > 0
+      ? String(secs)
+      : null
+  }
+  const dateMs = Date.parse(trimmed)
+  if (Number.isFinite(dateMs)) {
+    const deltaSecs = Math.ceil((dateMs - Date.now()) / 1000)
+    return deltaSecs > 0
+      ? String(deltaSecs)
+      : null
+  }
+  return null
+}
+
 function readRetryAfterHeader(headers: Record<string, unknown> | undefined): string | null {
   const raw = headers?.['retry-after'] ?? headers?.['Retry-After']
   if (typeof raw === 'string' || typeof raw === 'number')
-    return String(raw)
+    return parseRetryAfterSeconds(raw)
   return null
 }
 
@@ -129,15 +161,47 @@ function readDirectStatusCode(record: Record<string, unknown>): number | null {
   return null
 }
 
-function extractHttpErrorInfo(err: unknown): { status: number, retryAfter: string | null, isNetworkError: boolean } {
-  if (typeof err !== 'object' || err === null)
-    return { status: 502, retryAfter: null, isNetworkError: false }
+interface HttpErrorInfo {
+  status: number
+  retryAfter: string | null
+  isNetworkError: boolean
+  isTimeout: boolean
+}
+
+function isTimeoutCode(code: unknown): boolean {
+  return code === 'ECONNABORTED' || code === 'ETIMEDOUT'
+}
+
+function extractHttpErrorInfo(err: unknown): HttpErrorInfo {
+  if (typeof err !== 'object' || err === null) {
+    return {
+      status: 502,
+      retryAfter: null,
+      isNetworkError: false,
+      isTimeout: false,
+    }
+  }
 
   const record = err as Record<string, unknown>
+  if (isTimeoutCode(record.code)) {
+    return {
+      status: 408,
+      retryAfter: null,
+      isNetworkError: false,
+      isTimeout: true,
+    }
+  }
+
   if ('response' in record) {
     const response = record.response as { status?: unknown, headers?: Record<string, unknown> } | undefined
-    if (!response)
-      return { status: 0, retryAfter: null, isNetworkError: true }
+    if (!response) {
+      return {
+        status: 0,
+        retryAfter: null,
+        isNetworkError: true,
+        isTimeout: false,
+      }
+    }
     const status = typeof response.status === 'number'
       ? response.status
       : 502
@@ -145,25 +209,64 @@ function extractHttpErrorInfo(err: unknown): { status: number, retryAfter: strin
       status,
       retryAfter: readRetryAfterHeader(response.headers),
       isNetworkError: false,
+      isTimeout: false,
+    }
+  }
+
+  if (record.code === 'ERR_NETWORK') {
+    return {
+      status: 0,
+      retryAfter: null,
+      isNetworkError: true,
+      isTimeout: false,
     }
   }
 
   const directStatus = readDirectStatusCode(record)
-  if (directStatus !== null)
-    return { status: directStatus, retryAfter: null, isNetworkError: false }
+  if (directStatus !== null) {
+    return {
+      status: directStatus,
+      retryAfter: null,
+      isNetworkError: false,
+      isTimeout: false,
+    }
+  }
 
-  return { status: 502, retryAfter: null, isNetworkError: false }
+  return {
+    status: 502,
+    retryAfter: null,
+    isNetworkError: false,
+    isTimeout: false,
+  }
 }
 
 function toDeadlockError(err: unknown, notFoundMessage?: string): never {
   if (isAbortError(err) || err instanceof DeadlockClientError)
     throw err
 
-  const { status, retryAfter, isNetworkError } = extractHttpErrorInfo(err)
+  const { status, retryAfter, isNetworkError, isTimeout } = extractHttpErrorInfo(err)
   const retryHint = retryAfter
     ? ` (повторите через ~${retryAfter} с)`
     : ''
 
+  if (isTimeout) {
+    throw new DeadlockClientError(
+      408,
+      'Превышено время ожидания ответа от Deadlock API (20 с). Попробуйте повторить запрос.',
+    )
+  }
+  if (status === 400 || status === 422) {
+    throw new DeadlockClientError(
+      status,
+      'Некорректные параметры запроса к Deadlock API.',
+    )
+  }
+  if (status === 403) {
+    throw new DeadlockClientError(
+      403,
+      'Доступ к запрошенным данным Deadlock API ограничен (403).',
+    )
+  }
   if (status === 404) {
     throw new DeadlockClientError(
       404,
@@ -192,7 +295,9 @@ function toDeadlockError(err: unknown, notFoundMessage?: string): never {
   }
 
   throw new DeadlockClientError(
-    502,
+    status >= 500 && status < 600
+      ? status
+      : 502,
     'Не удалось получить данные от Deadlock API. Попробуйте позже.',
   )
 }

@@ -5,6 +5,7 @@ import type {
 } from '~~/shared/types/deadlock'
 import { AlertCircle, RefreshCw } from '@lucide/vue'
 import { isAbortError } from '~~/shared/utils/abort'
+import { DeadlockClientError } from '~/services/deadlock/api'
 import { loadPlayerProfile } from '~/services/deadlock/player'
 import { extractApiError } from '~/utils/formatters'
 
@@ -17,6 +18,7 @@ const accountIdParam = computed(() => String(route.params.id ?? '').trim())
 const profile = shallowRef<PlayerProfileSummary | null>(null)
 const profileLoading = ref(false)
 const profileError = ref<string | null>(null)
+const profileErrorRetryable = ref(true)
 
 let profileAbortController: AbortController | null = null
 let profileSeq = 0
@@ -34,6 +36,7 @@ async function fetchProfileNow(rawId: string) {
   if (!rawId) {
     profile.value = null
     profileError.value = 'Не указан ID игрока.'
+    profileErrorRetryable.value = false
     profileLoading.value = false
     return
   }
@@ -43,6 +46,7 @@ async function fetchProfileNow(rawId: string) {
   profileAbortController = controller
   profileLoading.value = true
   profileError.value = null
+  profileErrorRetryable.value = true
 
   try {
     const data = await loadPlayerProfile(rawId, controller.signal)
@@ -61,6 +65,7 @@ async function fetchProfileNow(rawId: string) {
       return
     profile.value = null
     profileError.value = extractApiError(err, 'Не удалось загрузить профиль игрока.')
+    profileErrorRetryable.value = !(err instanceof DeadlockClientError && err.statusCode === 400)
     profileLoading.value = false
   }
   finally {
@@ -183,7 +188,12 @@ useHead(() => ({
       :description="profileError"
     >
       <template #actions>
-        <UiButton variant="secondary" size="sm" @click="fetchProfileNow(accountIdParam)">
+        <UiButton
+          v-if="profileErrorRetryable"
+          variant="secondary"
+          size="sm"
+          @click="fetchProfileNow(accountIdParam)"
+        >
           <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
           Повторить
         </UiButton>

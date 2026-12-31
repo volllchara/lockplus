@@ -249,4 +249,18 @@ describe('player service (searchPlayers & loadPlayerProfile)', () => {
     expect(mockSteam).toHaveBeenCalledTimes(2)
     expect(second[0]!.personaName).toBe('RecoveredUser')
   })
+
+  it('throws when both Steam ID lookup and text search fail for numeric_candidate', async () => {
+    mockSteam.mockRejectedValueOnce({
+      response: { status: 429 },
+    })
+    mockSteamSearch.mockRejectedValueOnce({
+      response: { status: 429 },
+    })
+
+    await expect(searchPlayers('123456')).rejects.toMatchObject({
+      name: 'DeadlockClientError',
+      statusCode: 429,
+    })
+  })
 })

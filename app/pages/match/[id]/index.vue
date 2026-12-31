@@ -8,6 +8,7 @@ import {
   RANK_FILTER_PRESETS,
 } from '~~/shared/analyzer/ranks'
 import { isAbortError } from '~~/shared/utils/abort'
+import { DeadlockClientError } from '~/services/deadlock/api'
 import { loadMatchReplay, loadMatchRosterAndOverview } from '~/services/deadlock/orchestrator'
 import { extractApiError, formatDuration, formatMatchDateTime, formatMatchMode } from '~/utils/formatters'
 
@@ -34,6 +35,7 @@ const selectedMinBadge = computed<number | null>(() => {
 const roster = shallowRef<MatchRosterResponse | null>(null)
 const rosterLoading = ref(false)
 const rosterError = ref<string | null>(null)
+const rosterErrorRetryable = ref(true)
 
 let rosterAbortController: AbortController | null = null
 let rosterSeq = 0
@@ -50,6 +52,7 @@ async function fetchRosterNow(id: string) {
   if (!id) {
     roster.value = null
     rosterError.value = 'Не указан Match ID.'
+    rosterErrorRetryable.value = false
     rosterLoading.value = false
     return
   }
@@ -59,6 +62,7 @@ async function fetchRosterNow(id: string) {
   rosterAbortController = controller
   rosterLoading.value = true
   rosterError.value = null
+  rosterErrorRetryable.value = true
 
   try {
     const data = await loadMatchRosterAndOverview(id, controller.signal)
@@ -72,6 +76,7 @@ async function fetchRosterNow(id: string) {
       return
     roster.value = null
     rosterError.value = extractApiError(err, 'Проверьте корректность Match ID и повторите попытку.')
+    rosterErrorRetryable.value = !(err instanceof DeadlockClientError && err.statusCode === 400)
     rosterLoading.value = false
   }
   finally {
@@ -447,9 +452,17 @@ useHead(() => ({
       :description="rosterError"
     >
       <template #actions>
-        <UiButton variant="secondary" size="sm" @click="refreshRoster()">
+        <UiButton
+          v-if="rosterErrorRetryable"
+          variant="secondary"
+          size="sm"
+          @click="refreshRoster()"
+        >
           <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
           Повторить
+        </UiButton>
+        <UiButton to="/" variant="ghost" size="sm">
+          Вернуться к поиску
         </UiButton>
       </template>
     </UiState>

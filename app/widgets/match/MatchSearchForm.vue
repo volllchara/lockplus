@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { PlayerSearchResult } from '~~/shared/types/deadlock'
-import { ChevronRight, Hash, Loader2, Search, X } from '@lucide/vue'
+import { ChevronRight, Hash, Loader2, RefreshCw, Search, X } from '@lucide/vue'
 import { isAbortError } from '~~/shared/utils/abort'
 import {
   isValidMatchId,
   parsePlayerSearchQuery,
 } from '~~/shared/utils/search-query'
 import { searchPlayers } from '~/services/deadlock/player'
+import { extractApiError } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -43,6 +44,7 @@ const formRef = ref<HTMLFormElement | null>(null)
 
 const suggestions = shallowRef<PlayerSearchResult[]>([])
 const suggestionsLoading = ref(false)
+const suggestionsError = ref<string | null>(null)
 const dropdownOpen = ref(false)
 const activeIndex = ref(-1)
 const hasFetchedSuggestions = ref(false)
@@ -80,7 +82,13 @@ const dropdownItems = computed<DropdownItem[]>(() => {
 const showDropdown = computed(() =>
   dropdownOpen.value
   && trimmedQuery.value.length >= 2
-  && (isMatchIdCandidate.value || suggestionsLoading.value || suggestions.value.length > 0 || hasFetchedSuggestions.value),
+  && (
+    isMatchIdCandidate.value
+    || suggestionsLoading.value
+    || Boolean(suggestionsError.value)
+    || suggestions.value.length > 0
+    || hasFetchedSuggestions.value
+  ),
 )
 
 const activeDescendantId = computed(() =>
@@ -119,6 +127,7 @@ async function fetchAutocompleteNow(raw: string) {
   const controller = new AbortController()
   activeAbortController = controller
   suggestionsLoading.value = true
+  suggestionsError.value = null
 
   try {
     const results = await searchPlayers(raw, {
@@ -129,6 +138,7 @@ async function fetchAutocompleteNow(raw: string) {
       return
     suggestions.value = results
     hasFetchedSuggestions.value = true
+    suggestionsError.value = null
     activeIndex.value = -1
     suggestionsLoading.value = false
   }
@@ -137,6 +147,7 @@ async function fetchAutocompleteNow(raw: string) {
       return
     suggestions.value = []
     hasFetchedSuggestions.value = false
+    suggestionsError.value = extractApiError(err, 'Не удалось загрузить подсказки.')
     suggestionsLoading.value = false
   }
   finally {
@@ -145,17 +156,26 @@ async function fetchAutocompleteNow(raw: string) {
   }
 }
 
+function retryAutocomplete() {
+  if (trimmedQuery.value.length < 2)
+    return
+  cancelAutocomplete()
+  void fetchAutocompleteNow(trimmedQuery.value)
+}
+
 function scheduleAutocomplete(raw: string) {
   cancelAutocomplete()
   const trimmed = raw.trim()
   if (trimmed.length < 2) {
     suggestions.value = []
+    suggestionsError.value = null
     hasFetchedSuggestions.value = false
     activeIndex.value = -1
     return
   }
 
   suggestionsLoading.value = true
+  suggestionsError.value = null
   debounceTimer = setTimeout(() => {
     debounceTimer = null
     void fetchAutocompleteNow(trimmed)
@@ -191,6 +211,7 @@ watch(queryInput, (val) => {
     cancelAutocomplete()
     closeDropdown()
     suggestions.value = []
+    suggestionsError.value = null
     hasFetchedSuggestions.value = false
   }
 })
@@ -323,6 +344,7 @@ function clearInput() {
   cancelAutocomplete()
   closeDropdown()
   suggestions.value = []
+  suggestionsError.value = null
   hasFetchedSuggestions.value = false
   nextTick(() => {
     document.getElementById(inputId)?.focus()
@@ -493,6 +515,23 @@ onBeforeUnmount(() => {
           >
             <span v-for="idx in (isMatchIdCandidate ? 2 : 3)" :key="idx" class="search-autocomplete__skeleton" aria-hidden="true" />
             <span class="sr-only">Ищем игроков...</span>
+          </div>
+
+          <div
+            v-else-if="suggestionsError"
+            class="search-autocomplete__error"
+            role="alert"
+          >
+            <span class="search-autocomplete__error-text">{{ suggestionsError }}</span>
+            <UiButton
+              variant="secondary"
+              size="sm"
+              @mousedown.prevent
+              @click="retryAutocomplete"
+            >
+              <RefreshCw :size="12" :stroke-width="2.2" aria-hidden="true" />
+              <span>Повторить</span>
+            </UiButton>
           </div>
 
           <p v-else-if="dropdownItems.length === 0" class="search-autocomplete__empty">
@@ -732,6 +771,24 @@ onBeforeUnmount(() => {
     font-size: var(--text-xs);
     color: var(--color-text-muted);
     text-align: center;
+  }
+
+  &__error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--text-xs);
+    color: var(--color-danger-text);
+    background: var(--color-status-danger-soft);
+    border-top: 1px solid var(--color-status-danger-border);
+    border-radius: var(--radius-xs);
+  }
+
+  &__error-text {
+    min-width: 0;
+    line-height: 1.35;
   }
 }
 

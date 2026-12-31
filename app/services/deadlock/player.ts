@@ -143,19 +143,21 @@ async function resolveSearchCandidateProfiles(
     return fetchSteamByIdsSafe([parsed.accountId], signal)
 
   if (parsed.kind === 'numeric_candidate') {
-    let searchFailed = false
+    let searchError: unknown = null
     const [directResult, searchedProfiles] = await Promise.all([
       fetchSteamByIdsSafe([parsed.accountId], signal),
       fetchSteamSearchWithFallback(parsed.raw, DEFAULT_SEARCH_LIMIT, signal).catch((err: unknown) => {
         if (isAbortError(err))
           throw err
-        searchFailed = true
+        searchError = err
         return [] as SteamProfile[]
       }),
     ])
+    if (directResult.failed && searchError)
+      throw searchError
     return {
       profiles: deduplicateProfiles(directResult.profiles, searchedProfiles, DEFAULT_SEARCH_LIMIT),
-      failed: directResult.failed || searchFailed,
+      failed: directResult.failed || Boolean(searchError),
     }
   }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { formatMatchDateTime, formatMatchMode, formatTeamName } from '../../app/utils/formatters'
+import { DeadlockClientError } from '../../app/services/deadlock/api'
+import { extractApiError, formatMatchDateTime, formatMatchMode, formatTeamName } from '../../app/utils/formatters'
 
 describe('formatTeamName', () => {
   it('maps team ids to faction names', () => {
@@ -44,5 +45,24 @@ describe('formatMatchDateTime', () => {
     expect(formatMatchDateTime(Number.NaN, true)).toBe('-')
     expect(formatMatchDateTime(Number.POSITIVE_INFINITY, true)).toBe('-')
     expect(formatMatchDateTime(1e16, true)).toBe('-')
+  })
+})
+
+describe('extractApiError', () => {
+  it('returns DeadlockClientError message directly', () => {
+    const err = new DeadlockClientError(429, 'Deadlock API временно ограничил частоту запросов.')
+    expect(extractApiError(err, 'Fallback')).toBe('Deadlock API временно ограничил частоту запросов.')
+  })
+
+  it('falls back instead of leaking raw English runtime or Axios errors', () => {
+    expect(extractApiError(new Error('Network Error'), 'Сбой сети.')).toBe('Сбой сети.')
+    expect(extractApiError(new TypeError('Cannot read properties of undefined'), 'Внутренняя ошибка.')).toBe('Внутренняя ошибка.')
+  })
+
+  it('extracts localized Russian message from structured error objects', () => {
+    expect(extractApiError({
+      data: { message: 'Матч не найден.' },
+    }, 'Fallback')).toBe('Матч не найден.')
+    expect(extractApiError({ statusMessage: 'Page not found' }, 'Страница не найдена.')).toBe('Страница не найдена.')
   })
 })
