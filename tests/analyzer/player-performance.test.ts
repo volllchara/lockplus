@@ -40,7 +40,6 @@ const BENCHMARKS: Record<number, HeroRoleBenchmark> = {
   1: {
     heroId: 1,
     matches: 500,
-    avgDurationS: 1800,
     netWorthPerMin: { avg: 1000, std: 150 },
     playerDamagePerMin: { avg: 900, std: 180 },
     bossDamagePerMin: { avg: 250, std: 90 },

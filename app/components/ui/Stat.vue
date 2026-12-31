@@ -3,7 +3,6 @@ import { Info } from '@lucide/vue'
 
 withDefaults(
   defineProps<{
-    as?: 'dl-item' | 'div'
     label: string
     hint?: string
     hintAlign?: 'left' | 'right'
@@ -15,7 +14,6 @@ withDefaults(
     boxed?: boolean
   }>(),
   {
-    as: 'dl-item',
     hint: undefined,
     hintAlign: 'left',
     value: undefined,
@@ -38,7 +36,7 @@ withDefaults(
       { 'ui-stat--boxed': boxed },
     ]"
   >
-    <component :is="as === 'dl-item' ? 'dt' : 'span'" class="ui-stat__label" :title="hint ? undefined : label">
+    <dt class="ui-stat__label" :title="hint ? undefined : label">
       <span>{{ label }}</span>
       <UiPopover
         v-if="hint"
@@ -53,11 +51,11 @@ withDefaults(
           {{ hint }}
         </p>
       </UiPopover>
-    </component>
-    <component :is="as === 'dl-item' ? 'dd' : 'span'" class="ui-stat__value">
+    </dt>
+    <dd class="ui-stat__value">
       <slot>{{ value }}</slot>
       <span v-if="sub" class="ui-stat__sub">{{ sub }}</span>
-    </component>
+    </dd>
   </div>
 </template>
 

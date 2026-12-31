@@ -79,14 +79,14 @@ const playerBaselineCache = new BoundedTtlCache<PlayerHeroBaseline | null>(MAX_C
 const heroBenchmarksCache = new BoundedTtlCache<Record<number, HeroRoleBenchmark> | null>(24)
 const heroCountersCache = new BoundedTtlCache<HeroCounterStatEntry[]>(16)
 const inFlightHeroAnalytics = new CancellableInFlightMap<HeroCoreAnalyticsBundle>()
-const inFlightScopedStats = new CancellableInFlightMap<ItemStatEntry[]>()
-const inFlightLaneMatchup = new CancellableInFlightMap<LaneMatchupBenchmark | null>()
+const inFlightScopedStats = new CancellableInFlightMap<{ data: ItemStatEntry[], failed: boolean }>()
+const inFlightLaneMatchup = new CancellableInFlightMap<{ data: LaneMatchupBenchmark | null, failed: boolean }>()
 const inFlightPlayerBaseline = new CancellableInFlightMap<PlayerHeroBaseline | null>()
 const inFlightHeroBenchmarks = new CancellableInFlightMap<Record<number, HeroRoleBenchmark> | null>()
-const inFlightHeroCounters = new CancellableInFlightMap<HeroCounterStatEntry[]>()
+const inFlightHeroCounters = new CancellableInFlightMap<{ data: HeroCounterStatEntry[], failed: boolean }>()
 
-function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
-  return rows.map(row => ({
+function mapItemStatRow(row: ItemStats): ItemStatEntry {
+  return {
     itemId: row.item_id,
     wins: row.wins,
     losses: row.losses,
@@ -94,7 +94,11 @@ function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
     sold: row.sold ?? 0,
     avgBuyTimeS: row.avg_buy_time_s ?? 0,
     avgSellTimeS: row.avg_sell_time_s ?? 0,
-  }))
+  }
+}
+
+function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
+  return rows.map(mapItemStatRow)
 }
 
 function mapEnemyBucketItemStats(rows: ItemStats[]): EnemyHeroItemStatEntry[] {
@@ -102,13 +106,7 @@ function mapEnemyBucketItemStats(rows: ItemStats[]): EnemyHeroItemStatEntry[] {
     .filter(row => row.bucket > 0)
     .map(row => ({
       enemyHeroId: row.bucket,
-      itemId: row.item_id,
-      wins: row.wins,
-      losses: row.losses,
-      matches: row.matches,
-      sold: row.sold ?? 0,
-      avgBuyTimeS: row.avg_buy_time_s ?? 0,
-      avgSellTimeS: row.avg_sell_time_s ?? 0,
+      ...mapItemStatRow(row),
     }))
 }
 
@@ -154,8 +152,8 @@ function mapItemPairs(rawPairs: ItemPermutationStats[]): ItemPairStat[] {
     }))
 }
 
-function mapWpaStats(rows: ItemWpaStats[]): ItemWpaEntry[] {
-  return rows.map(row => ({
+function mapWpaStatRow(row: ItemWpaStats): ItemWpaEntry {
+  return {
     itemId: row.item_id,
     wpa: row.wpa,
     wpaLow: row.wpa_low,
@@ -166,7 +164,11 @@ function mapWpaStats(rows: ItemWpaStats[]): ItemWpaEntry[] {
     grade: row.grade,
     purchases: row.purchases,
     effectivePurchases: row.effective_purchases,
-  }))
+  }
+}
+
+function mapWpaStats(rows: ItemWpaStats[]): ItemWpaEntry[] {
+  return rows.map(mapWpaStatRow)
 }
 
 function mapHeroCounters(rows: HeroCounterStats[]): HeroCounterStatEntry[] {
@@ -205,15 +207,8 @@ function mapHeroCounters(rows: HeroCounterStats[]): HeroCounterStatEntry[] {
 
 function mapStateWpaStats(rows: ItemWpaStats[]): ItemWpaStateEntry[] {
   return rows.map(row => ({
-    itemId: row.item_id,
+    ...mapWpaStatRow(row),
     bucket: row.bucket,
-    standardError: row.standard_error,
-    wpa: row.wpa,
-    wpaLow: row.wpa_low,
-    wpaHigh: row.wpa_high,
-    grade: row.grade,
-    purchases: row.purchases,
-    effectivePurchases: row.effective_purchases,
   }))
 }
 
@@ -366,17 +361,13 @@ function mapMetricsBenchmarks(raw: PlayerStatsMetricsResponse | null): PlayerHer
 
   const accuracy = pickMetricByKeys(raw, ['accuracy', 'hero_accuracy', 'shot_accuracy'])
   const critShotRate = pickMetricByKeys(raw, ['crit_shot_rate', 'headshot_rate'])
-  const permanentBuffsPerMin = pickMetricByKeys(raw, ['permanent_buffs_per_min'])
-  const firstPermanentBuffTimeS = pickMetricByKeys(raw, ['first_permanent_buff_time_s'])
 
-  if (!accuracy && !critShotRate && !permanentBuffsPerMin && !firstPermanentBuffTimeS)
+  if (!accuracy && !critShotRate)
     return null
 
   return {
     accuracy,
     critShotRate,
-    permanentBuffsPerMin,
-    firstPermanentBuffTimeS,
   }
 }
 
@@ -649,7 +640,7 @@ async function fetchScopedEnemyItemStats(params: {
   minMatches: number
   ttlMs: number
   signal?: AbortSignal
-}): Promise<ItemStatEntry[]> {
+}): Promise<{ data: ItemStatEntry[], failed: boolean }> {
   const {
     heroId,
     enemyHeroIds,
@@ -662,7 +653,7 @@ async function fetchScopedEnemyItemStats(params: {
     signal,
   } = params
   if (enemyHeroIds.length === 0)
-    return []
+    return { data: [], failed: false }
 
   const sortedIds = [
     ...new Set(enemyHeroIds),
@@ -671,11 +662,11 @@ async function fetchScopedEnemyItemStats(params: {
 
   const cached = scopedItemStatsCache.get(cacheKey)
   if (cached)
-    return cached
+    return { data: cached, failed: false }
 
   return inFlightScopedStats.run(
     cacheKey,
-    async (upstreamSignal): Promise<ItemStatEntry[]> => {
+    async (upstreamSignal): Promise<{ data: ItemStatEntry[], failed: boolean }> => {
       try {
         return await withClickhouseSlot(async () => {
           const clients = getApiClients()
@@ -702,13 +693,13 @@ async function fetchScopedEnemyItemStats(params: {
               ? ttlMs
               : EMPTY_SCOPED_TTL_MS,
           )
-          return mapped
+          return { data: mapped, failed: false }
         }, upstreamSignal)
       }
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        return []
+        return { data: [], failed: true }
       }
     },
     signal,
@@ -722,21 +713,21 @@ async function fetchLaneMatchupSafe(params: {
   apiGameMode: 'normal' | 'street_brawl'
   minUnixTimestamp: number
   signal?: AbortSignal
-}): Promise<LaneMatchupBenchmark | null> {
+}): Promise<{ data: LaneMatchupBenchmark | null, failed: boolean }> {
   const { allyLaneHeroIds, enemyLaneHeroIds, tierBadge, apiGameMode, minUnixTimestamp, signal } = params
   if (apiGameMode !== 'normal' || allyLaneHeroIds.length !== 2 || enemyLaneHeroIds.length !== 2)
-    return null
+    return { data: null, failed: false }
 
   const sortedAllies = [...allyLaneHeroIds].sort((a, b) => a - b)
   const sortedEnemies = [...enemyLaneHeroIds].sort((a, b) => a - b)
   const cacheKey = `laneMatchup:${sortedAllies.join(',')}vs${sortedEnemies.join(',')}:${tierBadge}:${minUnixTimestamp}`
   const cached = laneMatchupCache.get(cacheKey)
   if (cached !== undefined)
-    return cached
+    return { data: cached, failed: false }
 
   return inFlightLaneMatchup.run(
     cacheKey,
-    async (upstreamSignal): Promise<LaneMatchupBenchmark | null> => {
+    async (upstreamSignal): Promise<{ data: LaneMatchupBenchmark | null, failed: boolean }> => {
       try {
         const rows = await withClickhouseSlot(() =>
           runApiCall(() =>
@@ -772,17 +763,16 @@ async function fetchLaneMatchupSafe(params: {
               sampleMatches: exact.sample_matches,
               sampleTimeS: exact.sample_time_s,
               expectedNetWorthDiff: Math.round(exact.net_worth_diff),
-              expectedNetWorthDiffStd: null,
             }
           : null
 
         laneMatchupCache.set(cacheKey, parsed, LANE_MATCHUP_TTL_MS)
-        return parsed
+        return { data: parsed, failed: false }
       }
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        return null
+        return { data: null, failed: true }
       }
     },
     signal,
@@ -794,7 +784,7 @@ async function fetchHeroCountersSafe(params: {
   apiGameMode: 'normal' | 'street_brawl'
   minUnixTimestamp: number
   signal?: AbortSignal
-}): Promise<HeroCounterStatEntry[]> {
+}): Promise<{ data: HeroCounterStatEntry[], failed: boolean }> {
   const { tierBadge, apiGameMode, minUnixTimestamp, signal } = params
   const badgeMin = apiGameMode === 'normal'
     ? tierBadge
@@ -802,11 +792,11 @@ async function fetchHeroCountersSafe(params: {
   const cacheKey = `heroCounters:${badgeMin ?? 'all'}:${apiGameMode}:${minUnixTimestamp}`
   const cached = heroCountersCache.get(cacheKey)
   if (cached)
-    return cached
+    return { data: cached, failed: false }
 
   return inFlightHeroCounters.run(
     cacheKey,
-    async (upstreamSignal): Promise<HeroCounterStatEntry[]> => {
+    async (upstreamSignal): Promise<{ data: HeroCounterStatEntry[], failed: boolean }> => {
       try {
         const rows = await withClickhouseSlot(() =>
           runApiCall(() =>
@@ -828,12 +818,12 @@ async function fetchHeroCountersSafe(params: {
             ? HERO_COUNTERS_TTL_MS
             : PARTIAL_HERO_ANALYTICS_TTL_MS,
         )
-        return mapped
+        return { data: mapped, failed: false }
       }
       catch (err: unknown) {
         if (isAbortError(err))
           throw err
-        return []
+        return { data: [], failed: true }
       }
     },
     signal,
@@ -938,25 +928,18 @@ export async function fetchRankFilteredHeroAnalytics(params: {
   let core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
 
   // Only widen window/rank on genuine sparse HTTP 200 samples; never amplify ClickHouse 429/503 outages
-  const canWiden = !core.hadOverloadFailure && !(core.hadPartialFailure && core.baselineStats.length === 0)
+  const isSparseAndHealthy = (bundle: HeroCoreAnalyticsBundle): boolean =>
+    !bundle.hadOverloadFailure
+    && !(bundle.hadPartialFailure && bundle.baselineStats.length === 0)
+    && (bundle.flowData?.totalMatches ?? 0) < 150
+    && bundle.baselineStats.length < 12
 
-  if (
-    canWiden
-    && activeMinTs > fallbackMinTs
-    && (core.flowData?.totalMatches ?? 0) < 150
-    && core.baselineStats.length < 12
-  ) {
+  if (activeMinTs > fallbackMinTs && isSparseAndHealthy(core)) {
     activeMinTs = fallbackMinTs
     core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
   }
 
-  const canStepDownRank = !core.hadOverloadFailure && !(core.hadPartialFailure && core.baselineStats.length === 0)
-  if (
-    canStepDownRank
-    && (core.flowData?.totalMatches ?? 0) < 150
-    && core.baselineStats.length < 12
-    && effectiveMinBadge >= 81
-  ) {
+  if (effectiveMinBadge >= 81 && isSparseAndHealthy(core)) {
     effectiveMinBadge = Math.max(61, effectiveMinBadge - 10)
     core = await fetchHeroCoreAnalytics(heroId, effectiveMinBadge, apiGameMode, activeMinTs, signal)
   }
@@ -965,16 +948,16 @@ export async function fetchRankFilteredHeroAnalytics(params: {
   const matchEnemyBuckets = core.enemyBucketStats.filter(row => enemySet.has(row.enemyHeroId))
 
   const skipScopedOnOverload = core.hadOverloadFailure
-  const [matchupStats, laneStats, laneMatchupBenchmark, allHeroCounters] = skipScopedOnOverload
+  const [matchupRes, laneRes, laneMatchupRes, allHeroCountersRes] = skipScopedOnOverload
     ? [
-        [] as ItemStatEntry[],
-        [] as ItemStatEntry[],
-        null,
-        [] as HeroCounterStatEntry[],
+        { data: [] as ItemStatEntry[], failed: false },
+        { data: [] as ItemStatEntry[], failed: false },
+        { data: null as LaneMatchupBenchmark | null, failed: false },
+        { data: [] as HeroCounterStatEntry[], failed: false },
       ]
     : await Promise.all([
         matchEnemyBuckets.length > 0
-          ? Promise.resolve([] as ItemStatEntry[])
+          ? Promise.resolve({ data: [] as ItemStatEntry[], failed: false })
           : fetchScopedEnemyItemStats({
               heroId,
               enemyHeroIds,
@@ -1013,7 +996,7 @@ export async function fetchRankFilteredHeroAnalytics(params: {
         }),
       ])
 
-  const heroCounterStats = allHeroCounters.filter(
+  const heroCounterStats = allHeroCountersRes.data.filter(
     row => row.heroId === heroId && enemySet.has(row.enemyHeroId),
   )
 
@@ -1021,12 +1004,16 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     effectiveMinBadge,
     rankTierExpanded: effectiveMinBadge < initialTierBadge,
     timeWindowExpanded: activeMinTs < initialMinTs,
-    hadPartialFailure: core.hadPartialFailure,
+    hadPartialFailure: core.hadPartialFailure
+      || matchupRes.failed
+      || laneRes.failed
+      || laneMatchupRes.failed
+      || allHeroCountersRes.failed,
     baselineStats: core.baselineStats,
-    matchupStats,
+    matchupStats: matchupRes.data,
     enemyBucketStats: matchEnemyBuckets,
     imbuedAbilityStats: core.imbuedAbilityStats,
-    laneStats,
+    laneStats: laneRes.data,
     flowData: core.flowData,
     pairStats: core.pairStats,
     wpaStats: core.wpaStats,
@@ -1036,7 +1023,7 @@ export async function fetchRankFilteredHeroAnalytics(params: {
     abilityOrderTree: core.abilityOrderTree,
     buffAnalytics: core.buffAnalytics,
     metricsBenchmarks: core.metricsBenchmarks,
-    laneMatchupBenchmark,
+    laneMatchupBenchmark: laneMatchupRes.data,
     heroCounterStats,
   }
 }
@@ -1100,7 +1087,6 @@ function mapSingleHeroBenchmarkRow(row: PlayerStatsMetricsBucket): HeroRoleBench
   return {
     heroId: row.bucket,
     matches: reportedMatches ?? HERO_BENCHMARK_MIN_MATCHES,
-    avgDurationS: null,
     netWorthPerMin,
     playerDamagePerMin,
     bossDamagePerMin: pickBenchmarkMetric(row, ['boss_damage_per_min', 'obj_damage_per_min']),
@@ -1164,7 +1150,6 @@ function mapHeroBenchmarksFromGameStats(
     byHero[heroId] = {
       heroId,
       matches: row.total_matches,
-      avgDurationS: Math.round(row.avg_duration_s),
       netWorthPerMin: { avg: row.avg_net_worth / durMin, std: null },
       playerDamagePerMin: { avg: row.avg_player_damage / durMin, std: null },
       bossDamagePerMin: { avg: row.avg_boss_damage / durMin, std: null },

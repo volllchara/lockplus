@@ -10,13 +10,8 @@ import type {
   ResolvedBadgeInfo,
   ThreatSeverity,
 } from '~~/shared/types/deadlock'
-import { formatDurationShort, formatMinSec } from '../../shared/utils/time'
 
-export { formatDurationShort }
-
-export function formatDuration(seconds: number): string {
-  return formatMinSec(seconds)
-}
+export { formatMinSec as formatDuration, formatDurationShort } from '~~/shared/utils/time'
 
 export function formatSouls(amount: number): string {
   if (amount >= 1000) {
@@ -268,14 +263,11 @@ export function extractApiError(err: unknown, fallback: string): string {
       return localized
   }
   const e = err as {
-    data?: { message?: string, statusMessage?: string }
     statusMessage?: string
     message?: string
   } | null
   return (
-    pickUserFriendlyMessage(e?.data?.message)
-    || pickUserFriendlyMessage(e?.data?.statusMessage)
-    || pickUserFriendlyMessage(e?.statusMessage)
+    pickUserFriendlyMessage(e?.statusMessage)
     || pickUserFriendlyMessage(e?.message)
     || fallback
   )

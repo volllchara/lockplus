@@ -133,22 +133,24 @@ const BENCHMARK_MARKER = [
 
     <!-- Compact average stats -->
     <dl class="perf-metrics">
-      <div class="perf-metrics__item">
-        <dt>K / D / A</dt>
-        <dd>{{ performance.avgKills }} / {{ performance.avgDeaths }} / {{ performance.avgAssists }}</dd>
-      </div>
-      <div class="perf-metrics__item">
-        <dt>Душ / мин</dt>
-        <dd>{{ formatSoulsExact(performance.avgSoulsPerMin) }}</dd>
-      </div>
-      <div v-if="performance.avgDamagePerMin !== null" class="perf-metrics__item">
-        <dt>Урон / мин</dt>
-        <dd>{{ formatSoulsExact(performance.avgDamagePerMin) }}</dd>
-      </div>
-      <div v-if="performance.mvpTop3RatePct !== null" class="perf-metrics__item">
-        <dt>Top-3 MVP</dt>
-        <dd>{{ performance.mvpTop3RatePct }}%</dd>
-      </div>
+      <UiStat
+        label="K / D / A"
+        :value="`${performance.avgKills} / ${performance.avgDeaths} / ${performance.avgAssists}`"
+      />
+      <UiStat
+        label="Душ / мин"
+        :value="formatSoulsExact(performance.avgSoulsPerMin)"
+      />
+      <UiStat
+        v-if="performance.avgDamagePerMin !== null"
+        label="Урон / мин"
+        :value="formatSoulsExact(performance.avgDamagePerMin)"
+      />
+      <UiStat
+        v-if="performance.mvpTop3RatePct !== null"
+        label="Top-3 MVP"
+        :value="`${performance.mvpTop3RatePct}%`"
+      />
     </dl>
   </UiPanel>
 </template>
@@ -303,24 +305,6 @@ const BENCHMARK_MARKER = [
 
   @include bp-sm {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  &__item {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3xs);
-
-    dt {
-      @include eyebrow-label;
-    }
-
-    dd {
-      @include tabular-nums;
-
-      font-size: var(--text-sm);
-      font-weight: 600;
-      color: var(--color-text-primary);
-    }
   }
 }
 </style>

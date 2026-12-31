@@ -16,15 +16,6 @@ const emit = defineEmits<{
   filterHero: [heroId: number]
 }>()
 
-const avatarBroken = ref(false)
-
-watch(
-  () => props.profile.avatarUrl,
-  () => {
-    avatarBroken.value = false
-  },
-)
-
 const winRateTone = computed<'good' | 'danger' | 'default'>(() => {
   if (props.profile.stats.totalMatches < 5)
     return 'default'
@@ -59,21 +50,13 @@ const matchesSubLabel = computed(() => {
   <header class="player-card">
     <div class="player-card__top">
       <div class="player-card__identity">
-        <div class="player-card__avatar">
-          <img
-            v-if="profile.avatarUrl && !avatarBroken"
-            :src="profile.avatarUrl"
-            alt=""
-            aria-hidden="true"
-            width="72"
-            height="72"
-            decoding="async"
-            @error="avatarBroken = true"
-          >
-          <span v-else class="player-card__avatar-fallback" aria-hidden="true">
-            {{ profile.personaName.slice(0, 2) }}
-          </span>
-        </div>
+        <AvatarWell
+          :src="profile.avatarUrl"
+          :fallback="profile.personaName"
+          kind="player"
+          size="xl"
+          elevated
+        />
 
         <div class="player-card__titles">
           <h1 class="player-card__name" :title="profile.personaName">
@@ -152,18 +135,12 @@ const matchesSubLabel = computed(() => {
             :aria-pressed="selectedHeroId === entry.hero.id"
             @click="emit('filterHero', entry.hero.id)"
           >
-            <span class="player-hero-tile__portrait">
-              <img
-                v-if="entry.hero.cardImage || entry.hero.smallImage"
-                :src="entry.hero.cardImage || entry.hero.smallImage"
-                alt=""
-                aria-hidden="true"
-                width="32"
-                height="38"
-                loading="lazy"
-                decoding="async"
-              >
-            </span>
+            <AvatarWell
+              :src="entry.hero.cardImage || entry.hero.smallImage"
+              :fallback="entry.hero.name"
+              kind="hero"
+              size="md"
+            />
 
             <span class="player-hero-tile__body">
               <span class="player-hero-tile__name" :title="entry.hero.name">
@@ -215,38 +192,6 @@ const matchesSubLabel = computed(() => {
     align-items: center;
     gap: var(--space-md);
     min-width: 0;
-  }
-
-  &__avatar {
-    display: grid;
-    place-items: center;
-    width: 64px;
-    height: 64px;
-    aspect-ratio: 1;
-    overflow: hidden;
-    background: var(--color-art-well);
-    border: var(--border-ink);
-    border-radius: var(--radius-xs);
-    box-shadow: var(--shadow-ink-xs);
-    flex-shrink: 0;
-
-    @include bp-sm {
-      width: 72px;
-      height: 72px;
-    }
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  &__avatar-fallback {
-    font-family: var(--font-display);
-    font-size: var(--text-xl);
-    font-weight: 700;
-    color: var(--color-text-muted);
   }
 
   &__titles {
@@ -382,25 +327,6 @@ const matchesSubLabel = computed(() => {
     background: var(--color-bg-hover);
     border-color: var(--color-border-brass);
     border-left: 3px solid var(--color-border-brass);
-  }
-
-  &__portrait {
-    display: block;
-    width: 32px;
-    height: 38px;
-    aspect-ratio: 32 / 38;
-    overflow: hidden;
-    background: var(--color-art-well);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    flex-shrink: 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 12%;
-    }
   }
 
   &__body {

@@ -8,7 +8,7 @@ import type {
 } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
 import { computeMatchPlayerRatings, mapScoreToGrade } from '../../shared/analyzer/match-ratings'
-import { computeMad, computeRobustZ } from '../../shared/utils/math'
+import { computeRobustZ } from '../../shared/utils/math'
 
 function makeSnapshot(timeStampS: number, netWorth: number, overrides: Partial<MatchPlayerStatSnapshot> = {}): MatchPlayerStatSnapshot {
   return {
@@ -217,7 +217,6 @@ function makeBalancedMatch(): NormalizedMatch {
 describe('robust math & rating scale', () => {
   it('prevents MAD = 0 explosion on sparse zero-heavy distributions', () => {
     const sparse = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
-    expect(computeMad(sparse)).toBe(0)
     // With semantic minScale = 25, a tiny value of 1 should not explode to +3 sigma
     const z = computeRobustZ(1, sparse, 25)
     expect(z).toBeGreaterThan(0)
@@ -462,7 +461,6 @@ describe('computeMatchPlayerRatings', () => {
       1: {
         heroId: 1,
         matches: 500,
-        avgDurationS: 1800,
         netWorthPerMin: { avg: 750, std: 120 },
         playerDamagePerMin: { avg: 700, std: 160 },
         bossDamagePerMin: null,

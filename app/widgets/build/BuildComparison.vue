@@ -147,7 +147,6 @@ const actualGroups = computed(() =>
     <!-- Compact Priority Strip of Missed High-Impact Items (avoids duplicating full cards) -->
     <UiPanel
       v-if="missedHighImpactItems.length > 0"
-      as="aside"
       title="Добрать в первую очередь"
       caption="ПРИОРИТЕТЫ"
       heading-id="build-missed-heading"
@@ -189,7 +188,7 @@ const actualGroups = computed(() =>
             class="build-order-step"
             :class="[
               `build-order-step--${step.item.slotType}`,
-              step.wasBought ? 'build-order-step--bought' : 'build-order-step--missed',
+              { 'build-order-step--bought': step.wasBought },
             ]"
           >
             <span class="build-order-step__num">#{{ step.step }}</span>
@@ -349,7 +348,6 @@ const actualGroups = computed(() =>
     <!-- Isolated Holiday / Broker / Street Brawl Tier V Items Shelf -->
     <UiPanel
       v-if="specialItems.length > 0"
-      as="aside"
       title="Особые и ивентовые предметы"
       subtitle="Не участвуют в расчёте стандартных слотов, бюджета и спайков 4.8k"
       caption="БРОКЕР / ИВЕНТ"

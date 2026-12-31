@@ -1,7 +1,6 @@
 <script setup lang="ts">
 withDefaults(
   defineProps<{
-    as?: 'section' | 'article' | 'aside' | 'div'
     title?: string
     subtitle?: string
     caption?: string
@@ -11,7 +10,6 @@ withDefaults(
     tone?: 'default' | 'accent' | 'soul'
   }>(),
   {
-    as: 'section',
     title: undefined,
     subtitle: undefined,
     caption: undefined,
@@ -24,8 +22,7 @@ withDefaults(
 </script>
 
 <template>
-  <component
-    :is="as"
+  <section
     class="ui-panel"
     :class="[
       `ui-panel--pad-${padding}`,
@@ -55,7 +52,7 @@ withDefaults(
     </header>
 
     <slot />
-  </component>
+  </section>
 </template>
 
 <style lang="scss" scoped>

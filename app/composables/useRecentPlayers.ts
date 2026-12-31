@@ -67,11 +67,7 @@ export function useRecentPlayers() {
     personaName?: string | null
     avatarUrl?: string | null
   }) {
-    const clean = sanitizeEntry({
-      accountId: entry.accountId,
-      personaName: entry.personaName,
-      avatarUrl: entry.avatarUrl,
-    })
+    const clean = sanitizeEntry(entry)
     if (!clean)
       return
 

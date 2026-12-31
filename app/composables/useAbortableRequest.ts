@@ -21,6 +21,7 @@ export function useAbortableRequest<T>() {
 
   let activeController: AbortController | null = null
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  let resolveDebounced: ((val: T | null) => void) | null = null
   let requestSeq = 0
 
   function cancel() {
@@ -28,6 +29,11 @@ export function useAbortableRequest<T>() {
     if (debounceTimer) {
       clearTimeout(debounceTimer)
       debounceTimer = null
+    }
+    if (resolveDebounced) {
+      const resolve = resolveDebounced
+      resolveDebounced = null
+      resolve(null)
     }
     if (activeController) {
       activeController.abort()
@@ -50,9 +56,6 @@ export function useAbortableRequest<T>() {
   ): Promise<T | null> {
     const controller = new AbortController()
     activeController = controller
-    loading.value = true
-    error.value = null
-    retryable.value = true
 
     try {
       const result = await fetcher(controller.signal)
@@ -92,8 +95,10 @@ export function useAbortableRequest<T>() {
 
     if (opts.debounceMs && opts.debounceMs > 0) {
       return new Promise((resolve) => {
+        resolveDebounced = resolve
         debounceTimer = setTimeout(() => {
           debounceTimer = null
+          resolveDebounced = null
           void executeNow(fetcher, opts, seq).then(resolve)
         }, opts.debounceMs)
       })
@@ -110,7 +115,6 @@ export function useAbortableRequest<T>() {
     error,
     retryable,
     run,
-    cancel,
     reset,
   }
 }

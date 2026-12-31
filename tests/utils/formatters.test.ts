@@ -60,9 +60,7 @@ describe('extractApiError', () => {
   })
 
   it('extracts localized Russian message from structured error objects', () => {
-    expect(extractApiError({
-      data: { message: 'Матч не найден.' },
-    }, 'Fallback')).toBe('Матч не найден.')
+    expect(extractApiError({ statusMessage: 'Матч не найден.' }, 'Fallback')).toBe('Матч не найден.')
     expect(extractApiError({ statusMessage: 'Page not found' }, 'Страница не найдена.')).toBe('Страница не найдена.')
   })
 })

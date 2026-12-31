@@ -99,16 +99,13 @@ const rankSampleSub = computed(() => {
 
     <div class="match-hero-dossier__inner">
       <div class="match-hero-dossier__identity">
-        <figure class="match-hero-dossier__portrait">
-          <img
-            v-if="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
-            :src="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
-            alt=""
-            aria-hidden="true"
-            width="84"
-            height="106"
-          >
-        </figure>
+        <AvatarWell
+          :src="analysis.player.hero.cardImage || analysis.player.hero.smallImage"
+          :fallback="analysis.player.hero.name"
+          kind="hero"
+          size="xl"
+          elevated
+        />
 
         <div class="match-hero-dossier__titles">
           <component :is="headingTag" :id="headingId" class="match-hero-dossier__hero">
@@ -301,23 +298,6 @@ const rankSampleSub = computed(() => {
     gap: var(--space-sm);
     padding-right: 58px;
     min-width: 0;
-  }
-
-  &__portrait {
-    width: 84px;
-    height: 106px;
-    overflow: hidden;
-    background: var(--color-art-well);
-    border: var(--border-ink);
-    border-radius: var(--radius-xs);
-    box-shadow: var(--shadow-ink-xs);
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 12%;
-    }
   }
 
   &__titles {

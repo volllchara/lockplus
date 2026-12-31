@@ -434,7 +434,6 @@ useHead(() => ({
             v-else
             :overview="roster.overview"
             :players="roster.players"
-            embedded
             @select-player="selectPlayer"
           />
         </UiPanel>

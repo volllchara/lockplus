@@ -162,7 +162,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
         <span v-if="selectedDeath.isBurst" class="coaching-death-map__burst-tag">· берст</span>
       </p>
       <p
-        class="coaching-death-map__detail-row coaching-death-map__detail-row--truncate"
+        class="coaching-death-map__detail-row"
         :title="selectedDetailSecondaryTitle"
       >
         <span>{{ selectedDeath.killerName }}</span>

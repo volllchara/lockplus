@@ -1,4 +1,4 @@
-import { createAbortError, raceWithAbort } from '../../../shared/utils/abort'
+import { createAbortError, raceWithAbort } from '~~/shared/utils/abort'
 
 /**
  * Concurrency semaphore to avoid triggering Deadlock API ClickHouse load shedding

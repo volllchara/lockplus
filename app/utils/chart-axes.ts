@@ -15,19 +15,18 @@ export interface ChartXTick {
 
 export interface ChartPhaseBand {
   label: string
-  x: number
   xPct: number
 }
 
 export function buildSymmetricYTicks(params: {
   padY: number
   innerH: number
-  zeroY: number
   height: number
   maxAbs: number
   formatValue: (value: number) => string
 }): ChartYTick[] {
-  const { padY, innerH, zeroY, height, maxAbs, formatValue } = params
+  const { padY, innerH, height, maxAbs, formatValue } = params
+  const zeroY = padY + innerH * 0.5
   const halfMax = Math.round(maxAbs / 2)
   const rawTicks = [
     {
@@ -125,7 +124,6 @@ export function buildPhaseBands(params: {
   const laneX = mapMinuteToX(Math.min(maxMinExact, laneCutoffMin) / 2)
   phaseBands.push({
     label: 'Линия',
-    x: laneX,
     xPct: (laneX / width) * 100,
   })
 
@@ -134,7 +132,6 @@ export function buildPhaseBands(params: {
     const midX = mapMinuteToX((laneCutoffMin + midEnd) / 2)
     phaseBands.push({
       label: 'Мид',
-      x: midX,
       xPct: (midX / width) * 100,
     })
   }
@@ -143,7 +140,6 @@ export function buildPhaseBands(params: {
     const lateX = mapMinuteToX((midCutoffMin + maxMinExact) / 2)
     phaseBands.push({
       label: 'Лейт',
-      x: lateX,
       xPct: (lateX / width) * 100,
     })
   }

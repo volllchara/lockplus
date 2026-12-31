@@ -1,7 +1,6 @@
 import { isValidMatchId } from '~~/shared/utils/search-query'
 
 const COOKIE_KEY = 'lockplus-recent-matches'
-const LEGACY_STORAGE_KEY = 'lockplus:recent-matches'
 const MAX_RECENT = 5
 
 function sanitizeIds(raw: unknown): string[] {
@@ -31,25 +30,6 @@ export function useRecentMatches() {
       ...current.filter(id => id !== matchId),
     ].slice(0, MAX_RECENT)
   }
-
-  onMounted(() => {
-    if (!import.meta.client)
-      return
-    try {
-      const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY)
-      if (!legacyRaw)
-        return
-      if (recentMatches.value.length === 0) {
-        const migrated = sanitizeIds(JSON.parse(legacyRaw))
-        if (migrated.length > 0)
-          cookie.value = migrated
-      }
-      window.localStorage.removeItem(LEGACY_STORAGE_KEY)
-    }
-    catch {
-      // ignore storage errors
-    }
-  })
 
   return {
     recentMatches,

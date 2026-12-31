@@ -1447,9 +1447,5 @@ export function buildMatchCoachingReport(params: {
     playerBaseline: playerBaseline ?? undefined,
     usedPerformanceCurve: performanceCurve.length > 0,
     usedAbilityStats: abilityMaxFirstStats.length > 0 || abilityOrderTree.length > 0,
-    usedPlayerBaseline: Boolean(playerBaseline),
-    usedBuffStats: Boolean(buffAnalytics),
-    usedMetricsBenchmarks: Boolean(metricsBenchmarks),
-    usedLaneMatchup: Boolean(laneMatchupBenchmark),
   }
 }

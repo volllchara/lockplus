@@ -1,7 +1,7 @@
 import type { DeadlockCatalog } from '../types/deadlock'
 import { DEFAULT_MAP_RADIUS } from '../constants/analysis-thresholds'
 
-export const MAX_MINIMAP_RADIAL_NORM = 0.455
+const MAX_MINIMAP_RADIAL_NORM = 0.455
 
 /**
  * Resolves the positive Deadlock world-space map radius from catalog metadata

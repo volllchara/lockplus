@@ -115,7 +115,7 @@ function accumulateDealerLaneDamage(
  * Detects an early-game lane swap (0-9m) by checking which enemy `assignedLane`
  * accounted for the vast majority of the player's early damage exchanges.
  */
-export function detectEffectiveLane(
+function detectEffectiveLane(
   match: NormalizedMatch,
   player: MatchPlayer,
 ): { effectiveLane: number, laneSwapped: boolean } {

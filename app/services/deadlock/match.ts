@@ -24,7 +24,7 @@ import {
 import { computeMedianBadge } from '~~/shared/analyzer/ranks'
 import { isAbortError } from '~~/shared/utils/abort'
 import { sanitizeHttpsImageUrl } from '~~/shared/utils/search-query'
-import { DeadlockClientError, getApiClients, parsePositiveSafeInt, runApiCall } from './api'
+import { DeadlockClientError, getApiClients, parseMatchId, runApiCall } from './api'
 import { BoundedTtlCache } from './cache'
 import { CancellableInFlightMap } from './concurrency'
 
@@ -256,10 +256,7 @@ export async function fetchNormalizedMatch(
   rawId: string,
   signal?: AbortSignal,
 ): Promise<NormalizedMatch> {
-  const numericId = parsePositiveSafeInt(
-    rawId,
-    'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
-  )
+  const numericId = parseMatchId(rawId)
 
   const cacheKey = String(numericId)
   const cached = matchCache.get(cacheKey)

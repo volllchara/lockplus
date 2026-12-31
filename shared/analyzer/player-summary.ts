@@ -8,7 +8,7 @@ import type {
 } from '../types/deadlock'
 import { createFallbackHero } from '../utils/hero-fallback'
 
-export interface RawPlayerHeroStat {
+interface RawPlayerHeroStat {
   hero_id: number
   matches_played: number
   wins: number
@@ -18,7 +18,7 @@ export interface RawPlayerHeroStat {
   last_played: number
 }
 
-export interface RawPlayerMatchHistoryEntry {
+interface RawPlayerMatchHistoryEntry {
   match_id: number
   hero_id: number
   start_time: number
@@ -245,7 +245,7 @@ export function buildPlayerTopHeroes(
     })
 }
 
-export interface RawRankResponseLike {
+interface RawRankResponseLike {
   badge?: number | null
   last_match?: {
     match_id?: number | null

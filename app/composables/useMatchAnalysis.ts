@@ -64,6 +64,7 @@ export function useMatchAnalysis(params: {
     analysis: req.data,
     loading: req.loading,
     error: req.error,
+    retryable: req.retryable,
     retry,
   }
 }

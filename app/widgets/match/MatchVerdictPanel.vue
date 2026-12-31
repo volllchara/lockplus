@@ -47,10 +47,6 @@ function focusForCause(category: MatchOverviewSummary['rootCausesByTeam'][0][num
     })
     return
   }
-  if (category === 'economy') {
-    emit('focusWindow', { startTimeS: 0, endTimeS: maxS, view: 'economy' })
-    return
-  }
   if (category === 'mid_boss') {
     const mb = props.overview.events.find(e => e.kind === 'mid_boss' || e.kind === 'rejuvenator_steal')
     if (mb) {
@@ -59,14 +55,8 @@ function focusForCause(category: MatchOverviewSummary['rootCausesByTeam'][0][num
         endTimeS: Math.min(maxS, mb.timeS + 60),
         view: 'timeline',
       })
-      return
     }
   }
-  emit('focusWindow', {
-    startTimeS: Math.min(maxS, 1200),
-    endTimeS: maxS,
-    view: 'timeline',
-  })
 }
 
 function canFocusCause(category: MatchOverviewSummary['rootCausesByTeam'][0][number]['category']): boolean {
@@ -163,7 +153,6 @@ const laningSummary = computed(() => {
   return {
     headline,
     subline: `Линии: ${formatTeamName(0)} ${team0Wins} : ${team1Wins} ${formatTeamName(1)}`,
-    lanes: props.overview.lanes,
     firstGuardianText: earliestGuardian
       ? `Первый Guardian: ${formatTeamName(earliestGuardian.team)} (${earliestGuardian.laneName}, ${formatDuration(earliestGuardian.timeS)})`
       : null,
@@ -346,16 +335,13 @@ const comparisonBars = computed(() => {
           class="figure-card__hero-btn"
           @click="emit('selectPlayer', card.player.accountId)"
         >
-          <span class="figure-card__portrait">
-            <img
-              v-if="card.player.hero.cardImage || card.player.hero.smallImage"
-              :src="card.player.hero.cardImage || card.player.hero.smallImage"
-              alt=""
-              aria-hidden="true"
-              width="44"
-              height="54"
-            >
-          </span>
+          <AvatarWell
+            :src="card.player.hero.cardImage || card.player.hero.smallImage"
+            :fallback="card.player.hero.name"
+            kind="hero"
+            size="lg"
+            elevated
+          />
           <span class="figure-card__identity">
             <strong class="figure-card__hero" :title="card.player.hero.name">{{ card.player.hero.name }}</strong>
             <span
@@ -610,25 +596,6 @@ const comparisonBars = computed(() => {
 
     &:hover {
       background: var(--color-bg-hover);
-    }
-  }
-
-  &__portrait {
-    display: block;
-    width: 44px;
-    height: 54px;
-    flex-shrink: 0;
-    background: var(--color-art-well);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    box-shadow: var(--shadow-ink-xs);
-    overflow: hidden;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 12%;
     }
   }
 

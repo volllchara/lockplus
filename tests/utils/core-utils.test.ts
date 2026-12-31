@@ -4,7 +4,6 @@ import { projectWorldToMinimapNorm, resolveMapRadius } from '../../shared/utils/
 import {
   clamp,
   computeHeroBenchmarkZ,
-  computeMad,
   computeMean,
   computeMedian,
   computeRobustZ,
@@ -21,20 +20,17 @@ describe('shared/utils/math', () => {
     expect(clamp(25, 0, 10)).toBe(10)
   })
 
-  it('computes mean, median, and MAD on empty, odd, and even arrays without mutating input', () => {
+  it('computes mean and median on empty, odd, and even arrays without mutating input', () => {
     expect(computeMean([])).toBe(0)
     expect(computeMedian([])).toBe(0)
-    expect(computeMad([])).toBe(0)
 
     const odd = [9, 1, 5]
     expect(computeMean(odd)).toBe(5)
     expect(computeMedian(odd)).toBe(5)
-    expect(computeMad(odd)).toBe(4)
     expect(odd).toEqual([9, 1, 5])
 
     const even = [10, 2, 4, 8]
     expect(computeMedian(even)).toBe(6)
-    expect(computeMad(even)).toBe(3)
   })
 
   it('falls back from MAD === 0 to meanAD and minScale in computeRobustZ', () => {

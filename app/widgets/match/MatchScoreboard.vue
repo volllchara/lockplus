@@ -9,6 +9,7 @@ import { ArrowDown, ArrowUp, ChefHat } from '@lucide/vue'
 import { compareBadges } from '~~/shared/analyzer/ranks'
 import {
   formatDurationShort,
+  formatPlayerRankTooltip,
   formatSouls,
   formatSoulsExact,
   formatTeamName,
@@ -17,22 +18,14 @@ import {
   verdictToBadgeTone,
 } from '~/utils/formatters'
 
-const props = withDefaults(
-  defineProps<{
-    overview: MatchOverviewSummary
-    players: MatchRosterPlayer[]
-    embedded?: boolean
-  }>(),
-  {
-    embedded: false,
-  },
-)
+const props = defineProps<{
+  overview: MatchOverviewSummary
+  players: MatchRosterPlayer[]
+}>()
 
 const emit = defineEmits<{
   selectPlayer: [accountId: number]
 }>()
-
-const UiPanelComp = resolveComponent('UiPanel')
 
 type ColumnGroupKey = 'rating' | 'combat' | 'economy' | 'objectives'
 
@@ -269,14 +262,6 @@ const groupColumns = computed<ColumnDef[]>(() => {
 
 const hasAnyRank = computed(() => rows.value.some(r => Boolean(r.player.rank)))
 
-function formatPlayerRankTooltip(player: MatchRosterPlayer): string {
-  if (!player.rank)
-    return ''
-  return player.rankSource === 'current'
-    ? `Текущий ранг игрока: ${player.rank.label}`
-    : `Ранг в матче: ${player.rank.label}`
-}
-
 const sortedRows = computed(() => {
   const key = sortKey.value
   const dir = sortDir.value === 'desc'
@@ -332,21 +317,8 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 </script>
 
 <template>
-  <component
-    :is="embedded ? 'div' : UiPanelComp"
-    :class="embedded ? 'scoreboard-embedded' : undefined"
-    v-bind="embedded ? {} : { title: 'Статистика игроков', caption: 'СТАТИСТИКА', headingId: 'match-scoreboard-heading' }"
-  >
-    <template v-if="!embedded" #actions>
-      <UiSegmented
-        v-model="activeGroup"
-        :options="groupOptions"
-        legend="Группы колонок таблицы игроков"
-        size="sm"
-      />
-    </template>
-
-    <div v-if="embedded" class="scoreboard-embedded__toolbar">
+  <div class="scoreboard-embedded">
+    <div class="scoreboard-embedded__toolbar">
       <UiSegmented
         v-model="activeGroup"
         :options="groupOptions"
@@ -420,17 +392,13 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                 class="scoreboard-hero-btn"
                 @click="emit('selectPlayer', row.player.accountId)"
               >
-                <span class="scoreboard-hero-btn__portrait">
-                  <img
-                    v-if="row.player.hero.cardImage || row.player.hero.smallImage"
-                    :src="row.player.hero.cardImage || row.player.hero.smallImage"
-                    alt=""
-                    aria-hidden="true"
-                    width="32"
-                    height="38"
-                    loading="lazy"
-                  >
-                </span>
+                <AvatarWell
+                  :src="row.player.hero.cardImage || row.player.hero.smallImage"
+                  :fallback="row.player.hero.name"
+                  kind="hero"
+                  size="md"
+                  elevated
+                />
                 <span class="scoreboard-hero-btn__info">
                   <span
                     class="scoreboard-hero-btn__name"
@@ -454,7 +422,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                 :rank="row.player.rank"
                 size="xs"
                 variant="inline"
-                :title="formatPlayerRankTooltip(row.player)"
+                :title="formatPlayerRankTooltip(row.player.rank, row.player.rankSource)"
               />
               <span v-else class="scoreboard-cell__empty">-</span>
             </td>
@@ -504,7 +472,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
         </tbody>
       </table>
     </div>
-  </component>
+  </div>
 </template>
 
 <style lang="scss" scoped>
@@ -639,25 +607,6 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 
   &:hover .scoreboard-hero-btn__name {
     color: var(--color-brass-text);
-  }
-
-  &__portrait {
-    display: block;
-    width: 32px;
-    height: 38px;
-    background: var(--color-art-well);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    box-shadow: var(--shadow-ink-xs);
-    overflow: hidden;
-    flex-shrink: 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 12%;
-    }
   }
 
   &__info {

@@ -110,7 +110,7 @@ export function buildMatchTimeline(match: NormalizedMatch): MatchTimelinePoint[]
   return points
 }
 
-export function buildTimelineEvents(match: NormalizedMatch, isBrawlMode: boolean): MatchTimelineEvent[] {
+function buildTimelineEvents(match: NormalizedMatch, isBrawlMode: boolean): MatchTimelineEvent[] {
   if (isBrawlMode)
     return []
 

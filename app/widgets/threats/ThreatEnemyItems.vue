@@ -24,17 +24,13 @@ withDefaults(
     <ul class="threat-enemy-items">
       <li v-for="enemy in enemies" :key="enemy.accountId" class="threat-enemy-row">
         <div class="threat-enemy-row__hero">
-          <span class="threat-enemy-row__portrait">
-            <img
-              v-if="enemy.hero.cardImage || enemy.hero.smallImage"
-              :src="enemy.hero.cardImage || enemy.hero.smallImage"
-              alt=""
-              aria-hidden="true"
-              width="32"
-              height="38"
-              loading="lazy"
-            >
-          </span>
+          <AvatarWell
+            :src="enemy.hero.cardImage || enemy.hero.smallImage"
+            :fallback="enemy.hero.name"
+            kind="hero"
+            size="md"
+            elevated
+          />
           <div class="threat-enemy-row__meta">
             <p class="threat-enemy-row__name">
               {{ enemy.hero.name }}
@@ -81,25 +77,6 @@ withDefaults(
     gap: var(--space-xs);
     padding-bottom: var(--space-xs);
     border-bottom: 1px dashed var(--color-border-default);
-  }
-
-  &__portrait {
-    display: block;
-    width: 32px;
-    height: 38px;
-    background: var(--color-art-well);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    box-shadow: var(--shadow-ink-xs);
-    overflow: hidden;
-    flex-shrink: 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 12%;
-    }
   }
 
   &__meta {

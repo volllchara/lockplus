@@ -1,5 +1,6 @@
 import type {
   CatalogHero,
+  CatalogItem,
   HeroRoleBenchmark,
   ItemStatEntry,
   MatchBuildAnalysis,
@@ -28,7 +29,7 @@ import {
   fetchPlayerHeroBaseline,
   fetchRankFilteredHeroAnalytics,
 } from './analytics'
-import { DeadlockClientError, parsePositiveSafeInt } from './api'
+import { DeadlockClientError, parseMatchId, parsePositiveSafeInt } from './api'
 import { BoundedTtlCache } from './cache'
 import { fetchDeadlockCatalog } from './catalog'
 import { CancellableInFlightMap } from './concurrency'
@@ -46,7 +47,7 @@ const inFlightAnalyses = new CancellableInFlightMap<MatchBuildAnalysis>()
 
 function buildPopularItemsFallback(
   hero: CatalogHero | undefined,
-  itemsById: Record<number, import('~~/shared/types/deadlock').CatalogItem>,
+  itemsById: Record<number, CatalogItem>,
   maxAllowedTier: number,
 ): ItemStatEntry[] {
   if (!hero?.popularItems)
@@ -234,10 +235,7 @@ export async function loadMatchReplay(
   rawId: string,
   signal?: AbortSignal,
 ): Promise<MatchOverviewInteractions> {
-  const numericId = parsePositiveSafeInt(
-    rawId,
-    'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
-  )
+  const numericId = parseMatchId(rawId)
   const cacheKey = String(numericId)
   const cached = replayCache.get(cacheKey)
   if (cached)
@@ -261,10 +259,7 @@ export async function loadMatchBuildAnalysis(
   },
   signal?: AbortSignal,
 ): Promise<MatchBuildAnalysis> {
-  const numericMatchId = parsePositiveSafeInt(
-    params.matchId,
-    'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
-  )
+  const numericMatchId = parseMatchId(params.matchId)
   const targetAccountId = parsePositiveSafeInt(
     params.accountId,
     'Выберите игрока для анализа билда.',

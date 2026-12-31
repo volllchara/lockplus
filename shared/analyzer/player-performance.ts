@@ -15,7 +15,7 @@ import {
 import { clamp, computeHeroBenchmarkZ } from '../utils/math'
 import { mapScoreToGrade } from './match-ratings'
 
-export interface RawRecentHeroPerformanceStat {
+interface RawRecentHeroPerformanceStat {
   hero_id: number
   matches_played: number
   wins: number

@@ -167,7 +167,6 @@ watch(isOpen, (open) => {
   <div
     ref="rootEl"
     class="ui-popover"
-    :class="{ 'ui-popover--open': isOpen }"
     @focusout="onFocusOut"
   >
     <button

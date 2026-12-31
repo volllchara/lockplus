@@ -54,7 +54,7 @@ export function parsePositiveSafeInt(raw: string | number | null | undefined, me
   return parsed
 }
 
-export interface DeadlockApiClients {
+interface DeadlockApiClients {
   heroes: HeroesApi
   items: ItemsApi
   ranks: RanksApi
@@ -297,6 +297,13 @@ function toDeadlockError(err: unknown, notFoundMessage?: string): never {
       ? status
       : 502,
     'Не удалось получить данные от Deadlock API. Попробуйте позже.',
+  )
+}
+
+export function parseMatchId(rawId: string | number): number {
+  return parsePositiveSafeInt(
+    rawId,
+    'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
   )
 }
 

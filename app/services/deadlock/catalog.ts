@@ -63,12 +63,20 @@ function stripMarkup(raw: string | null | undefined): string {
     .slice(0, 260)
 }
 
+function extractItemSummary(item: { description?: { desc?: string | null, active?: string | null, passive?: string | null } | null }): string {
+  return (
+    stripMarkup(item.description?.desc)
+    || stripMarkup(item.description?.active)
+    || stripMarkup(item.description?.passive)
+  )
+}
+
 function rgbToHex(rgb?: number[] | null): string | null {
   if (!rgb || rgb.length < 3)
     return null
   return `#${rgb
     .slice(0, 3)
-    .map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+    .map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0'))
     .join('')}`
 }
 
@@ -302,11 +310,7 @@ function buildCatalogItems(
     if (!isUpgradeItem(it))
       continue
 
-    const summary
-      = ruItemSummaryById.get(it.id)
-        || stripMarkup(it.description?.desc)
-        || stripMarkup(it.description?.active)
-        || stripMarkup(it.description?.passive)
+    const summary = ruItemSummaryById.get(it.id) || extractItemSummary(it)
 
     const remoteImage = it.image_webp || it.image || ''
     const remoteShopImage = it.shop_image_webp || it.shop_image || remoteImage
@@ -608,10 +612,7 @@ export async function fetchDeadlockCatalog(): Promise<DeadlockCatalog> {
     for (const it of rawItemsRu) {
       if (!isUpgradeItem(it))
         continue
-      const ruSummary
-        = stripMarkup(it.description?.desc)
-          || stripMarkup(it.description?.active)
-          || stripMarkup(it.description?.passive)
+      const ruSummary = extractItemSummary(it)
       if (ruSummary) {
         ruItemSummaryById.set(it.id, ruSummary)
       }

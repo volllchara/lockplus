@@ -2,41 +2,25 @@ import type { DeadlockSemanticIcons } from '~~/shared/types/deadlock'
 import { getLocalSemanticIcon } from '~~/shared/utils/local-assets'
 import { fetchDeadlockIcons } from '~/services/deadlock/catalog'
 
-let inFlightRequest: Promise<DeadlockSemanticIcons | null> | null = null
+const fallbackIcons = shallowRef<DeadlockSemanticIcons | null>(null)
 
-export function useSemanticIconsFallback() {
-  const fallbackIcons = useState<DeadlockSemanticIcons | null>(
-    'deadlock-icons-fallback',
-    () => null,
-  )
-
-  async function loadFallbackIcons(): Promise<DeadlockSemanticIcons | null> {
-    if (!import.meta.client)
-      return null
-    if (fallbackIcons.value)
-      return fallbackIcons.value
-    if (!inFlightRequest) {
-      inFlightRequest = fetchDeadlockIcons()
-        .then((data) => {
-          fallbackIcons.value = data
-          return data
-        })
-        .catch(() => null)
-        .finally(() => {
-          inFlightRequest = null
-        })
+async function loadFallbackIcons(): Promise<DeadlockSemanticIcons | null> {
+  if (fallbackIcons.value)
+    return fallbackIcons.value
+  try {
+    const data = await fetchDeadlockIcons()
+    if (Object.values(data).some(Boolean)) {
+      fallbackIcons.value = data
+      return data
     }
-    return await inFlightRequest
+    return null
   }
-
-  return {
-    fallbackIcons,
-    loadFallbackIcons,
+  catch {
+    return null
   }
 }
 
 export function useSemanticIcon(name: MaybeRefOrGetter<keyof DeadlockSemanticIcons>) {
-  const { fallbackIcons, loadFallbackIcons } = useSemanticIconsFallback()
   const localFailed = ref(false)
   const localSrc = computed(() => (localFailed.value
     ? null
@@ -47,7 +31,7 @@ export function useSemanticIcon(name: MaybeRefOrGetter<keyof DeadlockSemanticIco
   })
 
   watchEffect(() => {
-    if (import.meta.client && !localSrc.value && !fallbackIcons.value)
+    if (!localSrc.value && !fallbackIcons.value)
       void loadFallbackIcons()
   })
 
@@ -65,7 +49,7 @@ export function useSemanticIcon(name: MaybeRefOrGetter<keyof DeadlockSemanticIco
 
   function markLocalFailed() {
     localFailed.value = true
-    if (import.meta.client && !fallbackIcons.value)
+    if (!fallbackIcons.value)
       void loadFallbackIcons()
   }
 

@@ -12,7 +12,6 @@ describe('buildSymmetricYTicks', () => {
     const ticks = buildSymmetricYTicks({
       padY: 10,
       innerH: 180,
-      zeroY: 100,
       height: 200,
       maxAbs: 8000,
       formatValue: v => `${v}`,

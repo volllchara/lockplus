@@ -151,7 +151,7 @@ export interface RawPowerUpBuffPayload {
   pickup_stat_values?: number[]
 }
 
-export interface RawMatchPathEntry {
+interface RawMatchPathEntry {
   player_slot?: number
   x_pos?: number[]
   y_pos?: number[]

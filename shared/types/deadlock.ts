@@ -42,10 +42,7 @@ export interface DeadlockSemanticIcons {
   heal: string
   antiHeal: string
   stun: string
-  silence: string
   knockdown: string
-  lifestealBullet: string
-  lifestealSpirit: string
   teamAmber: string
   teamSapphire: string
 }
@@ -516,7 +513,6 @@ export interface ItemWpaEntry {
 
 export interface ItemWpaStateEntry extends ItemWpaEntry {
   bucket: number
-  standardError: number
 }
 
 export interface PerformanceCurvePoint {
@@ -576,8 +572,6 @@ export interface PlayerMetricPercentiles {
 export interface PlayerHeroMetricsBenchmarks {
   accuracy?: PlayerMetricPercentiles | null
   critShotRate?: PlayerMetricPercentiles | null
-  permanentBuffsPerMin?: PlayerMetricPercentiles | null
-  firstPermanentBuffTimeS?: PlayerMetricPercentiles | null
 }
 
 export interface BuffAnalyticsSummary {
@@ -608,7 +602,6 @@ export interface LaneMatchupBenchmark {
   sampleMatches: number
   sampleTimeS: number
   expectedNetWorthDiff: number
-  expectedNetWorthDiffStd: number | null
 }
 
 export interface PlayerHeroBaseline {
@@ -1053,10 +1046,6 @@ export interface MatchCoachingReport {
   playerBaseline?: PlayerHeroBaseline | null
   usedPerformanceCurve: boolean
   usedAbilityStats: boolean
-  usedPlayerBaseline?: boolean
-  usedBuffStats?: boolean
-  usedMetricsBenchmarks?: boolean
-  usedLaneMatchup?: boolean
 }
 
 export interface BuildEfficiencyBreakdown {
@@ -1255,7 +1244,6 @@ export interface HeroBenchmarkMetric {
 export interface HeroRoleBenchmark {
   heroId: number
   matches: number
-  avgDurationS: number | null
   netWorthPerMin: HeroBenchmarkMetric | null
   playerDamagePerMin: HeroBenchmarkMetric | null
   bossDamagePerMin: HeroBenchmarkMetric | null

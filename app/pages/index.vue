@@ -162,20 +162,12 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
                   :to="`/player/${player.accountId}`"
                   :title="`${player.personaName} (#${player.accountId})`"
                 >
-                  <span class="recent-player-chip__avatar">
-                    <img
-                      v-if="player.avatarUrl"
-                      :src="player.avatarUrl"
-                      alt=""
-                      aria-hidden="true"
-                      width="18"
-                      height="18"
-                      loading="lazy"
-                    >
-                    <span v-else class="recent-player-chip__fallback" aria-hidden="true">
-                      {{ player.personaName.slice(0, 1) }}
-                    </span>
-                  </span>
+                  <AvatarWell
+                    :src="player.avatarUrl"
+                    :fallback="player.personaName"
+                    kind="player"
+                    size="xs"
+                  />
                   <span class="recent-player-chip__name">{{ player.personaName }}</span>
                 </NuxtLink>
                 <button
@@ -393,33 +385,6 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
     border-radius: var(--radius-xs);
 
     @include focus-ring;
-  }
-
-  &__avatar {
-    display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
-    aspect-ratio: 1;
-    overflow: hidden;
-    background: var(--color-art-well);
-    border: 1px solid var(--color-border-ink);
-    border-radius: var(--radius-xs);
-    flex-shrink: 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  &__fallback {
-    font-family: var(--font-sans);
-    font-size: var(--text-2xs);
-    font-weight: 700;
-    color: var(--color-text-muted);
-    line-height: 1;
   }
 
   &__name {

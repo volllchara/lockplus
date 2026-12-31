@@ -2,18 +2,12 @@
 const props = withDefaults(
   defineProps<{
     id?: string
-    label?: string
-    hideLabel?: boolean
     placeholder?: string
-    type?: string
     inputmode?: 'text' | 'numeric' | 'decimal' | 'search' | 'email' | 'url'
-    autocomplete?: string
-    error?: string
     invalid?: boolean
     describedBy?: string
     disabled?: boolean
     size?: 'md' | 'lg'
-    tabular?: boolean
     role?: string
     ariaExpanded?: boolean
     ariaControls?: string
@@ -22,18 +16,12 @@ const props = withDefaults(
   }>(),
   {
     id: undefined,
-    label: undefined,
-    hideLabel: false,
     placeholder: '',
-    type: 'text',
     inputmode: 'text',
-    autocomplete: 'off',
-    error: '',
     invalid: false,
     describedBy: undefined,
     disabled: false,
     size: 'md',
-    tabular: false,
     role: undefined,
     ariaExpanded: undefined,
     ariaControls: undefined,
@@ -52,34 +40,14 @@ const model = defineModel<string>({ default: '' })
 
 const autoId = useId()
 const inputId = computed(() => props.id ?? autoId)
-const errorId = computed(() => `${inputId.value}-error`)
-const isInvalid = computed(() => Boolean(props.error) || props.invalid)
-const ariaDescribedBy = computed(() => {
-  const ids = [
-    props.error ? errorId.value : null,
-    props.describedBy,
-  ].filter(Boolean)
-  return ids.length > 0
-    ? ids.join(' ')
-    : undefined
-})
 </script>
 
 <template>
   <div class="ui-input" :class="[`ui-input--${size}`, { 'ui-input--disabled': disabled }]">
-    <label
-      v-if="label"
-      class="ui-input__label"
-      :class="{ 'sr-only': hideLabel }"
-      :for="inputId"
-    >
-      {{ label }}
-    </label>
-
     <div
       class="ui-input__wrap"
       :class="{
-        'ui-input__wrap--error': isInvalid,
+        'ui-input__wrap--error': invalid,
       }"
     >
       <span v-if="$slots.leading" class="ui-input__leading" aria-hidden="true">
@@ -90,15 +58,14 @@ const ariaDescribedBy = computed(() => {
         :id="inputId"
         v-model="model"
         class="ui-input__control"
-        :class="{ 'ui-input__control--tabular': tabular }"
-        :type="type"
+        type="text"
         :inputmode="inputmode"
-        :autocomplete="autocomplete"
+        autocomplete="off"
         :placeholder="placeholder"
         :disabled="disabled"
         :role="role"
-        :aria-invalid="isInvalid"
-        :aria-describedby="ariaDescribedBy"
+        :aria-invalid="invalid"
+        :aria-describedby="describedBy"
         :aria-expanded="ariaExpanded"
         :aria-controls="ariaControls"
         :aria-activedescendant="ariaActivedescendant"
@@ -112,10 +79,6 @@ const ariaDescribedBy = computed(() => {
         <slot name="trailing" />
       </span>
     </div>
-
-    <p v-if="error" :id="errorId" class="ui-input__error" role="alert">
-      {{ error }}
-    </p>
   </div>
 </template>
 
@@ -130,10 +93,6 @@ const ariaDescribedBy = computed(() => {
 
   &--disabled {
     opacity: 0.65;
-  }
-
-  &__label {
-    @include eyebrow-label;
   }
 
   &__wrap {
@@ -207,21 +166,11 @@ const ariaDescribedBy = computed(() => {
       color: var(--color-text-muted);
       font-family: var(--font-sans);
     }
-
-    &--tabular {
-      @include tabular-nums;
-    }
   }
 
   &--lg .ui-input__control {
     padding: 0 var(--space-md);
     font-size: var(--text-base);
-  }
-
-  &__error {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--color-danger-text);
   }
 }
 </style>

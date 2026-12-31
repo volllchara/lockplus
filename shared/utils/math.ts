@@ -25,17 +25,6 @@ export function computeMedian(values: number[]): number {
   return (sorted[mid - 1]! + sorted[mid]!) / 2
 }
 
-/**
- * Computes Median Absolute Deviation (MAD) around the sample median.
- */
-export function computeMad(values: number[], medianValue?: number): number {
-  if (values.length === 0)
-    return 0
-  const med = medianValue ?? computeMedian(values)
-  const absDevs = values.map(v => Math.abs(v - med))
-  return computeMedian(absDevs)
-}
-
 export interface RobustZStats {
   median: number
   safeScale: number

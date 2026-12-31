@@ -8,20 +8,16 @@ export interface SelectOption {
 
 const props = withDefaults(
   defineProps<{
-    id?: string
     label?: string
     hideLabel?: boolean
-    placeholder?: string
     options: SelectOption[]
     size?: 'sm' | 'md'
     block?: boolean
     disabled?: boolean
   }>(),
   {
-    id: undefined,
     label: undefined,
     hideLabel: false,
-    placeholder: '',
     size: 'md',
     block: false,
     disabled: false,
@@ -29,10 +25,9 @@ const props = withDefaults(
 )
 
 const model = defineModel<string>({ default: '' })
-const autoId = useId()
-const selectId = computed(() => props.id ?? autoId)
-const labelId = computed(() => `${selectId.value}-label`)
-const listboxId = computed(() => `${selectId.value}-listbox`)
+const selectId = useId()
+const labelId = `${selectId}-label`
+const listboxId = `${selectId}-listbox`
 
 const isOpen = ref(false)
 const openAbove = ref(false)
@@ -47,12 +42,12 @@ const selectedIndex = computed(() =>
 const selectedLabel = computed(() =>
   selectedIndex.value >= 0
     ? (props.options[selectedIndex.value]?.label ?? '')
-    : props.placeholder,
+    : '',
 )
 
 const activeOptionId = computed(() =>
   isOpen.value
-    ? `${selectId.value}-opt-${activeIndex.value}`
+    ? `${selectId}-opt-${activeIndex.value}`
     : undefined,
 )
 
@@ -175,7 +170,7 @@ watch([isOpen, activeIndex], ([open]) => {
   if (!open || !import.meta.client)
     return
   nextTick(() => {
-    const activeEl = rootEl.value?.querySelector<HTMLElement>(`#${CSS.escape(`${selectId.value}-opt-${activeIndex.value}`)}`)
+    const activeEl = rootEl.value?.querySelector<HTMLElement>(`#${CSS.escape(`${selectId}-opt-${activeIndex.value}`)}`)
     activeEl?.scrollIntoView({ block: 'nearest' })
   })
 })
@@ -213,7 +208,7 @@ watch([isOpen, activeIndex], ([open]) => {
         class="ui-select__control"
         :disabled="disabled"
         :aria-labelledby="label ? labelId : undefined"
-        :aria-label="!label ? (placeholder || 'Выбор значения') : undefined"
+        :aria-label="!label ? 'Выбор значения' : undefined"
         :aria-expanded="isOpen"
         aria-haspopup="listbox"
         :aria-controls="isOpen ? listboxId : undefined"
@@ -239,7 +234,7 @@ watch([isOpen, activeIndex], ([open]) => {
         role="listbox"
         tabindex="-1"
         :aria-labelledby="label ? labelId : undefined"
-        :aria-label="!label ? (placeholder || 'Выбор значения') : undefined"
+        :aria-label="!label ? 'Выбор значения' : undefined"
         @keydown="onTriggerKeydown"
       >
         <li
