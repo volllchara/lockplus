@@ -29,12 +29,13 @@ test.describe('Player profile (/player/[id])', () => {
     await expect(page).toHaveURL(new RegExp(`/player/${PLAYER_ID_SECONDARY}$`))
     await expect(page.getByRole('heading', { level: 1, name: /BebopHook/ })).toBeVisible()
 
-    // Go back and click first match -> opens /match/[id]?player=1001
+    // Go back and click first match -> opens match overview /match/[id]
     await page.goto(`/player/${PLAYER_ID_PRIMARY}`)
     const firstMatchLink = page.locator('.player-match-row').first()
     await expect(firstMatchLink).toBeVisible()
     await firstMatchLink.click()
-    await expect(page).toHaveURL(new RegExp(`/match/${MATCH_ID_NORMAL}\\?player=${PLAYER_ID_PRIMARY}`))
+    await expect(page).toHaveURL(new RegExp(`/match/${MATCH_ID_NORMAL}$`))
+    await expect(page.getByRole('heading', { name: 'Состав и оценки матча' })).toBeVisible()
   })
 
   test('E2E-15: syncs mode/hero filters, top-hero toggle, and pagination (35 matches -> 3 pages) with URL', async ({ page, apiMock: _apiMock }) => {

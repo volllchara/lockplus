@@ -48,13 +48,12 @@ test.describe('Error pages, API error classification, and resilience', () => {
     await expect(matchAlert.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
     await expect(matchAlert.getByRole('link', { name: 'Вернуться к поиску' })).toBeVisible()
 
-    // Invalid Player ID
-    await page.goto('/player/not-a-valid-id')
-    const playerAlert = page.locator('.ui-state--error[role="alert"]')
-    await expect(playerAlert).toBeVisible()
-    await expect(playerAlert).toContainText('Не удалось загрузить профиль игрока')
-    await expect(playerAlert.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
-    await playerAlert.getByRole('link', { name: 'Вернуться к поиску' }).click()
+    // Invalid Player ID -> fullbleed 404 page
+    await page.goto('/player/450741116%D0%B2%D1%8B%D1%84')
+    await expect(page).toHaveTitle(/404 - Страница не найдена - LOCK\+/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Ошибка 404:')
+    await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'На главную' }).click()
     await expect(page).toHaveURL(/\/$/)
   })
 
@@ -64,6 +63,19 @@ test.describe('Error pages, API error classification, and resilience', () => {
     const alert = page.locator('.ui-state--error[role="alert"]')
     await expect(alert).toContainText('не найден')
     await expect(alert.getByRole('button', { name: 'Повторить' })).toBeVisible()
+
+    // 1b. Player 404 -> fullbleed 404 ErrorRiftStage page
+    apiMock.failWithStatus('/v1/players/steam', 404, { once: true })
+    apiMock.failWithStatus('/v1/players/999999999/match-history', 404, { once: true })
+    apiMock.failWithStatus('/v1/players/999999999/rank', 404, { once: true })
+    apiMock.failWithStatus('/v1/players/hero-stats', 404, { once: true })
+    await page.goto('/player/999999999')
+    await expect(page).toHaveTitle(/404 - Страница не найдена - LOCK\+/)
+    const notFoundH1 = page.getByRole('heading', { level: 1 })
+    await expect(notFoundH1).toContainText('Ошибка 404:')
+    await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'На главную' }).click()
+    await expect(page).toHaveURL(/\/$/)
 
     // 2. Match 429 with Retry-After -> Retry succeeds
     apiMock.failWithStatus(`/v1/matches/${MATCH_ID_NORMAL}/metadata`, 429, { once: true, retryAfter: '3' })

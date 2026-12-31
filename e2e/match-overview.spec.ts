@@ -11,7 +11,7 @@ test.describe('Match overview (/match/[id])', () => {
   test('E2E-07: renders case passport, ranks, 12-player roster, and toggles Команды <-> Таблица', async ({ page, apiMock: _apiMock }) => {
     await page.goto(`/match/${MATCH_ID_NORMAL}`)
 
-    await expect(page.getByRole('heading', { level: 1, name: `Дело #${MATCH_ID_NORMAL}` })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: `Матч #${MATCH_ID_NORMAL}` })).toBeVisible()
     await expect(page.getByText('Диапазон рангов')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Состав и оценки матча' })).toBeVisible()
 
@@ -116,7 +116,7 @@ test.describe('Match overview (/match/[id])', () => {
   test('E2E-10: Street Brawl mode hides Normal-only sections and omits min_average_badge from ClickHouse requests', async ({ page, apiMock }) => {
     await page.goto(`/match/${MATCH_ID_BRAWL}`)
 
-    await expect(page.getByRole('heading', { level: 1, name: `Дело #${MATCH_ID_BRAWL}` })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: `Матч #${MATCH_ID_BRAWL}` })).toBeVisible()
     await expect(page.getByText('Street Brawl')).toBeVisible()
 
     // Normal-only sections must be hidden in Street Brawl (ADR-0008)

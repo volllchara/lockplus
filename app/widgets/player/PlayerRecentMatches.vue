@@ -15,7 +15,6 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    accountId: number
     matches: PlayerRecentMatchItem[]
     availableModes: Array<Exclude<PlayerMatchModeFilter, 'all'>>
     pageSize?: number
@@ -152,7 +151,7 @@ function resetFilters() {
     <UiPanel
       caption="ИСТОРИЯ"
       title="Последние матчи"
-      subtitle="Кликните по матчу, чтобы открыть разбор билда, угроз и коучинг для этого игрока"
+      subtitle="Кликните по матчу, чтобы открыть обзор матча, составы и хронологию"
       heading-id="player-matches-heading"
     >
       <template #actions>
@@ -202,7 +201,7 @@ function resetFilters() {
             <NuxtLink
               class="player-match-row"
               :class="match.won ? 'player-match-row--win' : 'player-match-row--loss'"
-              :to="`/match/${match.matchId}?player=${accountId}`"
+              :to="`/match/${match.matchId}`"
             >
               <span class="player-match-row__portrait">
                 <img

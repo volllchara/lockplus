@@ -4,6 +4,7 @@ import type {
   PlayerProfileSummary,
 } from '~~/shared/types/deadlock'
 import { AlertCircle, RefreshCw } from '@lucide/vue'
+import { DeadlockClientError } from '~/services/deadlock/api'
 import { loadPlayerProfile } from '~/services/deadlock/orchestrator'
 
 const route = useRoute()
@@ -39,6 +40,15 @@ function fetchProfileNow(rawId: string) {
           personaName: data.personaName,
           avatarUrl: data.avatarUrl,
         })
+      },
+      onError: (err) => {
+        if (err instanceof DeadlockClientError && (err.statusCode === 404 || err.statusCode === 400)) {
+          showError(createError({
+            statusCode: 404,
+            statusMessage: 'Игрок не найден',
+            fatal: true,
+          }))
+        }
       },
     },
   )
@@ -209,7 +219,6 @@ useHead(() => ({
         v-model:mode="modeFilter"
         v-model:hero="heroFilter"
         v-model:page="pageModel"
-        :account-id="profile.accountId"
         :matches="profile.recentMatches"
         :available-modes="profile.availableModes"
         @reset-filters="resetMatchFilters"
