@@ -17,7 +17,7 @@ const props = withDefaults(
     role?: string
     ariaExpanded?: boolean
     ariaControls?: string
-    ariaActiveDescendant?: string
+    ariaActivedescendant?: string
     ariaAutocomplete?: 'none' | 'inline' | 'list' | 'both'
   }>(),
   {
@@ -37,7 +37,7 @@ const props = withDefaults(
     role: undefined,
     ariaExpanded: undefined,
     ariaControls: undefined,
-    ariaActiveDescendant: undefined,
+    ariaActivedescendant: undefined,
     ariaAutocomplete: undefined,
   },
 )
@@ -101,7 +101,7 @@ const ariaDescribedBy = computed(() => {
         :aria-describedby="ariaDescribedBy"
         :aria-expanded="ariaExpanded"
         :aria-controls="ariaControls"
-        :aria-activedescendant="ariaActiveDescendant"
+        :aria-activedescendant="ariaActivedescendant"
         :aria-autocomplete="ariaAutocomplete"
         @focus="emit('focus', $event)"
         @blur="emit('blur', $event)"

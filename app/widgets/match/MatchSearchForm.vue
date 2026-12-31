@@ -139,7 +139,8 @@ async function fetchAutocompleteNow(raw: string) {
     suggestions.value = results
     hasFetchedSuggestions.value = true
     suggestionsError.value = null
-    activeIndex.value = -1
+    if (activeIndex.value >= dropdownItems.value.length)
+      activeIndex.value = -1
     suggestionsLoading.value = false
   }
   catch (err: unknown) {
@@ -775,6 +776,7 @@ onBeforeUnmount(() => {
 
   &__error {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs);
@@ -787,6 +789,7 @@ onBeforeUnmount(() => {
   }
 
   &__error-text {
+    flex: 1 1 180px;
     min-width: 0;
     line-height: 1.35;
   }

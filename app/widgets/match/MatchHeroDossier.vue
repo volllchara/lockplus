@@ -348,6 +348,7 @@ const rankSampleSub = computed(() => {
     display: inline-flex;
     align-items: center;
     gap: 2px;
+    min-height: 24px;
     max-width: 100%;
     color: var(--color-text-muted);
     border-radius: var(--radius-xs);

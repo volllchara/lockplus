@@ -643,6 +643,7 @@ function onScrubberInput(event: Event) {
 
   &__range {
     width: 100%;
+    min-height: 28px;
     accent-color: var(--color-border-brass);
     border-radius: var(--radius-xs);
     cursor: pointer;

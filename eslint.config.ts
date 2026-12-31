@@ -17,6 +17,8 @@ export default antfu(
       '.nuxt/**',
       '.output/**',
       'docs/ai/audits/**',
+      'playwright-report/**',
+      'test-results/**',
       'public/game-assets/**',
       'shared/generated/**',
       '**/*.css',
@@ -38,6 +40,54 @@ export default antfu(
         },
       ],
       'no-undef': 'off',
+    },
+  },
+  {
+    files: ['shared/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            'vue',
+            'nuxt',
+            '#app',
+            '#imports',
+            'h3',
+            'deadlock_api_client',
+          ],
+          patterns: [
+            '~/services/*',
+            '~/*',
+            'app/*',
+            'deadlock_api_client/*',
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['app/components/ui/**/*.vue'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['deadlock_api_client'],
+          patterns: ['~/services/*', 'deadlock_api_client/*'],
+        },
+      ],
+    },
+  },
+  {
+    files: ['app/pages/**/*.vue'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['deadlock_api_client'],
+          patterns: ['deadlock_api_client/*'],
+        },
+      ],
     },
   },
 )

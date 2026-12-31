@@ -495,14 +495,20 @@ function updateSplitFromClient(clientX: number, clientY: number) {
 }
 
 function handlePointerMove(event: PointerEvent) {
+  if (reducedMotion.value)
+    return
   updateSplitFromClient(event.clientX, event.clientY)
 }
 
 function handlePointerDown(event: PointerEvent) {
+  if (reducedMotion.value)
+    return
   updateSplitFromClient(event.clientX, event.clientY)
 }
 
 function handlePointerLeave() {
+  if (reducedMotion.value)
+    return
   targetNx = 0
   targetNy = 0
   startLoop()
@@ -585,7 +591,7 @@ onBeforeUnmount(() => {
     <!-- MINIMAL FOREGROUND OVERLAY -->
     <div class="patron-footer">
       <h1 id="error-page-title" class="patron-footer__title">
-        {{ title }}
+        <span class="sr-only">Ошибка {{ statusCode }}: </span>{{ title }}
       </h1>
       <div class="patron-footer__actions">
         <slot name="actions" />
@@ -600,6 +606,7 @@ onBeforeUnmount(() => {
   --py: 0;
 
   position: relative;
+  isolation: isolate;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -609,7 +616,6 @@ onBeforeUnmount(() => {
   min-height: 100dvh;
   overflow: hidden;
   background: var(--color-bg-inset);
-  user-select: none;
 
   &__canvas {
     position: absolute;
@@ -626,6 +632,7 @@ onBeforeUnmount(() => {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  user-select: none;
 
   &--amber {
     z-index: 1;
@@ -813,7 +820,6 @@ onBeforeUnmount(() => {
   &__title {
     @include type-page-title;
 
-    font-size: var(--text-xl);
     text-shadow: 2px 2px 0 var(--color-ink-shadow);
   }
 

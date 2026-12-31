@@ -19,15 +19,11 @@ const {
   remove: removeRecentPlayer,
 } = useRecentPlayers()
 
-const activePlayerQuery = ref(
-  typeof route.query.q === 'string'
-    ? route.query.q.trim()
-    : '',
-)
+const activePlayerQuery = ref('')
 const searchResults = shallowRef<PlayerSearchResult[]>([])
 const searchLoading = ref(false)
 const searchError = ref<string | null>(null)
-const hasActiveSearch = ref(activePlayerQuery.value.length >= 2)
+const hasActiveSearch = ref(false)
 
 let searchAbortController: AbortController | null = null
 let searchSeq = 0

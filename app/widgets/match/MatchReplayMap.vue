@@ -152,6 +152,29 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
   }
   return shapes
 })
+
+const positionedRecentKills = computed(() => {
+  const placed: Array<{ x: number, y: number }> = []
+  const minDist = 0.085
+
+  return props.recentKills.map((item) => {
+    let x = item.event.xNorm ?? 0.5
+    let y = item.event.yNorm ?? 0.5
+
+    for (let attempt = 1; attempt <= 12; attempt += 1) {
+      const collides = placed.some(p => Math.hypot(p.x - x, p.y - y) < minDist)
+      if (!collides)
+        break
+      const angle = (attempt - 1) * (Math.PI / 3)
+      const ring = Math.ceil(attempt / 6) * minDist
+      x = Math.max(0.08, Math.min(0.92, (item.event.xNorm ?? 0.5) + Math.cos(angle) * ring))
+      y = Math.max(0.08, Math.min(0.92, (item.event.yNorm ?? 0.5) + Math.sin(angle) * ring))
+    }
+
+    placed.push({ x, y })
+    return { item, xNorm: x, yNorm: y }
+  })
+})
 </script>
 
 <template>
@@ -268,22 +291,22 @@ const renderedObjectives = computed<RenderedObjectiveShape[]>(() => {
 
       <div v-else class="replay-map-tokens">
         <div
-          v-for="item in recentKills"
-          :key="`fb-${item.event.id}`"
+          v-for="pin in positionedRecentKills"
+          :key="`fb-${pin.item.event.id}`"
           class="map-token-anchor"
-          :style="{ transform: `translate3d(${(item.event.xNorm ?? 0.5) * 100}%, ${(item.event.yNorm ?? 0.5) * 100}%, 0)` }"
+          :style="{ transform: `translate3d(${pin.xNorm * 100}%, ${pin.yNorm * 100}%, 0)` }"
         >
           <button
             type="button"
             class="map-token map-token--dead"
-            :class="item.event.team === 0 ? 'map-token--sapphire' : 'map-token--amber'"
-            :title="`${formatDuration(item.event.timeS)}: ${item.event.label}`"
-            :aria-label="item.event.label"
-            @click="item.event.targetAccountId && emit('selectPlayer', item.event.targetAccountId)"
+            :class="pin.item.event.team === 0 ? 'map-token--sapphire' : 'map-token--amber'"
+            :title="`${formatDuration(pin.item.event.timeS)}: ${pin.item.event.label}`"
+            :aria-label="pin.item.event.label"
+            @click="pin.item.event.targetAccountId && emit('selectPlayer', pin.item.event.targetAccountId)"
           >
             <img
-              v-if="item.target?.hero.smallImage || item.target?.hero.cardImage"
-              :src="item.target?.hero.smallImage || item.target?.hero.cardImage"
+              v-if="pin.item.target?.hero.smallImage || pin.item.target?.hero.cardImage"
+              :src="pin.item.target?.hero.smallImage || pin.item.target?.hero.cardImage"
               alt=""
               aria-hidden="true"
               width="24"

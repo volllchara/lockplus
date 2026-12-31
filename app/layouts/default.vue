@@ -263,6 +263,8 @@ const route = useRoute()
     display: inline-flex;
     align-items: center;
     gap: var(--space-3xs);
+    min-height: 24px;
+    padding-block: var(--space-3xs);
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
     font-weight: 500;

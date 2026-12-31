@@ -567,6 +567,9 @@ const liveTeamTotals = computed(() => {
   }
 
   &__actor {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
     padding: 0;
     background: transparent;
     border: 0;

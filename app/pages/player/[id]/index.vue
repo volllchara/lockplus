@@ -184,6 +184,7 @@ useHead(() => ({
     <UiState
       v-else-if="profileError"
       kind="error"
+      heading-tag="h1"
       title="Не удалось загрузить профиль игрока"
       :description="profileError"
     >

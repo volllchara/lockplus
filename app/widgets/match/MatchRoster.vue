@@ -723,9 +723,12 @@ function handleSelect(accountId: number) {
 
 .match-roster-player {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-areas:
+    'portrait identity'
+    'portrait stats';
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-2xs) var(--space-sm);
   flex: 1 1 auto;
   min-width: 0;
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
@@ -736,7 +739,14 @@ function handleSelect(accountId: number) {
 
   @include focus-ring;
 
+  @include bp-sm {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas: 'portrait identity stats';
+    gap: var(--space-sm);
+  }
+
   &__portrait {
+    grid-area: portrait;
     display: grid;
     place-items: center;
     width: 40px;
@@ -763,6 +773,7 @@ function handleSelect(accountId: number) {
   }
 
   &__identity {
+    grid-area: identity;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -812,10 +823,17 @@ function handleSelect(accountId: number) {
   }
 
   &__stats {
+    grid-area: stats;
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs) var(--space-sm);
+
+    @include bp-sm {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
   }
 
   &__kda {
