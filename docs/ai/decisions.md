@@ -314,3 +314,43 @@ A comprehensive mathematical, Deadlock-mechanics, API, and UX audit (`docs/ai/au
 
 - Positive: Accurate, resilient analytics across Normal, Street Brawl, and seasonal/Broker events; fair ratings across all hero roles; diverse counter-aware builds; personalized, non-repetitive coaching with lower cognitive load; ~50% lower ClickHouse cost on `playerStatsMetrics`.
 - Trade-offs / Risks: Touching core scoring formulas requires recalibrating and expanding unit tests across `tests/analyzer/` and `tests/utils/`; adding `heroCountersStats` adds 1 globally cached per-rank/patch ClickHouse query (guarded by `withClickhouseSlot`, TTL cache, and graceful fallback to bucket-weighted baseline).
+
+
+---
+
+## ADR-0009: Unified Match & Player Search with Autocomplete, Brief Player Profile Route (`/player/[id]`), and Focused Rank Display
+
+- **Date**: 2026-12-31
+- **Status**: proposed
+- **Scope**: `shared/types/deadlock.ts`, `shared/analyzer/ranks.ts`, `shared/analyzer/player-summary.ts`, `shared/utils/search-query.ts`, `app/services/deadlock/{api,match,orchestrator,player}.ts`, `app/composables/useRecentPlayers.ts`, `app/components/RankBadge.vue`, `app/components/ui/{Input,State}.vue`, `app/pages/{index,match/[id]/index,player/[id]/index}.vue`, `app/widgets/{match,player}/*`
+- **Supersedes**: none
+
+### Context
+
+`LOCK+` previously supported lookup only by numeric Match ID, exposed only a single overall match average rank in the `/match/[id]` header, and dropped per-player ranks from `MatchRosterPlayer` and `MatchBuildAnalysis.player`. Players need one unified search bar for Match IDs, Steam nicknames, SteamID3/SteamID64, and Steam profile URLs with live autocomplete and recent player history, a concise player profile card with rank and paginated match history, and clean rank visibility inside `/match/[id]`.
+
+### Decision
+
+1. **Unified Single-Input Search with WAI-ARIA Combobox Autocomplete & Recent History**:
+   - `MatchSearchForm.vue` MUST use a single unified input (no mode toggle) accepting Match IDs, Steam nicknames, SteamID3/SteamID64, and `steamcommunity.com/profiles/...` URLs.
+   - Live autocomplete (`250ms` debounce, `AbortController`, `BoundedTtlCache`, `CancellableInFlightMap`) MUST show an explicit `"Открыть матч #ID"` action above player candidates when a 5-14 digit numeric ID is entered, resolving ambiguity between Match IDs and SteamID3 without an extra toggle.
+   - Search and autocomplete MUST call non-ClickHouse `SteamApi.steamSearch` (with automatic `minMatchesPlayedLast30d: 0` fallback) and `SteamApi.steam`, without attaching miniature rank badges in search rows or recent player chips.
+   - Recently searched/opened players MUST persist in a sanitized cookie (`useRecentPlayers`, max 5 entries) alongside `useRecentMatches`.
+2. **Concise Player Card Route (`/player/[id]`) with 20-Game Performance Rating, Recent Teammates, and URL-Synced Paginated History**:
+   - Selecting a player navigates to `/player/[id]`, displaying `PlayerProfileCard.vue` (avatar, Steam link, prominent `RankBadge` seal without raw Valve server cluster names like `DPKT-STOCKHOLM`, 3 KPI `UiStat` cards, and clickable top heroes), a 2-column insights row (`PlayerPerformanceCard.vue` + `PlayerTeammatesCard.vue`), and `PlayerRecentMatches.vue`.
+   - `PlayerPerformanceCard.vue` evaluates the player's last `<= 20` non-Brawl matches via `shared/analyzer/player-performance.ts`, reusing `fetchHeroRoleBenchmarks` (globally 2h-cached) and a single `minMatchId`-scoped `playerHeroStats` call across 4 hero-calibrated pillars (`economy`, `combat`, `objectives`, `survival`) plus Empirical-Bayes smoothed WR and Valve Top-3 MVP rate mapped onto the same `1..99` / `S+..F` scale as `match-ratings.ts` (degrading cleanly to form-only stats when benchmarks are unavailable).
+   - `PlayerTeammatesCard.vue` displays top frequent teammates from `PlayersApi.mateStats` (90-day window, `minMatchesPlayed: 2`, with all-time fallback and batched `SteamApi.steam` profile lookup) linking directly to each teammate's `/player/[id]` card.
+   - `PlayerRecentMatches.vue` MUST provide instant client-side mode (`UiSegmented`) and hero (`UiSelect`) filtering plus URL-synced pagination (`15` matches/page, `?mode=...&hero=...&page=...`), keeping rows clean without per-row miniature lobby rank badges or extra `bulkMetadata` ClickHouse queries.
+3. **Unified `RankBadge` & Match Rank Enrichments**:
+   - All rank displays across the app MUST reuse `app/components/RankBadge.vue` (`inline` / `tag` / `seal`, `xs..lg`) backed by local `/game-assets/ranks/` WebP assets inside `--color-art-well`.
+   - `fetchNormalizedMatch` MUST enrich the 12 match players in parallel with `PlayersApi.rankBatch` (non-ClickHouse) alongside `SteamApi.steam`, exposing per-player ranks (`rankSource: 'match' | 'current'`), per-team median ranks (`teamRanks`), and lobby rank spread (`rankRange`) inside `/match/[id]` without altering `match.averageBadge` analytics calibration.
+
+### Alternatives Considered
+
+- **Option A (Explicit `Матч | Игрок` segmented toggle + ranks in search and match history rows)**: rejected after UI review because switching modes adds friction and miniature rank badges in search/history rows create visual clutter.
+- **Option B (Selected - Unified single-input search + clean `/player/[id]` card + focused ranks on player card & inside `/match/[id]`)**: zero ClickHouse reads during search and pagination, cleaner scannable rows, and clear rank hierarchy.
+
+### Consequences
+
+- Positive: Single frictionless search input for matches and players, zero extra `rankBatch`/`bulkMetadata` requests during search and history browsing, prominent readable rank on `/player/[id]`, and full lobby/team/player rank visibility inside `/match/[id]`.
+- Trade-offs / Risks: Static SPA hosting requires the same SPA fallback for `/player/[id]` as `/match/[id]`; unranked/private accounts degrade gracefully to `Obscurus` ("Без ранга") and empty history states.

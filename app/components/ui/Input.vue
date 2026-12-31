@@ -14,6 +14,11 @@ const props = withDefaults(
     disabled?: boolean
     size?: 'md' | 'lg'
     tabular?: boolean
+    role?: string
+    ariaExpanded?: boolean
+    ariaControls?: string
+    ariaActiveDescendant?: string
+    ariaAutocomplete?: 'none' | 'inline' | 'list' | 'both'
   }>(),
   {
     id: undefined,
@@ -29,8 +34,19 @@ const props = withDefaults(
     disabled: false,
     size: 'md',
     tabular: false,
+    role: undefined,
+    ariaExpanded: undefined,
+    ariaControls: undefined,
+    ariaActiveDescendant: undefined,
+    ariaAutocomplete: undefined,
   },
 )
+
+const emit = defineEmits<{
+  focus: [event: FocusEvent]
+  blur: [event: FocusEvent]
+  keydown: [event: KeyboardEvent]
+}>()
 
 const model = defineModel<string>({ default: '' })
 
@@ -80,9 +96,21 @@ const ariaDescribedBy = computed(() => {
         :autocomplete="autocomplete"
         :placeholder="placeholder"
         :disabled="disabled"
+        :role="role"
         :aria-invalid="isInvalid"
         :aria-describedby="ariaDescribedBy"
+        :aria-expanded="ariaExpanded"
+        :aria-controls="ariaControls"
+        :aria-activedescendant="ariaActiveDescendant"
+        :aria-autocomplete="ariaAutocomplete"
+        @focus="emit('focus', $event)"
+        @blur="emit('blur', $event)"
+        @keydown="emit('keydown', $event)"
       >
+
+      <span v-if="$slots.trailing" class="ui-input__trailing">
+        <slot name="trailing" />
+      </span>
     </div>
 
     <p v-if="error" :id="errorId" class="ui-input__error" role="alert">
@@ -146,6 +174,15 @@ const ariaDescribedBy = computed(() => {
     padding-left: var(--space-sm);
     color: var(--color-text-muted);
     pointer-events: none;
+  }
+
+  &__trailing {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding-right: var(--space-xs);
+    color: var(--color-text-muted);
+    flex-shrink: 0;
   }
 
   &__control {

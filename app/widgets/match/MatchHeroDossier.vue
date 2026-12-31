@@ -3,7 +3,7 @@ import type {
   MatchBuildAnalysis,
   PlayerPerformanceRating,
 } from '~~/shared/types/deadlock'
-import { ChefHat } from '@lucide/vue'
+import { ArrowUpRight, ChefHat } from '@lucide/vue'
 import {
   formatRoleLabel,
   formatSoulsExact,
@@ -53,6 +53,15 @@ const archetypeSummary = computed(() => {
   }
   const arch = archLabels[props.analysis.threatProfile.context.playerArchetype] ?? 'Гибрид'
   return `Архетип: ${arch} (W ${wPct}% / V ${vPct}% / S ${sPct}%)`
+})
+
+const playerRankTitle = computed(() => {
+  const rank = props.analysis.player.rank
+  if (!rank)
+    return undefined
+  return props.analysis.player.rankSource === 'current'
+    ? `Текущий ранг игрока: ${rank.label}`
+    : `Ранг игрока в этом матче: ${rank.label}`
 })
 
 const rankSampleSub = computed(() => {
@@ -110,12 +119,24 @@ const rankSampleSub = computed(() => {
             {{ analysis.player.hero.name }}
           </component>
 
-          <p class="match-hero-dossier__persona" :title="analysis.player.personaName">
-            {{ analysis.player.personaName }}
-          </p>
+          <NuxtLink
+            class="match-hero-dossier__persona-link"
+            :to="`/player/${analysis.player.accountId}`"
+            :title="`Открыть карточку игрока ${analysis.player.personaName}`"
+          >
+            <span class="match-hero-dossier__persona">{{ analysis.player.personaName }}</span>
+            <ArrowUpRight class="match-hero-dossier__persona-arrow" :size="12" :stroke-width="2" aria-hidden="true" />
+          </NuxtLink>
 
           <div class="match-hero-dossier__faction">
             <TeamLogo :team="analysis.player.team" size="xs" />
+            <RankBadge
+              v-if="analysis.player.rank"
+              :rank="analysis.player.rank"
+              size="xs"
+              variant="tag"
+              :title="playerRankTitle"
+            />
           </div>
         </div>
       </div>
@@ -323,11 +344,31 @@ const rankSampleSub = computed(() => {
     color: var(--color-text-primary);
   }
 
+  &__persona-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    color: var(--color-text-muted);
+    border-radius: var(--radius-xs);
+    transition: color var(--transition-fast);
+
+    @include focus-ring;
+
+    &:hover {
+      color: var(--color-brass-text);
+    }
+  }
+
   &__persona {
     font-size: var(--text-xs);
-    color: var(--color-text-muted);
+    color: inherit;
 
     @include truncate;
+  }
+
+  &__persona-arrow {
+    flex-shrink: 0;
   }
 
   &__badges {
@@ -338,6 +379,10 @@ const rankSampleSub = computed(() => {
   }
 
   &__faction {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
     margin-top: var(--space-2xs);
   }
 

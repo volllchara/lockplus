@@ -155,7 +155,7 @@ function extractHttpErrorInfo(err: unknown): { status: number, retryAfter: strin
   return { status: 502, retryAfter: null, isNetworkError: false }
 }
 
-function toDeadlockError(err: unknown): never {
+function toDeadlockError(err: unknown, notFoundMessage?: string): never {
   if (isAbortError(err) || err instanceof DeadlockClientError)
     throw err
 
@@ -167,7 +167,7 @@ function toDeadlockError(err: unknown): never {
   if (status === 404) {
     throw new DeadlockClientError(
       404,
-      'Матч с таким ID не найден или ещё не проиндексирован в Deadlock API.',
+      notFoundMessage ?? 'Матч с таким ID не найден или ещё не проиндексирован в Deadlock API.',
     )
   }
   if (status === 429) {
@@ -197,12 +197,15 @@ function toDeadlockError(err: unknown): never {
   )
 }
 
-export async function runApiCall<T>(call: () => Promise<{ data: T }>): Promise<T> {
+export async function runApiCall<T>(
+  call: () => Promise<{ data: T }>,
+  options?: { notFoundMessage?: string },
+): Promise<T> {
   try {
     const response = await call()
     return response.data
   }
   catch (err: unknown) {
-    toDeadlockError(err)
+    toDeadlockError(err, options?.notFoundMessage)
   }
 }

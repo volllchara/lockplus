@@ -2,7 +2,9 @@ import type { RankTierInfo } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
 import {
   buildRankFilterOptions,
+  compareBadges,
   computeMedianBadge,
+  computeRankRange,
   DEFAULT_RANK_COLOR,
   quantizeBadgeToTier,
   RANK_FILTER_PRESETS,
@@ -83,5 +85,22 @@ describe('ranks helpers (ranks.ts)', () => {
     expect(quantizeBadgeToTier(116)).toBe(111)
     expect(quantizeBadgeToTier(5)).toBe(11)
     expect(quantizeBadgeToTier(0)).toBe(71)
+  })
+
+  it('compares badges in base-6 ordinal order with invalid badges sorted lowest', () => {
+    expect(compareBadges(null, undefined)).toBe(0)
+    expect(compareBadges(null, 11)).toBeLessThan(0)
+    expect(compareBadges(71, null)).toBeGreaterThan(0)
+    expect(compareBadges(76, 81)).toBe(-1)
+    expect(compareBadges(92, 85)).toBeGreaterThan(0)
+  })
+
+  it('computes lobby rank range ignoring missing badges and collapsing equal ranks', () => {
+    expect(computeRankRange([null, 73])).toBeNull()
+    expect(computeRankRange([73, 73, null])).toBeNull()
+    expect(computeRankRange([84, 62, null, 75, 0])).toEqual({
+      minBadge: 62,
+      maxBadge: 84,
+    })
   })
 })

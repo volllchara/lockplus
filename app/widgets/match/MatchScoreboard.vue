@@ -6,6 +6,7 @@ import type {
   PlayerVerdictTag,
 } from '~~/shared/types/deadlock'
 import { ArrowDown, ArrowUp, ChefHat } from '@lucide/vue'
+import { compareBadges } from '~~/shared/analyzer/ranks'
 import {
   formatDurationShort,
   formatRoleLabel,
@@ -268,6 +269,16 @@ const groupColumns = computed<ColumnDef[]>(() => {
   return objCols
 })
 
+const hasAnyRank = computed(() => rows.value.some(r => Boolean(r.player.rank)))
+
+function formatPlayerRankTooltip(player: MatchRosterPlayer): string {
+  if (!player.rank)
+    return ''
+  return player.rankSource === 'current'
+    ? `Текущий ранг игрока: ${player.rank.label}`
+    : `Ранг в матче: ${player.rank.label}`
+}
+
 const sortedRows = computed(() => {
   const key = sortKey.value
   const dir = sortDir.value === 'desc'
@@ -276,6 +287,9 @@ const sortedRows = computed(() => {
   const col = groupColumns.value.find(c => c.key === key)
 
   return [...rows.value].sort((a, b) => {
+    if (key === 'rank')
+      return compareBadges(a.player.rank?.badge, b.player.rank?.badge) * dir
+
     let va = a.rating.score
     let vb = b.rating.score
     if (key === 'kda') {
@@ -291,7 +305,7 @@ const sortedRows = computed(() => {
 })
 
 watch(activeGroup, () => {
-  if (sortKey.value === 'score' || sortKey.value === 'kda')
+  if (sortKey.value === 'score' || sortKey.value === 'kda' || sortKey.value === 'rank')
     return
   if (!groupColumns.value.some(c => c.key === sortKey.value)) {
     sortKey.value = 'score'
@@ -354,6 +368,13 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
           <tr>
             <th scope="col" class="scoreboard-table__th scoreboard-table__th--hero">
               Герой и фракция
+            </th>
+            <th v-if="hasAnyRank" scope="col" class="scoreboard-table__th" :aria-sort="ariaSortFor('rank')">
+              <button type="button" class="scoreboard-sort" @click="toggleSort('rank')">
+                Ранг
+                <ArrowDown v-if="sortKey === 'rank' && sortDir === 'desc'" :size="12" aria-hidden="true" />
+                <ArrowUp v-else-if="sortKey === 'rank' && sortDir === 'asc'" :size="12" aria-hidden="true" />
+              </button>
             </th>
             <th scope="col" class="scoreboard-table__th" :aria-sort="ariaSortFor('score')">
               <button type="button" class="scoreboard-sort" @click="toggleSort('score')">
@@ -427,6 +448,17 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
                   </span>
                 </span>
               </button>
+            </td>
+
+            <td v-if="hasAnyRank" class="scoreboard-cell scoreboard-cell--rank">
+              <RankBadge
+                v-if="row.player.rank"
+                :rank="row.player.rank"
+                size="xs"
+                variant="inline"
+                :title="formatPlayerRankTooltip(row.player)"
+              />
+              <span v-else class="scoreboard-cell__empty">-</span>
             </td>
 
             <td class="scoreboard-cell scoreboard-cell--grade">
@@ -612,6 +644,10 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
 
   &--num {
     text-align: right;
+  }
+
+  &__empty {
+    color: var(--color-text-muted);
   }
 }
 

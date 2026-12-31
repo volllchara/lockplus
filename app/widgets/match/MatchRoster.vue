@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { MatchRosterPlayer, PlayerPerformanceRating, PlayerRatingPillarKey } from '~~/shared/types/deadlock'
+import type {
+  MatchRosterPlayer,
+  PlayerPerformanceRating,
+  PlayerRatingPillarKey,
+  ResolvedBadgeInfo,
+} from '~~/shared/types/deadlock'
 import { ChefHat, ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
 import {
   formatPillarLabel,
@@ -18,12 +23,14 @@ const props = withDefaults(
     winningTeam: 0 | 1
     selectedAccountId: number | null
     ratings?: PlayerPerformanceRating[]
+    teamRanks?: [ResolvedBadgeInfo | null, ResolvedBadgeInfo | null]
     loadingAccountId?: number | null
     compact?: boolean
     embedded?: boolean
   }>(),
   {
     ratings: () => [],
+    teamRanks: () => [null, null],
     loadingAccountId: null,
     compact: false,
     embedded: false,
@@ -101,15 +108,25 @@ const teams = computed(() => [
     id: 0 as const,
     name: formatTeamName(0),
     mod: 'amber' as const,
+    rank: props.teamRanks?.[0] ?? null,
     entries: buildTeamEntries(0),
   },
   {
     id: 1 as const,
     name: formatTeamName(1),
     mod: 'sapphire' as const,
+    rank: props.teamRanks?.[1] ?? null,
     entries: buildTeamEntries(1),
   },
 ])
+
+function formatPlayerRankTooltip(player: MatchRosterPlayer): string {
+  if (!player.rank)
+    return ''
+  return player.rankSource === 'current'
+    ? `Текущий ранг игрока: ${player.rank.label}`
+    : `Ранг в матче: ${player.rank.label}`
+}
 
 function handleSelect(accountId: number) {
   emit('select', accountId)
@@ -160,7 +177,7 @@ function handleSelect(accountId: number) {
                 class="match-roster-pill"
                 :class="{ 'match-roster-pill--selected': selectedAccountId === entry.player.accountId }"
                 :aria-pressed="selectedAccountId === entry.player.accountId"
-                :title="`${entry.player.hero.name} (${entry.player.personaName}) · ${entry.player.kills}/${entry.player.deaths}/${entry.player.assists}${entry.rating ? ` · ${entry.rating.grade} (${entry.rating.score})` : ''}`"
+                :title="`${entry.player.hero.name} (${entry.player.personaName})${entry.player.rank ? ` · ${entry.player.rank.label}` : ''} · ${entry.player.kills}/${entry.player.deaths}/${entry.player.assists}${entry.rating ? ` · ${entry.rating.grade} (${entry.rating.score})` : ''}`"
                 @click="handleSelect(entry.player.accountId)"
               >
                 <span class="match-roster-pill__portrait">
@@ -230,12 +247,21 @@ function handleSelect(accountId: number) {
               <TeamLogo :team="team.id" size="md" decorative />
               <span class="sr-only">{{ team.name }}</span>
             </h3>
-            <UiBadge
-              :variant="winningTeam === team.id ? 'stamp' : 'tag'"
-              :tone="winningTeam === team.id ? 'accent' : 'neutral'"
-            >
-              {{ winningTeam === team.id ? 'Победа' : 'Поражение' }}
-            </UiBadge>
+            <div class="match-roster-team__meta">
+              <RankBadge
+                v-if="team.rank"
+                :rank="team.rank"
+                size="xs"
+                variant="tag"
+                :title="`Средний ранг команды: ${team.rank.label}`"
+              />
+              <UiBadge
+                :variant="winningTeam === team.id ? 'stamp' : 'tag'"
+                :tone="winningTeam === team.id ? 'accent' : 'neutral'"
+              >
+                {{ winningTeam === team.id ? 'Победа' : 'Поражение' }}
+              </UiBadge>
+            </div>
           </header>
 
           <ul class="match-roster-team__list">
@@ -304,7 +330,17 @@ function handleSelect(accountId: number) {
                       {{ loadingAccountId === entry.player.accountId ? 'Анализ...' : 'Выбран' }}
                     </UiBadge>
                   </span>
-                  <span class="match-roster-player__persona" :title="entry.player.personaName">{{ entry.player.personaName }}</span>
+                  <span class="match-roster-player__meta">
+                    <span class="match-roster-player__persona" :title="entry.player.personaName">{{ entry.player.personaName }}</span>
+                    <RankBadge
+                      v-if="entry.player.rank"
+                      class="match-roster-player__rank"
+                      :rank="entry.player.rank"
+                      size="xs"
+                      variant="inline"
+                      :title="formatPlayerRankTooltip(entry.player)"
+                    />
+                  </span>
                   <span
                     v-if="entry.rating?.isRuiner && entry.rating.ruinReasons[0]"
                     class="match-roster-player__ruin-note"
@@ -627,12 +663,20 @@ function handleSelect(accountId: number) {
 
   &__header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-sm);
+    gap: var(--space-xs) var(--space-sm);
     margin-bottom: var(--space-sm);
     padding-bottom: var(--space-sm);
     border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  &__meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
   }
 
   &__name {
@@ -738,11 +782,25 @@ function handleSelect(accountId: number) {
     @include truncate;
   }
 
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--space-xs);
+    min-width: 0;
+  }
+
   &__persona {
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+    min-width: 0;
+    flex: 0 1 auto;
 
     @include truncate;
+  }
+
+  &__rank {
+    flex-shrink: 0;
   }
 
   &__ruin-note {

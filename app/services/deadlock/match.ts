@@ -23,6 +23,7 @@ import {
 } from '~~/shared/analyzer/match-normalizer'
 import { computeMedianBadge } from '~~/shared/analyzer/ranks'
 import { isAbortError } from '~~/shared/utils/abort'
+import { sanitizeHttpsImageUrl } from '~~/shared/utils/search-query'
 import { DeadlockClientError, getApiClients, parsePositiveSafeInt, runApiCall } from './api'
 import { BoundedTtlCache } from './cache'
 import { CancellableInFlightMap } from './concurrency'
@@ -95,11 +96,38 @@ async function fetchSteamProfilesSafe(
     const clients = getApiClients()
     const profiles = await runApiCall(() => clients.steam.steam({ accountIds }, { signal }))
     for (const p of profiles) {
-      if (p.personaname) {
+      const name = p.personaname?.trim() || ''
+      const avatar = sanitizeHttpsImageUrl(p.avatarmedium || p.avatar)
+      if (name || avatar) {
         map.set(p.account_id, {
-          name: p.personaname,
-          avatar: p.avatarmedium || p.avatar || null,
+          name,
+          avatar,
         })
+      }
+    }
+    return { map, failed: false }
+  }
+  catch (err: unknown) {
+    if (isAbortError(err))
+      throw err
+    return { map, failed: true }
+  }
+}
+
+async function fetchPlayerRanksSafe(
+  accountIds: number[],
+  signal?: AbortSignal,
+): Promise<{ map: Map<number, number>, failed: boolean }> {
+  const map = new Map<number, number>()
+  if (accountIds.length === 0)
+    return { map, failed: false }
+
+  try {
+    const clients = getApiClients()
+    const ranks = await runApiCall(() => clients.players.rankBatch({ accountIds }, { signal }))
+    for (const r of ranks) {
+      if (typeof r.badge === 'number' && r.badge >= 11) {
+        map.set(r.account_id, r.badge)
       }
     }
     return { map, failed: false }
@@ -115,6 +143,7 @@ function normalizeMatchPlayer(
   p: MatchMetadataPlayer,
   index: number,
   profileMap: Map<number, { name: string, avatar: string | null }>,
+  currentRankMap: Map<number, number>,
   customStatNames: Map<number, string>,
 ): MatchPlayer {
   const lastStat = p.stats && p.stats.length > 0
@@ -125,6 +154,7 @@ function normalizeMatchPlayer(
   const rankBadge = typeof rankRaw === 'number' && rankRaw >= 11
     ? rankRaw
     : null
+  const currentRankBadge = currentRankMap.get(p.account_id) ?? null
   const { items, abilityOrder } = normalizePlayerItemsAndAbilities(p.items)
   const statSnapshots = normalizePlayerStatSnapshots(p.stats)
   const deathDetails = normalizePlayerDeaths(p.death_details)
@@ -136,7 +166,7 @@ function normalizeMatchPlayer(
 
   return {
     accountId: p.account_id,
-    personaName: profile?.name ?? `Игрок #${p.player_slot ?? index + 1}`,
+    personaName: profile?.name || `Игрок #${p.player_slot ?? index + 1}`,
     avatarUrl: profile?.avatar ?? null,
     playerSlot: p.player_slot ?? index + 1,
     team: p.team === 1
@@ -152,6 +182,7 @@ function normalizeMatchPlayer(
     assignedLane: p.assigned_lane ?? 0,
     level: p.level ?? lastStat?.level ?? 1,
     rankBadge,
+    currentRankBadge,
     abandonMatchTimeS,
     items,
     abilityOrder: abilityOrder.length > 0
@@ -200,6 +231,27 @@ function resolveMatchAverageBadge(info: MatchMetadataInfo, players: MatchPlayer[
   return playerMedianBadge ?? matchAverageBadge ?? teamMedianBadge ?? fallbackPlayerMedian
 }
 
+function resolveTeamAverageBadges(
+  info: MatchMetadataInfo,
+  players: MatchPlayer[],
+): [number | null, number | null] {
+  const resolveForTeam = (team: 0 | 1, deprecatedBadge?: number): number | null => {
+    const teamPlayers = players.filter(p => p.team === team)
+    const matchBadges = teamPlayers.map(p => p.rankBadge)
+    const fromMatch = computeMedianBadge(matchBadges)
+    if (fromMatch !== null)
+      return fromMatch
+    if (typeof deprecatedBadge === 'number' && deprecatedBadge >= 11)
+      return deprecatedBadge
+    return computeMedianBadge(teamPlayers.map(p => p.currentRankBadge))
+  }
+
+  return [
+    resolveForTeam(0, info.average_badge_team0),
+    resolveForTeam(1, info.average_badge_team1),
+  ]
+}
+
 export async function fetchNormalizedMatch(
   rawId: string,
   signal?: AbortSignal,
@@ -229,16 +281,20 @@ export async function fetchNormalizedMatch(
       }
 
       const accountIds = info.players.map(p => p.account_id).filter(id => id > 0)
-      const { map: profileMap, failed: steamLookupFailed } = await fetchSteamProfilesSafe(
-        accountIds,
-        upstreamSignal,
-      )
+      const [
+        { map: profileMap, failed: steamLookupFailed },
+        { map: currentRankMap, failed: rankLookupFailed },
+      ] = await Promise.all([
+        fetchSteamProfilesSafe(accountIds, upstreamSignal),
+        fetchPlayerRanksSafe(accountIds, upstreamSignal),
+      ])
       const customStatNames = buildCustomStatNameMap(info.custom_user_stats)
       const players = info.players.map((p, index) =>
-        normalizeMatchPlayer(p, index, profileMap, customStatNames),
+        normalizeMatchPlayer(p, index, profileMap, currentRankMap, customStatNames),
       )
 
       const averageBadge = resolveMatchAverageBadge(info, players)
+      const teamAverageBadges = resolveTeamAverageBadges(info, players)
       const { objectives, unlockedSlotsByTeam, walkerUnlockTimesByTeam } = normalizeObjectivesAndFlexSlots(info.objectives)
       const midBoss = normalizeMidBossEvents(info.mid_boss)
       const durationS = info.duration_s ?? 1800
@@ -260,6 +316,7 @@ export async function fetchNormalizedMatch(
         gameMode: info.game_mode ?? 1,
         matchMode: info.match_mode ?? 1,
         averageBadge,
+        teamAverageBadges,
         unlockedSlotsByTeam,
         walkerUnlockTimesByTeam,
         objectives: objectives.length > 0
@@ -273,7 +330,7 @@ export async function fetchNormalizedMatch(
         damageMatrix: normalizeDamageMatrix(info.damage_matrix),
       }
 
-      const ttlMs = steamLookupFailed
+      const ttlMs = steamLookupFailed || rankLookupFailed
         ? PARTIAL_MATCH_TTL_MS
         : MATCH_TTL_MS
       matchCache.set(cacheKey, normalized, ttlMs)

@@ -6,7 +6,7 @@ withDefaults(
     description?: string
     headingTag?: 'h1' | 'h2' | 'h3'
     skeletonLines?: number
-    skeletonVariant?: 'lines' | 'overview' | 'workspace' | 'replay'
+    skeletonVariant?: 'lines' | 'overview' | 'workspace' | 'replay' | 'player'
   }>(),
   {
     kind: 'info',
@@ -53,6 +53,20 @@ withDefaults(
         <div class="ui-state__replay-grid">
           <span class="ui-state__map" />
           <span class="ui-state__feed" />
+        </div>
+      </div>
+
+      <div v-else-if="skeletonVariant === 'player'" class="ui-state__player" aria-hidden="true">
+        <span class="ui-state__player-card" />
+        <div class="ui-state__player-kpis">
+          <span v-for="idx in 3" :key="idx" class="ui-state__player-kpi" />
+        </div>
+        <div class="ui-state__player-insights">
+          <span class="ui-state__player-insight" />
+          <span class="ui-state__player-insight" />
+        </div>
+        <div class="ui-state__player-rows">
+          <span v-for="idx in 6" :key="idx" class="ui-state__player-row" />
         </div>
       </div>
 
@@ -129,6 +143,10 @@ withDefaults(
     min-height: 520px;
   }
 
+  &--skel-player {
+    min-height: 680px;
+  }
+
   &__icon {
     display: inline-flex;
     color: var(--color-brass-text);
@@ -171,7 +189,11 @@ withDefaults(
   &__tabs-row,
   &__transport,
   &__map,
-  &__feed {
+  &__feed,
+  &__player-card,
+  &__player-kpi,
+  &__player-insight,
+  &__player-row {
     display: block;
     border-radius: var(--radius-xs);
     border: var(--border-ink-thin);
@@ -198,11 +220,54 @@ withDefaults(
 
   &__overview,
   &__workspace,
-  &__replay {
+  &__replay,
+  &__player {
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
     flex: 1;
+  }
+
+  &__player-card {
+    height: 112px;
+  }
+
+  &__player-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xs);
+
+    @include bp-sm {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  &__player-kpi {
+    height: 76px;
+  }
+
+  &__player-insights {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-md);
+
+    @include bp-lg {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    }
+  }
+
+  &__player-insight {
+    height: 220px;
+  }
+
+  &__player-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+
+  &__player-row {
+    height: 64px;
   }
 
   &__acts {

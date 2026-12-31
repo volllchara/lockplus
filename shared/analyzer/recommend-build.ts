@@ -389,6 +389,25 @@ function resolveFlowMaxColumn(durationS: number, isBrawlMode: boolean): number {
   return 3
 }
 
+function resolveTargetPlayerRank(
+  targetPlayer: MatchPlayer,
+  ranks: DeadlockCatalog['ranks'],
+): { rank: MatchBuildAnalysis['player']['rank'], rankSource: MatchBuildAnalysis['player']['rankSource'] } {
+  if (targetPlayer.rankBadge !== null) {
+    return {
+      rank: resolveBadgeInfo(targetPlayer.rankBadge, ranks),
+      rankSource: 'match',
+    }
+  }
+  if (targetPlayer.currentRankBadge) {
+    return {
+      rank: resolveBadgeInfo(targetPlayer.currentRankBadge, ranks),
+      rankSource: 'current',
+    }
+  }
+  return { rank: null, rankSource: null }
+}
+
 export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis {
   const tStart = performance.now()
   const {
@@ -707,6 +726,8 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     deaths: targetPlayer.deaths,
   })
 
+  const { rank: playerRank, rankSource: playerRankSource } = resolveTargetPlayerRank(targetPlayer, catalog.ranks)
+
   return {
     matchId: match.matchId,
     durationS: match.durationS,
@@ -725,6 +746,8 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
       deaths: targetPlayer.deaths,
       assists: targetPlayer.assists,
       netWorth: targetPlayer.netWorth,
+      rank: playerRank,
+      rankSource: playerRankSource,
       hero: playerHero,
     },
     enemies,

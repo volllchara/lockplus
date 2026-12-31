@@ -92,7 +92,7 @@ export function resolveBadgeInfo(
   }
 }
 
-function badgeToOrdinal(badge: number): number {
+export function badgeToOrdinal(badge: number): number {
   const rawTier = Math.floor(badge / 10)
   const tier = Math.max(1, Math.min(11, rawTier))
   const rawSub = rawTier > 11
@@ -107,6 +107,47 @@ function ordinalToBadge(ordinal: number): number {
   const tier = Math.floor(safe / 6) + 1
   const sub = (safe % 6) + 1
   return tier * 10 + sub
+}
+
+export function compareBadges(a: number | null | undefined, b: number | null | undefined): number {
+  const aValid = typeof a === 'number' && Number.isFinite(a) && a >= 11
+  const bValid = typeof b === 'number' && Number.isFinite(b) && b >= 11
+  if (!aValid && !bValid)
+    return 0
+  if (!aValid)
+    return -1
+  if (!bValid)
+    return 1
+  return badgeToOrdinal(a) - badgeToOrdinal(b)
+}
+
+export function computeRankRange(
+  badges: Array<number | null | undefined>,
+): { minBadge: number, maxBadge: number } | null {
+  const ordinals = badges
+    .filter((b): b is number => typeof b === 'number' && Number.isFinite(b) && b >= 11)
+    .map(badgeToOrdinal)
+
+  if (ordinals.length < 2)
+    return null
+
+  let minOrd = ordinals[0]!
+  let maxOrd = ordinals[0]!
+  for (let i = 1; i < ordinals.length; i += 1) {
+    const ord = ordinals[i]!
+    if (ord < minOrd)
+      minOrd = ord
+    if (ord > maxOrd)
+      maxOrd = ord
+  }
+
+  if (minOrd === maxOrd)
+    return null
+
+  return {
+    minBadge: ordinalToBadge(minOrd),
+    maxBadge: ordinalToBadge(maxOrd),
+  }
 }
 
 export function computeMedianBadge(badges: Array<number | null | undefined>): number | null {

@@ -1,12 +1,129 @@
 <script setup lang="ts">
-import { History } from '@lucide/vue'
+import type { PlayerSearchResult } from '~~/shared/types/deadlock'
+import { History, Users, X } from '@lucide/vue'
+import { isAbortError } from '~~/shared/utils/abort'
 import { resolveHeroCardImage } from '~~/shared/utils/local-assets'
+import { searchPlayers } from '~/services/deadlock/player'
+import { extractApiError } from '~/utils/formatters'
 
 useHead({
-  title: 'LOCK+ - Анализ матчей Deadlock',
+  title: 'LOCK+ - Анализ матчей и игроков Deadlock',
 })
 
+const route = useRoute()
+const router = useRouter()
 const { recentMatches } = useRecentMatches()
+const {
+  recentPlayers,
+  record: recordRecentPlayer,
+  remove: removeRecentPlayer,
+} = useRecentPlayers()
+
+const activePlayerQuery = ref(
+  typeof route.query.q === 'string'
+    ? route.query.q.trim()
+    : '',
+)
+const searchResults = shallowRef<PlayerSearchResult[]>([])
+const searchLoading = ref(false)
+const searchError = ref<string | null>(null)
+const hasActiveSearch = ref(activePlayerQuery.value.length >= 2)
+
+let searchAbortController: AbortController | null = null
+let searchSeq = 0
+
+function cancelActiveSearch() {
+  if (searchAbortController) {
+    searchAbortController.abort()
+    searchAbortController = null
+  }
+}
+
+async function runPlayerSearch(query: string, syncUrl = true) {
+  const cleaned = query.trim()
+  if (!cleaned)
+    return
+
+  cancelActiveSearch()
+  const seq = ++searchSeq
+  const controller = new AbortController()
+  searchAbortController = controller
+
+  activePlayerQuery.value = cleaned
+  hasActiveSearch.value = true
+  searchLoading.value = true
+  searchError.value = null
+
+  if (syncUrl) {
+    const nextQuery = { ...route.query, q: cleaned }
+    void router.replace({ query: nextQuery })
+  }
+
+  try {
+    const data = await searchPlayers(cleaned, { limit: 8, signal: controller.signal })
+    if (seq !== searchSeq)
+      return
+    searchResults.value = data
+    searchLoading.value = false
+  }
+  catch (err: unknown) {
+    if (seq !== searchSeq || isAbortError(err))
+      return
+    searchResults.value = []
+    searchError.value = extractApiError(err, 'Не удалось выполнить поиск игроков.')
+    searchLoading.value = false
+  }
+  finally {
+    if (searchAbortController === controller)
+      searchAbortController = null
+  }
+}
+
+function resetPlayerSearchState() {
+  cancelActiveSearch()
+  hasActiveSearch.value = false
+  searchLoading.value = false
+  searchError.value = null
+  searchResults.value = []
+  activePlayerQuery.value = ''
+}
+
+function closePlayerSearch() {
+  resetPlayerSearchState()
+
+  if (route.query.q) {
+    const nextQuery = { ...route.query }
+    delete nextQuery.q
+    void router.replace({ query: nextQuery })
+  }
+}
+
+function handleSelectResult(player: PlayerSearchResult) {
+  recordRecentPlayer({
+    accountId: player.accountId,
+    personaName: player.personaName,
+    avatarUrl: player.avatarUrl,
+  })
+}
+
+watch(
+  () => route.query.q,
+  (rawQ) => {
+    const q = typeof rawQ === 'string'
+      ? rawQ.trim()
+      : ''
+    if (q.length >= 2) {
+      if (q !== activePlayerQuery.value || !hasActiveSearch.value)
+        void runPlayerSearch(q, false)
+    }
+    else if (hasActiveSearch.value || activePlayerQuery.value) {
+      resetPlayerSearchState()
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(cancelActiveSearch)
 
 const HERO_STRIPS = [
   {
@@ -41,70 +158,139 @@ const heroStrips = HERO_STRIPS
     src: resolveHeroCardImage(hero.className, ''),
   }))
   .filter(hero => Boolean(hero.src))
+
+const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlayers.value.length > 0)
 </script>
 
 <template>
   <div class="container home-stage">
-    <div class="home-stage__grid">
+    <div class="home-stage__grid" :class="{ 'home-stage__grid--searching': hasActiveSearch }">
       <section class="home-desk" aria-labelledby="hero-heading">
         <div class="home-desk__head">
           <h1 id="hero-heading" class="home-desk__title">
-            Разбор матчей Deadlock
+            Разбор матчей и игроков Deadlock
           </h1>
         </div>
 
         <div class="home-desk__form">
-          <MatchSearchForm />
+          <MatchSearchForm
+            :initial-query="activePlayerQuery"
+            :loading="searchLoading"
+            @search-player="runPlayerSearch($event, true)"
+          />
         </div>
 
-        <nav
-          v-if="recentMatches.length > 0"
-          class="recent-matches"
-          aria-label="Недавние матчи"
-        >
-          <span class="recent-matches__label">
-            <History :size="13" :stroke-width="2.1" aria-hidden="true" />
-            Недавние:
-          </span>
-          <ul class="recent-matches__list">
-            <li v-for="id in recentMatches" :key="id">
-              <NuxtLink class="recent-matches__chip" :to="`/match/${id}`">
-                {{ id }}
-              </NuxtLink>
-            </li>
-          </ul>
-        </nav>
+        <div v-if="hasAnyRecent" class="recent-history">
+          <nav
+            v-if="recentPlayers.length > 0"
+            class="recent-group"
+            aria-label="Недавние игроки"
+          >
+            <span class="recent-group__label">
+              <Users :size="13" :stroke-width="2.1" aria-hidden="true" />
+              Игроки:
+            </span>
+            <ul class="recent-group__list">
+              <li
+                v-for="player in recentPlayers"
+                :key="player.accountId"
+                class="recent-player-chip"
+              >
+                <NuxtLink
+                  class="recent-player-chip__link"
+                  :to="`/player/${player.accountId}`"
+                  :title="`${player.personaName} (#${player.accountId})`"
+                >
+                  <span class="recent-player-chip__avatar">
+                    <img
+                      v-if="player.avatarUrl"
+                      :src="player.avatarUrl"
+                      alt=""
+                      aria-hidden="true"
+                      width="18"
+                      height="18"
+                      loading="lazy"
+                    >
+                    <span v-else class="recent-player-chip__fallback" aria-hidden="true">
+                      {{ player.personaName.slice(0, 1) }}
+                    </span>
+                  </span>
+                  <span class="recent-player-chip__name">{{ player.personaName }}</span>
+                </NuxtLink>
+                <button
+                  type="button"
+                  class="recent-player-chip__remove"
+                  :aria-label="`Убрать ${player.personaName} из недавних`"
+                  @click="removeRecentPlayer(player.accountId)"
+                >
+                  <X :size="11" :stroke-width="2.2" aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+          </nav>
+
+          <nav
+            v-if="recentMatches.length > 0"
+            class="recent-group"
+            aria-label="Недавние матчи"
+          >
+            <span class="recent-group__label">
+              <History :size="13" :stroke-width="2.1" aria-hidden="true" />
+              Матчи:
+            </span>
+            <ul class="recent-group__list">
+              <li v-for="id in recentMatches" :key="id">
+                <NuxtLink class="recent-match-chip" :to="`/match/${id}`">
+                  {{ id }}
+                </NuxtLink>
+              </li>
+            </ul>
+          </nav>
+        </div>
       </section>
 
-      <div class="hero-gallery" aria-hidden="true">
-        <div class="hero-gallery__ritual">
-          <span class="hero-gallery__ring hero-gallery__ring--outer" />
-          <span class="hero-gallery__ring hero-gallery__ring--inner" />
-        </div>
-        <figure
-          v-for="(hero, idx) in heroStrips"
-          :key="hero.name"
-          class="hero-strip"
-          :class="`hero-strip--${idx + 1}`"
-        >
-          <img
-            class="hero-strip__img"
-            :src="hero.src"
-            alt=""
-            width="240"
-            height="420"
-            :style="{ objectPosition: hero.pos }"
-            :loading="idx < 2 ? 'eager' : 'lazy'"
-            :fetchpriority="idx === 0 ? 'high' : undefined"
-            decoding="async"
+      <div class="home-stage__right">
+        <PlayerSearchResults
+          v-if="hasActiveSearch"
+          :query="activePlayerQuery"
+          :results="searchResults"
+          :loading="searchLoading"
+          :error="searchError"
+          @close="closePlayerSearch"
+          @retry="runPlayerSearch(activePlayerQuery, false)"
+          @select="handleSelectResult"
+        />
+
+        <div v-else class="hero-gallery" aria-hidden="true">
+          <div class="hero-gallery__ritual">
+            <span class="hero-gallery__ring hero-gallery__ring--outer" />
+            <span class="hero-gallery__ring hero-gallery__ring--inner" />
+          </div>
+          <figure
+            v-for="(hero, idx) in heroStrips"
+            :key="hero.name"
+            class="hero-strip"
+            :class="`hero-strip--${idx + 1}`"
           >
-          <span class="hero-strip__halftone" />
-          <span class="hero-strip__scrim" />
-          <figcaption class="hero-strip__meta">
-            <span class="hero-strip__index">{{ hero.index }}</span>
-            <span class="hero-strip__name">{{ hero.name }}</span>
-          </figcaption>
-        </figure>
+            <img
+              class="hero-strip__img"
+              :src="hero.src"
+              alt=""
+              width="240"
+              height="420"
+              :style="{ objectPosition: hero.pos }"
+              :loading="idx < 2 ? 'eager' : 'lazy'"
+              :fetchpriority="idx === 0 ? 'high' : undefined"
+              decoding="async"
+            >
+            <span class="hero-strip__halftone" />
+            <span class="hero-strip__scrim" />
+            <figcaption class="hero-strip__meta">
+              <span class="hero-strip__index">{{ hero.index }}</span>
+              <span class="hero-strip__name">{{ hero.name }}</span>
+            </figcaption>
+          </figure>
+        </div>
       </div>
     </div>
   </div>
@@ -122,13 +308,23 @@ const heroStrips = HERO_STRIPS
     margin-inline: auto;
     display: grid;
     grid-template-columns: 1fr;
-    gap: var(--space-sm);
+    gap: var(--space-md);
     align-items: center;
 
     @include bp-md {
       grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
       gap: var(--space-xl);
     }
+
+    &--searching {
+      @include bp-md {
+        align-items: start;
+      }
+    }
+  }
+
+  &__right {
+    min-width: 0;
   }
 }
 
@@ -157,14 +353,20 @@ const heroStrips = HERO_STRIPS
   }
 }
 
-.recent-matches {
+.recent-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+
+  @include dashed-tear-line(top);
+}
+
+.recent-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
-  padding-top: var(--space-sm);
-
-  @include dashed-tear-line(top);
 
   &__label {
     @include eyebrow-label;
@@ -172,6 +374,7 @@ const heroStrips = HERO_STRIPS
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
+    min-width: 78px;
   }
 
   &__list {
@@ -179,25 +382,109 @@ const heroStrips = HERO_STRIPS
     flex-wrap: wrap;
     gap: var(--space-xs);
   }
+}
 
-  &__chip {
-    @include tabular-nums;
-    @include focus-ring;
-    @include tactile-press(var(--shadow-ink-xs), var(--shadow-ink-sm));
+.recent-match-chip {
+  @include tabular-nums;
+  @include focus-ring;
+  @include tactile-press(var(--shadow-ink-xs), var(--shadow-ink-sm));
 
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px var(--space-xs);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  background: var(--color-bg-elevated);
+  border: var(--border-ink-thin);
+  border-left: 3px solid var(--color-border-brass);
+  border-radius: var(--radius-xs);
+
+  &:hover {
+    background: var(--color-bg-hover);
+  }
+}
+
+.recent-player-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  background: var(--color-bg-elevated);
+  border: var(--border-ink-thin);
+  border-left: 3px solid var(--color-border-brass);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-ink-xs);
+  transition: background-color var(--transition-fast);
+
+  &:hover {
+    background: var(--color-bg-hover);
+  }
+
+  &__link {
     display: inline-flex;
     align-items: center;
-    padding: var(--space-2xs) var(--space-xs);
+    gap: var(--space-2xs);
+    padding: 2px var(--space-xs) 2px var(--space-2xs);
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-text-primary);
-    background: var(--color-bg-elevated);
-    border: var(--border-ink-thin);
-    border-left: 3px solid var(--color-border-brass);
     border-radius: var(--radius-xs);
 
+    @include focus-ring;
+  }
+
+  &__avatar {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: var(--color-art-well);
+    border: 1px solid var(--color-border-ink);
+    border-radius: 1px;
+    flex-shrink: 0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__fallback {
+    font-family: var(--font-display);
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    color: var(--color-text-muted);
+    line-height: 1;
+  }
+
+  &__name {
+    max-width: 120px;
+
+    @include truncate;
+  }
+
+  &__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 24px;
+    padding: 0;
+    color: var(--color-text-muted);
+    background: transparent;
+    border: 0;
+    border-left: 1px solid var(--color-border-subtle);
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    transition: color var(--transition-fast);
+
+    @include focus-ring;
+
     &:hover {
-      background: var(--color-bg-hover);
+      color: var(--color-danger-text);
     }
   }
 }

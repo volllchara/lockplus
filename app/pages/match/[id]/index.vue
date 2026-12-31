@@ -377,27 +377,30 @@ useHead(() => ({
           </h1>
         </div>
 
-        <div v-if="roster?.matchRank" class="match-bar__rank-seal">
-          <span v-if="roster.matchRank.imageUrl" class="match-bar__rank-medallion">
-            <img
-              :src="roster.matchRank.imageUrl"
-              alt=""
-              aria-hidden="true"
-              width="20"
-              height="20"
-            >
-          </span>
-          <span class="match-bar__rank-copy">
-            <span class="match-bar__rank-eyebrow">СРЕДНИЙ РАНГ</span>
-            <strong class="match-bar__rank-label">{{ roster.matchRank.label }}</strong>
-          </span>
-        </div>
+        <RankBadge
+          v-if="roster?.matchRank"
+          :rank="roster.matchRank"
+          size="md"
+          variant="seal"
+          :eyebrow="roster.matchRankSource === 'current' ? 'РАНГ ЛОББИ (ТЕКУЩ.)' : 'СРЕДНИЙ РАНГ'"
+          :title="roster.matchRankSource === 'current'
+            ? `Медиана текущих рангов игроков в матче: ${roster.matchRank.label}`
+            : `Средний ранг матча: ${roster.matchRank.label}`"
+        />
       </div>
 
       <dl v-if="roster" class="match-bar__meta">
         <div class="match-bar__meta-item">
           <dt>Режим</dt>
           <dd>{{ formatMatchMode(roster.gameMode, roster.matchMode) }}</dd>
+        </div>
+        <div v-if="roster.rankRange" class="match-bar__meta-item">
+          <dt>Диапазон рангов</dt>
+          <dd class="match-bar__rank-range">
+            <RankBadge :rank="roster.rankRange.min" size="xs" variant="inline" />
+            <span class="match-bar__range-sep" aria-hidden="true">-</span>
+            <RankBadge :rank="roster.rankRange.max" size="xs" variant="inline" />
+          </dd>
         </div>
         <div v-if="matchStartIso" class="match-bar__meta-item">
           <dt>Сыгран</dt>
@@ -475,6 +478,7 @@ useHead(() => ({
             :winning-team="roster.winningTeam"
             :selected-account-id="selectedAccountId"
             :ratings="roster.overview.ratings"
+            :team-ranks="roster.teamRanks"
             embedded
             @select="selectPlayer"
           />
@@ -520,6 +524,7 @@ useHead(() => ({
           :players="roster.players"
           :winning-team="roster.winningTeam"
           :selected-account-id="selectedAccountId"
+          :team-ranks="roster.teamRanks"
           @select="selectPlayer"
         />
 
@@ -726,48 +731,14 @@ useHead(() => ({
     font-variant-numeric: tabular-nums;
   }
 
-  &__rank-seal {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-2xs) var(--space-sm) var(--space-2xs) var(--space-2xs);
-    background: var(--color-bg-elevated);
-    border: var(--border-ink);
-    border-radius: var(--radius-xs);
-    box-shadow: var(--shadow-ink-xs);
+  &__rank-range {
+    gap: var(--space-2xs);
   }
 
-  &__rank-medallion {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    background: var(--color-art-well);
-    border: 1px solid var(--color-border-ink);
-    border-radius: var(--radius-xs);
-    flex-shrink: 0;
-  }
-
-  &__rank-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  &__rank-eyebrow {
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    line-height: 1.1;
+  &__range-sep {
     color: var(--color-text-muted);
-    letter-spacing: 0.06em;
-  }
-
-  &__rank-label {
+    font-family: var(--font-mono);
     font-size: var(--text-xs);
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--color-text-primary);
   }
 
   &__meta {

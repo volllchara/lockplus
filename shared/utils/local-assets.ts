@@ -26,6 +26,22 @@ export function resolveItemImage(className: string, remoteFallback: string): str
   return localAssets.items[className] || remoteFallback
 }
 
+export function getLocalRankImageUrl(badge: number): string | null {
+  const safeBadge = Math.max(0, Math.round(badge))
+  const tier = Math.min(11, Math.max(0, Math.floor(safeBadge / 10)))
+  const subrank = tier === 0
+    ? 0
+    : Math.min(6, Math.max(1, (safeBadge % 10) || 1))
+  const localTier = localAssets.ranks[String(tier)]
+  if (!localTier)
+    return null
+  return (subrank > 0
+    ? localTier[`subrank${subrank}`]
+    : null)
+  || localTier.large
+  || null
+}
+
 export function mergeLocalRankImages(
   tier: number,
   remoteImages: Record<string, string>,

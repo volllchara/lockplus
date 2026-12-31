@@ -369,6 +369,7 @@ export interface MatchPlayer {
   assignedLane: number
   level: number
   rankBadge: number | null
+  currentRankBadge?: number | null
   abandonMatchTimeS?: number | null
   items: MatchPlayerItem[]
   abilityOrder?: MatchPlayerAbilityStep[]
@@ -434,6 +435,7 @@ export interface NormalizedMatch {
   gameMode: number
   matchMode: number
   averageBadge: number | null
+  teamAverageBadges?: [number | null, number | null]
   unlockedSlotsByTeam?: [number, number]
   walkerUnlockTimesByTeam?: [number[], number[]]
   objectives?: MatchObjectiveEvent[]
@@ -1083,6 +1085,8 @@ export interface MatchBuildAnalysis {
     deaths: number
     assists: number
     netWorth: number
+    rank?: ResolvedBadgeInfo | null
+    rankSource?: PlayerRankSource | null
     hero: HeroSummary
   }
   enemies: Array<{
@@ -1124,6 +1128,13 @@ export interface MatchBuildAnalysis {
   }
 }
 
+export type PlayerRankSource = 'match' | 'current'
+
+export interface MatchRankRange {
+  min: ResolvedBadgeInfo
+  max: ResolvedBadgeInfo
+}
+
 export interface MatchRosterPlayer {
   accountId: number
   personaName: string
@@ -1135,6 +1146,8 @@ export interface MatchRosterPlayer {
   netWorth: number
   lastHits: number
   itemCount: number
+  rank?: ResolvedBadgeInfo | null
+  rankSource?: PlayerRankSource | null
   hero: HeroSummary
 }
 
@@ -1441,7 +1454,149 @@ export interface MatchRosterResponse {
   gameMode: number
   matchMode: number
   matchRank: ResolvedBadgeInfo | null
+  matchRankSource?: PlayerRankSource | null
+  teamRanks?: [ResolvedBadgeInfo | null, ResolvedBadgeInfo | null]
+  rankRange?: MatchRankRange | null
   rankOptions: RankFilterOption[]
   players: MatchRosterPlayer[]
   overview?: MatchOverviewSummary
+}
+
+export interface PlayerSearchResult {
+  accountId: number
+  personaName: string
+  avatarUrl: string | null
+  countryCode: string | null
+  profileUrl: string | null
+  matchesPlayedLast30d: number
+}
+
+export interface PlayerRankProgressInfo {
+  calibrationGamesRemaining: number | null
+  demotionProtectionGames: number | null
+  lastMatchId: number | null
+  lastMatchTimeS: number | null
+  consumedDemotionProtection: boolean
+}
+
+export interface PlayerTopHero {
+  hero: HeroSummary
+  matches: number
+  wins: number
+  losses: number
+  winRatePct: number
+  avgKills: number
+  avgDeaths: number
+  avgAssists: number
+  kdaRatio: number
+  lastPlayed: number
+}
+
+export interface PlayerOverviewStats {
+  totalMatches: number
+  wins: number
+  losses: number
+  winRatePct: number
+  avgKills: number
+  avgDeaths: number
+  avgAssists: number
+  kdaRatio: number
+}
+
+export type PlayerMatchModeFilter = 'all' | 'ranked' | 'normal' | 'brawl'
+
+export interface PlayerRecentMatchItem {
+  matchId: number
+  hero: HeroSummary
+  startTime: number
+  durationS: number
+  gameMode: number
+  matchMode: number
+  modeCategory: Exclude<PlayerMatchModeFilter, 'all'>
+  won: boolean
+  isScored: boolean
+  abandonedTimeS: number | null
+  kills: number
+  deaths: number
+  assists: number
+  netWorth: number
+  lastHits: number
+  denies: number
+  brawlScoreTeam0: number | null
+  brawlScoreTeam1: number | null
+  playerTeam: 0 | 1
+}
+
+export interface PlayerTeammateSummary {
+  accountId: number
+  personaName: string
+  avatarUrl: string | null
+  matchesPlayed: number
+  wins: number
+  losses: number
+  winRatePct: number
+  isRecentWindow: boolean
+}
+
+export type PlayerPerformancePillarKey = 'economy' | 'combat' | 'objectives' | 'survival'
+
+export interface PlayerPerformancePillarScore {
+  key: PlayerPerformancePillarKey
+  label: string
+  score: number
+  zScore: number
+}
+
+export interface PlayerFormMatchDot {
+  matchId: number
+  heroName: string
+  won: boolean
+  kills: number
+  deaths: number
+  assists: number
+  startTime: number
+}
+
+export interface PlayerRecentPerformance {
+  sampleMatches: number
+  wins: number
+  losses: number
+  winRatePct: number
+  streakKind: 'win' | 'loss' | null
+  streakCount: number
+  avgKills: number
+  avgDeaths: number
+  avgAssists: number
+  kdaRatio: number
+  avgSoulsPerMin: number
+  avgDamagePerMin: number | null
+  avgObjDamagePerMin: number | null
+  mvpTop3RatePct: number | null
+  mvpRatedMatches: number
+  score: number | null
+  grade: PlayerRatingGrade | null
+  pillars: PlayerPerformancePillarScore[]
+  benchmarkRankLabel: string | null
+  usedBenchmarks: boolean
+  formDots: PlayerFormMatchDot[]
+}
+
+export interface PlayerProfileSummary {
+  accountId: number
+  personaName: string
+  avatarUrl: string | null
+  profileUrl: string | null
+  countryCode: string | null
+  matchesPlayedLast30d: number | null
+  rank: ResolvedBadgeInfo | null
+  rankIsUnranked: boolean
+  rankProgress: PlayerRankProgressInfo | null
+  stats: PlayerOverviewStats
+  topHeroes: PlayerTopHero[]
+  recentMatches: PlayerRecentMatchItem[]
+  availableModes: Array<Exclude<PlayerMatchModeFilter, 'all'>>
+  teammates: PlayerTeammateSummary[]
+  teammatesWindowDays: number | null
+  recentPerformance: PlayerRecentPerformance | null
+  hadPartialFailure: boolean
 }

@@ -13,6 +13,8 @@ import { buildMatchOverviewInteractions } from '~~/shared/analyzer/match-interac
 import { buildMatchOverview } from '~~/shared/analyzer/match-overview'
 import {
   buildRankFilterOptions,
+  computeMedianBadge,
+  computeRankRange,
   DEFAULT_FALLBACK_MIN_BADGE,
   quantizeBadgeToTier,
   resolveBadgeInfo,
@@ -127,8 +129,38 @@ export async function loadMatchRosterAndOverview(
     fetchDeadlockCatalog(),
   ])
 
-  const matchRank = match.averageBadge
-    ? resolveBadgeInfo(match.averageBadge, catalog.ranks)
+  const playerEffectiveBadges = match.players.map(p => p.rankBadge ?? p.currentRankBadge ?? null)
+  const fallbackLobbyBadge = match.averageBadge === null
+    ? computeMedianBadge(playerEffectiveBadges)
+    : null
+  const displayMatchBadge = match.averageBadge ?? fallbackLobbyBadge
+  const matchRank = displayMatchBadge
+    ? resolveBadgeInfo(displayMatchBadge, catalog.ranks)
+    : null
+  const matchRankSource = match.averageBadge !== null
+    ? 'match' as const
+    : fallbackLobbyBadge !== null
+      ? 'current' as const
+      : null
+
+  const teamRanks: [
+    ReturnType<typeof resolveBadgeInfo> | null,
+    ReturnType<typeof resolveBadgeInfo> | null,
+  ] = [
+    match.teamAverageBadges?.[0]
+      ? resolveBadgeInfo(match.teamAverageBadges[0], catalog.ranks)
+      : null,
+    match.teamAverageBadges?.[1]
+      ? resolveBadgeInfo(match.teamAverageBadges[1], catalog.ranks)
+      : null,
+  ]
+
+  const rawRankRange = computeRankRange(playerEffectiveBadges)
+  const rankRange = rawRankRange
+    ? {
+        min: resolveBadgeInfo(rawRankRange.minBadge, catalog.ranks),
+        max: resolveBadgeInfo(rawRankRange.maxBadge, catalog.ranks),
+      }
     : null
 
   const heroBenchmarks = await fetchBenchmarksWithSoftBudget({
@@ -158,9 +190,18 @@ export async function loadMatchRosterAndOverview(
     gameMode: match.gameMode,
     matchMode: match.matchMode,
     matchRank,
+    matchRankSource,
+    teamRanks,
+    rankRange,
     rankOptions: buildRankFilterOptions(catalog.ranks),
     players: match.players.map((p) => {
       const hero = catalog.heroes[p.heroId] ?? createFallbackHero(p.heroId)
+      const effectiveBadge = p.rankBadge ?? p.currentRankBadge ?? null
+      const rankSource = p.rankBadge !== null
+        ? 'match' as const
+        : p.currentRankBadge
+          ? 'current' as const
+          : null
       return {
         accountId: p.accountId,
         personaName: p.personaName,
@@ -178,6 +219,10 @@ export async function loadMatchRosterAndOverview(
               : 4))
             .map(i => i.itemId),
         ).size,
+        rank: effectiveBadge
+          ? resolveBadgeInfo(effectiveBadge, catalog.ranks)
+          : null,
+        rankSource,
         hero: {
           id: hero.id,
           name: hero.name,
