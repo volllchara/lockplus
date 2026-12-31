@@ -8,12 +8,9 @@ import type {
   PerformanceCurvePoint,
 } from '../types/deadlock'
 import { LANE_PHASE_CUTOFF_S, SUMMARY_DAMAGE_SOURCE_NAMES } from '../constants/analysis-thresholds'
-import { clamp, computeMedian } from '../utils/math'
+import { clamp, computeMedian, lerp } from '../utils/math'
 import { formatCountRu } from '../utils/pluralize'
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t
-}
+import { findBracketingSnapshots } from './player-helpers'
 
 function ensureSortedSnapshots(snapshots: MatchPlayerStatSnapshot[]): MatchPlayerStatSnapshot[] {
   for (let i = 1; i < snapshots.length; i++) {
@@ -35,17 +32,7 @@ export function interpolateSnapshotAtTime(
     return null
 
   const sorted = ensureSortedSnapshots(snapshots)
-  let lower: MatchPlayerStatSnapshot | null = null
-  let upper: MatchPlayerStatSnapshot | null = null
-
-  for (const snap of sorted) {
-    if (snap.timeStampS <= targetS)
-      lower = snap
-    if (snap.timeStampS >= targetS) {
-      upper = snap
-      break
-    }
-  }
+  const { lower, upper } = findBracketingSnapshots(sorted, targetS)
 
   if (lower && upper) {
     if (lower.timeStampS === upper.timeStampS)
@@ -548,8 +535,9 @@ export function buildLaningSection(params: {
     }
   }
 
-  const { effectiveLane, laneSwapped } = detectEffectiveLane(match, player)
   const effectiveLaneByAccount = computeEffectiveLaneMap(match)
+  const effectiveLane = effectiveLaneByAccount.get(player.accountId) ?? player.assignedLane
+  const laneSwapped = effectiveLane !== player.assignedLane
   const laneName = catalog.lanes?.[effectiveLane]?.name
     ?? (effectiveLane > 0
       ? `Линия #${effectiveLane}`

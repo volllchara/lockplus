@@ -120,8 +120,6 @@ export function getApiClients(): DeadlockApiClients {
   return cachedClients
 }
 
-const RETRY_AFTER_SECONDS_RE = /^\d+$/
-
 function parseRetryAfterSeconds(raw: string | number | undefined): string | null {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0)
     return String(Math.ceil(raw))
@@ -130,7 +128,7 @@ function parseRetryAfterSeconds(raw: string | number | undefined): string | null
   const trimmed = raw.trim()
   if (!trimmed)
     return null
-  if (RETRY_AFTER_SECONDS_RE.test(trimmed)) {
+  if (POSITIVE_INT_RE.test(trimmed)) {
     const secs = Number(trimmed)
     return Number.isFinite(secs) && secs > 0
       ? String(secs)
@@ -270,7 +268,7 @@ function toDeadlockError(err: unknown, notFoundMessage?: string): never {
   if (status === 404) {
     throw new DeadlockClientError(
       404,
-      notFoundMessage ?? 'Матч с таким ID не найден или ещё не проиндексирован в Deadlock API.',
+      notFoundMessage ?? 'Запрошенные данные не найдены в Deadlock API.',
     )
   }
   if (status === 429) {

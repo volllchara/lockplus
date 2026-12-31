@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import type { PlayerSearchResult } from '~~/shared/types/deadlock'
 import { History, Users, X } from '@lucide/vue'
-import { isAbortError } from '~~/shared/utils/abort'
 import { resolveHeroCardImage } from '~~/shared/utils/local-assets'
-import { searchPlayers } from '~/services/deadlock/player'
-import { extractApiError } from '~/utils/formatters'
+import { searchPlayers } from '~/services/deadlock/orchestrator'
 
 useHead({
   title: 'LOCK+ - Анализ матчей и игроков Deadlock',
@@ -20,67 +18,36 @@ const {
 } = useRecentPlayers()
 
 const activePlayerQuery = ref('')
-const searchResults = shallowRef<PlayerSearchResult[]>([])
-const searchLoading = ref(false)
-const searchError = ref<string | null>(null)
 const hasActiveSearch = ref(false)
+const searchReq = useAbortableRequest<PlayerSearchResult[]>()
+const searchResults = computed(() => searchReq.data.value ?? [])
+const { loading: searchLoading, error: searchError } = searchReq
 
-let searchAbortController: AbortController | null = null
-let searchSeq = 0
-
-function cancelActiveSearch() {
-  if (searchAbortController) {
-    searchAbortController.abort()
-    searchAbortController = null
-  }
-}
-
-async function runPlayerSearch(query: string, syncUrl = true) {
+function runPlayerSearch(query: string, syncUrl = true) {
   const cleaned = query.trim()
   if (!cleaned)
     return
 
-  cancelActiveSearch()
-  const seq = ++searchSeq
-  const controller = new AbortController()
-  searchAbortController = controller
-
   activePlayerQuery.value = cleaned
   hasActiveSearch.value = true
-  searchLoading.value = true
-  searchError.value = null
 
   if (syncUrl) {
     const nextQuery = { ...route.query, q: cleaned }
     void router.replace({ query: nextQuery })
   }
 
-  try {
-    const data = await searchPlayers(cleaned, { limit: 8, signal: controller.signal })
-    if (seq !== searchSeq)
-      return
-    searchResults.value = data
-    searchLoading.value = false
-  }
-  catch (err: unknown) {
-    if (seq !== searchSeq || isAbortError(err))
-      return
-    searchResults.value = []
-    searchError.value = extractApiError(err, 'Не удалось выполнить поиск игроков.')
-    searchLoading.value = false
-  }
-  finally {
-    if (searchAbortController === controller)
-      searchAbortController = null
-  }
+  void searchReq.run(
+    signal => searchPlayers(cleaned, { limit: 8, signal }),
+    {
+      fallbackError: 'Не удалось выполнить поиск игроков.',
+      clearDataOnError: true,
+    },
+  )
 }
 
 function resetPlayerSearchState() {
-  cancelActiveSearch()
+  searchReq.reset()
   hasActiveSearch.value = false
-  searchLoading.value = false
-  searchError.value = null
-  searchResults.value = []
   activePlayerQuery.value = ''
 }
 
@@ -118,8 +85,6 @@ watch(
   },
   { immediate: true },
 )
-
-onBeforeUnmount(cancelActiveSearch)
 
 const HERO_STRIPS = [
   {
@@ -388,7 +353,7 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
   display: inline-flex;
   align-items: center;
   min-height: 28px;
-  padding: 2px var(--space-xs);
+  padding: var(--space-3xs) var(--space-xs);
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--color-text-primary);
@@ -421,7 +386,7 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
-    padding: 2px var(--space-xs) 2px var(--space-2xs);
+    padding: var(--space-3xs) var(--space-xs) var(--space-3xs) var(--space-2xs);
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-text-primary);
@@ -439,7 +404,7 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
     overflow: hidden;
     background: var(--color-art-well);
     border: 1px solid var(--color-border-ink);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     flex-shrink: 0;
 
     img {
@@ -450,7 +415,7 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
   }
 
   &__fallback {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: var(--text-2xs);
     font-weight: 700;
     color: var(--color-text-muted);
@@ -467,8 +432,8 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 24px;
+    width: 24px;
+    height: 26px;
     padding: 0;
     color: var(--color-text-muted);
     background: transparent;
@@ -524,7 +489,7 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
       background-color: var(--color-border-brass);
       opacity: 0.16;
       mask-image: url('/game-assets/ornaments/brawl-sigil-outer.webp');
-      animation: gallery-spin 150s linear infinite;
+      animation: lock-spin 150s linear infinite;
 
       @include bp-md {
         width: min(100%, 490px);
@@ -537,22 +502,12 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
       background-color: var(--color-text-muted);
       opacity: 0.14;
       mask-image: url('/game-assets/ornaments/brawl-sigil-inner.webp');
-      animation: gallery-spin 100s linear infinite reverse;
+      animation: lock-spin 100s linear infinite reverse;
 
       @include bp-md {
         width: min(74%, 350px);
       }
     }
-  }
-}
-
-@keyframes gallery-spin {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
   }
 }
 

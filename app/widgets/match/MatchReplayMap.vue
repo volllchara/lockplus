@@ -210,7 +210,7 @@ const positionedRecentKills = computed(() => {
             v-for="zp in renderedZiplines"
             :key="zp.key"
             class="map-zipline"
-            :stroke="zp.color"
+            :stroke="zp.color || undefined"
             fill="none"
             :points="zp.points"
           />
@@ -366,6 +366,7 @@ const positionedRecentKills = computed(() => {
 }
 
 .map-zipline {
+  stroke: var(--color-team-sapphire-bright);
   stroke-width: 3.5;
   stroke-linecap: round;
   stroke-linejoin: round;

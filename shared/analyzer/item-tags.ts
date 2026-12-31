@@ -1,7 +1,7 @@
 import type { CatalogHero, CatalogItem, CounterThreatKey, ItemCombatStats, TacticalTag } from '../types/deadlock'
 import { clamp } from '../utils/math'
 
-interface WeightedCounterTag {
+export interface WeightedCounterTag {
   tag: CounterThreatKey
   weight: number
 }
@@ -294,6 +294,10 @@ const ACTIVE_ANTI_MOBILITY_WEIGHTS: Record<string, number> = {
   upgrade_capacitor: 0.72,
 }
 
+export const ACTIVE_ANTI_CC_CLASSES: ReadonlySet<string> = new Set(Object.keys(ACTIVE_ANTI_CC_WEIGHTS))
+
+export const ACTIVE_ANTI_MOBILITY_CLASSES: ReadonlySet<string> = new Set(Object.keys(ACTIVE_ANTI_MOBILITY_WEIGHTS))
+
 const BARRIER_DEFENSE_EXTRAS: Record<string, { bullet?: number, spirit?: number }> = {
   upgrade_weapon_shielding: { bullet: 0.68 },
   upgrade_spirit_bubble: { spirit: 0.68 },
@@ -436,8 +440,9 @@ export function getWeightedCounterTags(
 export function getItemTags(
   itemOrClassName: CatalogItem | string,
   shopFilters?: string[],
+  precomputedWeighted?: WeightedCounterTag[],
 ): TacticalTag[] {
-  const weighted = getWeightedCounterTags(itemOrClassName, shopFilters)
+  const weighted = precomputedWeighted ?? getWeightedCounterTags(itemOrClassName, shopFilters)
   const tags: TacticalTag[] = weighted.map(entry => entry.tag)
 
   if (typeof itemOrClassName !== 'string' && itemOrClassName.stats) {

@@ -20,44 +20,20 @@ const props = withDefaults(
     missedHighImpactItems: RecommendedItem[]
     specialItems?: SpecialOwnedItem[]
     isBrawlMode?: boolean
-    initialGroupMode?: BuildGroupMode
     headingId?: string
   }>(),
   {
     purchaseOrder: () => [],
     specialItems: () => [],
     isBrawlMode: false,
-    initialGroupMode: 'stage',
     headingId: 'build-comparison-heading',
   },
 )
 
-const emit = defineEmits<{
-  'update:groupMode': [mode: BuildGroupMode]
-}>()
+const groupMode = defineModel<BuildGroupMode>('groupMode', { default: 'stage' })
 
-const groupMode = ref<BuildGroupMode>(props.initialGroupMode)
-
-watch(
-  () => props.initialGroupMode,
-  (val) => {
-    groupMode.value = val
-  },
-)
-
-const groupModeModel = computed({
-  get: () => groupMode.value,
-  set: (val: string) => {
-    const mode: BuildGroupMode = val === 'order'
-      ? 'order'
-      : 'stage'
-    groupMode.value = mode
-    emit('update:groupMode', mode)
-  },
-})
-
-const groupModeOptions = computed(() => {
-  const opts = [
+const groupModeOptions = computed<Array<{ value: BuildGroupMode, label: string }>>(() => {
+  const opts: Array<{ value: BuildGroupMode, label: string }> = [
     { value: 'stage', label: 'По стадиям' },
   ]
   if (props.purchaseOrder.length > 0) {
@@ -143,7 +119,7 @@ const actualGroups = computed(() =>
   <section class="build-comparison" :aria-labelledby="headingId">
     <header class="build-comparison__header">
       <div class="build-comparison__titles">
-        <span class="build-comparison__eyebrow">CURIOSITY SHOP · АРСЕНАЛ</span>
+        <span class="build-comparison__eyebrow">Арсенал и закупка</span>
         <div class="build-comparison__title-row">
           <h2 :id="headingId" class="build-comparison__title">
             Сравнение билда
@@ -161,8 +137,7 @@ const actualGroups = computed(() =>
 
       <UiSegmented
         v-if="groupModeOptions.length > 1"
-        v-model="groupModeModel"
-        class="build-comparison__switch"
+        v-model="groupMode"
         :options="groupModeOptions"
         legend="Режим отображения билда"
         size="sm"
@@ -416,7 +391,7 @@ const actualGroups = computed(() =>
   &__titles {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   &__title-row {
@@ -508,7 +483,7 @@ const actualGroups = computed(() =>
 
   @include tabular-nums;
 
-  padding: 2px var(--space-xs);
+  padding: var(--space-3xs) var(--space-xs);
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--color-soul-text);

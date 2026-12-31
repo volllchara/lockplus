@@ -93,7 +93,7 @@ const resolvedSegments = computed<MeterSegment[]>(() => {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
   }
 
   &__seg {
@@ -135,8 +135,8 @@ const resolvedSegments = computed<MeterSegment[]>(() => {
       -45deg,
       transparent 0,
       transparent 3px,
-      rgb(0 0 0 / 22%) 3px,
-      rgb(0 0 0 / 22%) 5px
+      var(--color-scrim-stripe) 3px,
+      var(--color-scrim-stripe) 5px
     );
   }
 
@@ -146,13 +146,13 @@ const resolvedSegments = computed<MeterSegment[]>(() => {
     bottom: -3px;
     width: 2px;
     background: var(--color-border-strong);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     pointer-events: none;
 
     &--accent {
       width: 3px;
       background: var(--color-border-brass);
-      box-shadow: 0 0 0 1px var(--color-border-ink);
+      box-shadow: var(--shadow-meter-ring);
     }
   }
 }

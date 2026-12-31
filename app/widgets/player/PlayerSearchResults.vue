@@ -119,7 +119,7 @@ const emit = defineEmits<{
       var(--color-bg-elevated) 75%
     );
     background-size: 200% 100%;
-    animation: results-shimmer 1.4s ease-in-out infinite;
+    animation: lock-shimmer 1.4s ease-in-out infinite;
   }
 
   &__feedback {
@@ -199,7 +199,7 @@ const emit = defineEmits<{
   }
 
   &__fallback {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: var(--text-xs);
     font-weight: 700;
     color: var(--color-text-muted);
@@ -208,7 +208,7 @@ const emit = defineEmits<{
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 
@@ -241,16 +241,6 @@ const emit = defineEmits<{
   &:hover &__chevron {
     color: var(--color-brass-text);
     transform: translateX(2px);
-  }
-}
-
-@keyframes results-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-
-  100% {
-    background-position: -200% 0;
   }
 }
 </style>

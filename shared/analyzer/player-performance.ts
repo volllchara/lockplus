@@ -12,7 +12,7 @@ import {
   RATING_SCORE_BASE,
   RATING_SCORE_SPREAD,
 } from '../constants/analysis-thresholds'
-import { clamp } from '../utils/math'
+import { clamp, computeHeroBenchmarkZ } from '../utils/math'
 import { mapScoreToGrade } from './match-ratings'
 
 export interface RawRecentHeroPerformanceStat {
@@ -66,14 +66,9 @@ function computeBenchZ(
 ): number | null {
   if (!bench || !Number.isFinite(bench.avg) || bench.avg <= 0)
     return null
-  const rawScale = bench.std !== null && Number.isFinite(bench.std) && bench.std > 0
-    ? bench.std
-    : bench.avg * fallbackCv
-  const scale = Math.max(minScale, rawScale)
-  const z = (value - bench.avg) / scale
-  return clamp(invert
-    ? -z
-    : z, -2.8, 2.8)
+  return computeHeroBenchmarkZ(value, bench, minScale, fallbackCv, invert
+    ? -1
+    : 1, 2.8)
 }
 
 function zToPillarScore(z: number): number {

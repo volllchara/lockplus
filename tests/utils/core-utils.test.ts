@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { createAbortError, isAbortError, raceWithAbort } from '../../shared/utils/abort'
-import { clamp, computeMad, computeMean, computeMedian, computeRobustZ } from '../../shared/utils/math'
-import { formatDurationShort } from '../../shared/utils/time'
+import { projectWorldToMinimapNorm, resolveMapRadius } from '../../shared/utils/map'
+import {
+  clamp,
+  computeHeroBenchmarkZ,
+  computeMad,
+  computeMean,
+  computeMedian,
+  computeRobustZ,
+  createRobustZStats,
+  lerp,
+  scoreRobustZ,
+} from '../../shared/utils/math'
+import { formatDurationShort, formatMinSec, quantizeMinTimestampDays } from '../../shared/utils/time'
 
 describe('shared/utils/math', () => {
   it('clamps numbers to [min, max]', () => {
@@ -34,6 +45,28 @@ describe('shared/utils/math', () => {
     // With large minScale floor, score stays bounded
     expect(computeRobustZ(1, [0, 0, 0, 0], 10)).toBeCloseTo(0.1, 5)
   })
+
+  it('precomputes RobustZStats, lerp, and hero benchmark z-scores consistently', () => {
+    expect(lerp(10, 20, 0.25)).toBe(12.5)
+    const sample = [100, 120, 140, 160, 180]
+    const stats = createRobustZStats(sample, 10)
+    expect(scoreRobustZ(180, stats)).toBeCloseTo(computeRobustZ(180, sample, 10), 6)
+    expect(computeHeroBenchmarkZ(150, { avg: 100, std: 25 }, 10, 0.35)).toBeCloseTo(2, 5)
+    expect(computeHeroBenchmarkZ(150, { avg: 100, std: null }, 10, 0.5, -1)).toBeCloseTo(-1, 5)
+  })
+})
+
+describe('shared/utils/map', () => {
+  it('resolves map radius with fallback and projects world coords radially within 0.455', () => {
+    expect(resolveMapRadius(null)).toBeGreaterThan(0)
+    expect(resolveMapRadius({
+      map: { radius: 9500 } as never,
+    })).toBe(9500)
+    const center = projectWorldToMinimapNorm({ x: 0, y: 0 }, 10000, 4)
+    expect(center).toEqual({ xNorm: 0.5, yNorm: 0.5 })
+    const corner = projectWorldToMinimapNorm({ x: 10000, y: 10000 }, 10000, 4)
+    expect(Math.hypot(corner.xNorm - 0.5, corner.yNorm - 0.5)).toBeLessThanOrEqual(0.4551)
+  })
 })
 
 describe('shared/utils/time', () => {
@@ -43,6 +76,15 @@ describe('shared/utils/time', () => {
     expect(formatDurationShort(44.6)).toBe('45с')
     expect(formatDurationShort(60)).toBe('1м 00с')
     expect(formatDurationShort(125)).toBe('2м 05с')
+  })
+
+  it('formats MM:SS and quantizes min timestamps to UTC day start', () => {
+    expect(formatMinSec(0)).toBe('0:00')
+    expect(formatMinSec(125)).toBe('2:05')
+    const ts1 = quantizeMinTimestampDays(14, 1_700_006_400_000)
+    const ts2 = quantizeMinTimestampDays(14, 1_700_092_799_000)
+    expect(ts1).toBe(ts2)
+    expect(ts1 % 86_400).toBe(0)
   })
 })
 

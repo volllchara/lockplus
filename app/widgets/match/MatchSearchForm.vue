@@ -6,25 +6,22 @@ import {
   isValidMatchId,
   parsePlayerSearchQuery,
 } from '~~/shared/utils/search-query'
-import { searchPlayers } from '~/services/deadlock/player'
+import { searchPlayers } from '~/services/deadlock/orchestrator'
 import { extractApiError } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
     initialQuery?: string
-    compact?: boolean
     loading?: boolean
   }>(),
   {
     initialQuery: '',
-    compact: false,
     loading: false,
   },
 )
 
 const emit = defineEmits<{
   searchPlayer: [query: string]
-  selectPlayer: [player: PlayerSearchResult]
 }>()
 
 type DropdownItem
@@ -32,7 +29,6 @@ type DropdownItem
     | { kind: 'player', id: string, player: PlayerSearchResult }
 
 const route = useRoute()
-const { record: recordRecentPlayer } = useRecentPlayers()
 
 const queryInput = ref(props.initialQuery)
 const validationError = ref('')
@@ -235,12 +231,6 @@ async function openMatch(matchId: string) {
 async function openPlayerCard(player: PlayerSearchResult) {
   cancelAutocomplete()
   closeDropdown()
-  recordRecentPlayer({
-    accountId: player.accountId,
-    personaName: player.personaName,
-    avatarUrl: player.avatarUrl,
-  })
-  emit('selectPlayer', player)
   isNavigating.value = true
   try {
     await navigateTo(`/player/${player.accountId}`)
@@ -372,12 +362,10 @@ onBeforeUnmount(() => {
   <form
     ref="formRef"
     class="match-search-form"
-    :class="{ 'match-search-form--compact': compact }"
     novalidate
     @submit.prevent="handleSubmit"
   >
     <label
-      v-if="!compact"
       class="match-search-form__label"
       :for="inputId"
     >
@@ -389,11 +377,9 @@ onBeforeUnmount(() => {
         <UiInput
           :id="inputId"
           v-model="queryInput"
-          :label="compact ? 'Матч или игрок Deadlock' : undefined"
-          :hide-label="compact"
           placeholder="ID матча, ник Steam или SteamID"
           inputmode="search"
-          :size="compact ? 'md' : 'lg'"
+          size="lg"
           :invalid="Boolean(validationError)"
           :described-by="validationError ? errorId : undefined"
           :disabled="isBusy"
@@ -545,10 +531,10 @@ onBeforeUnmount(() => {
         class="match-search-form__submit"
         type="submit"
         variant="primary"
-        :size="compact ? 'md' : 'lg'"
+        size="lg"
         :loading="isBusy"
       >
-        <span>{{ isBusy ? 'Поиск...' : compact ? 'Открыть' : 'Найти' }}</span>
+        <span>{{ isBusy ? 'Поиск...' : 'Найти' }}</span>
       </UiButton>
     </div>
 
@@ -592,7 +578,7 @@ onBeforeUnmount(() => {
 
   &__spinner {
     color: var(--color-border-brass);
-    animation: search-spin 0.9s linear infinite;
+    animation: lock-spin 0.9s linear infinite;
   }
 
   &__clear {
@@ -627,16 +613,11 @@ onBeforeUnmount(() => {
     line-height: 1.35;
     color: var(--color-danger-text);
   }
-
-  &--compact .match-search-form__row {
-    flex-direction: row;
-    align-items: flex-start;
-  }
 }
 
 .search-autocomplete {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + var(--space-2xs));
   left: 0;
   right: 0;
   z-index: var(--z-popover);
@@ -667,13 +648,13 @@ onBeforeUnmount(() => {
       var(--color-bg-elevated) 75%
     );
     background-size: 200% 100%;
-    animation: autocomplete-shimmer 1.4s ease-in-out infinite;
+    animation: lock-shimmer 1.4s ease-in-out infinite;
   }
 
   &__list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   &__option {
@@ -735,7 +716,7 @@ onBeforeUnmount(() => {
   }
 
   &__avatar-fallback {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: var(--text-2xs);
     font-weight: 700;
     color: var(--color-text-muted);
@@ -792,22 +773,6 @@ onBeforeUnmount(() => {
     flex: 1 1 180px;
     min-width: 0;
     line-height: 1.35;
-  }
-}
-
-@keyframes search-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes autocomplete-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-
-  100% {
-    background-position: -200% 0;
   }
 }
 </style>

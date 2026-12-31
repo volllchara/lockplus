@@ -1,4 +1,5 @@
 import type { HeroKitProfile, ItemCombatStats } from '../types/deadlock'
+import { ACTIVE_ANTI_CC_CLASSES, ACTIVE_ANTI_MOBILITY_CLASSES } from './item-tags'
 
 interface RawItemPropertyLike {
   value?: string | number | null
@@ -145,30 +146,9 @@ export function computeResistIgnoreDpsGainPct(targetResistPct: number, ignorePct
   return Number((((ignoredMult / baseMult) - 1) * 100).toFixed(2))
 }
 
-// Special C++-coded mechanics that aren't expressed as standard numeric modifier properties
-const ANTI_CC_ACTIVE_CLASSES = new Set<string>([
-  'upgrade_unstoppable',
-  'upgrade_reduce_debuff_duration',
-  'upgrade_auto_cleanse',
-  'upgrade_self_bubble',
-  'upgrade_counterspell',
-  'upgrade_divine_barrier',
-  'upgrade_cloak_of_opportunity',
-])
-
-const ANTI_MOBILITY_CLASSES = new Set<string>([
-  'upgrade_containment',
-  'upgrade_target_stun',
-  'upgrade_targeted_silence',
-  'upgrade_glitch',
-  'upgrade_phantom_strike',
-  'upgrade_aoe_root',
-  'upgrade_proc_silence',
-  'upgrade_greater_withering_whip',
-  'upgrade_focus_lens',
-  'upgrade_arctic_blast',
-  'upgrade_capacitor',
-])
+// Special C++-coded mechanics imported from item-tags.ts (single source of truth)
+const ANTI_CC_ACTIVE_CLASSES = ACTIVE_ANTI_CC_CLASSES
+const ANTI_MOBILITY_CLASSES = ACTIVE_ANTI_MOBILITY_CLASSES
 
 const SELF_HEAL_PROP_KEYS = [
   'HealFromHero',

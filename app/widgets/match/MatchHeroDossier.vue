@@ -5,6 +5,7 @@ import type {
 } from '~~/shared/types/deadlock'
 import { ArrowUpRight, ChefHat } from '@lucide/vue'
 import {
+  formatPlayerRankTooltip,
   formatRoleLabel,
   formatSoulsExact,
   formatVerdictLabel,
@@ -55,14 +56,9 @@ const archetypeSummary = computed(() => {
   return `Архетип: ${arch} (W ${wPct}% / V ${vPct}% / S ${sPct}%)`
 })
 
-const playerRankTitle = computed(() => {
-  const rank = props.analysis.player.rank
-  if (!rank)
-    return undefined
-  return props.analysis.player.rankSource === 'current'
-    ? `Текущий ранг игрока: ${rank.label}`
-    : `Ранг игрока в этом матче: ${rank.label}`
-})
+const playerRankTitle = computed(() =>
+  formatPlayerRankTooltip(props.analysis.player.rank, props.analysis.player.rankSource),
+)
 
 const rankSampleSub = computed(() => {
   const { baselineSampleMatches, rankTierExpanded, timeWindowExpanded } = props.analysis.statsMeta
@@ -237,16 +233,12 @@ const rankSampleSub = computed(() => {
           :sub="rankSampleSub"
           boxed
         >
-          <span v-if="analysis.statsFilterRank.imageUrl" class="match-hero-dossier__rank-well">
-            <img
-              :src="analysis.statsFilterRank.imageUrl"
-              alt=""
-              aria-hidden="true"
-              width="14"
-              height="14"
-            >
-          </span>
-          {{ analysis.statsFilterRank.label }}+
+          <RankBadge
+            :rank="analysis.statsFilterRank"
+            label-suffix="+"
+            size="xs"
+            variant="inline"
+          />
         </UiStat>
       </dl>
 
@@ -347,7 +339,7 @@ const rankSampleSub = computed(() => {
   &__persona-link {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-height: 24px;
     max-width: 100%;
     color: var(--color-text-muted);
@@ -389,7 +381,7 @@ const rankSampleSub = computed(() => {
 
   &__bubble {
     position: relative;
-    margin: 2px 0 0;
+    margin: var(--space-3xs) 0 0;
     padding: var(--space-xs) var(--space-sm);
     font-size: var(--text-xs);
     line-height: 1.45;
@@ -495,18 +487,6 @@ const rankSampleSub = computed(() => {
     > :last-child {
       grid-column: 1 / -1;
     }
-  }
-
-  &__rank-well {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    background: var(--color-art-well);
-    border: 1px solid var(--color-border-ink);
-    border-radius: var(--radius-xs);
-    flex-shrink: 0;
   }
 
   &__controls {

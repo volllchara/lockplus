@@ -54,7 +54,6 @@ export const SOFT_CC_NAMES: Record<string, string> = {
 /** Match Overview & S+..F Rating thresholds. */
 export const PRE_OBJECTIVE_DEATH_WINDOW_S = 45
 export const MID_BOSS_DEATH_WINDOW_S = 70
-export const SAFE_TO_LEAVE_GRACE_S = 60
 export const ABANDON_FINAL_BUFFER_S = 60
 export const HERO_BENCHMARK_MIN_MATCHES = 30
 export const OVERVIEW_BENCHMARK_TIMEOUT_MS = 2800

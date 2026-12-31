@@ -523,7 +523,7 @@ function onScrubberInput(event: Event) {
     height: 34px;
     background: var(--color-art-well);
     border: 1px solid var(--color-border-ink);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     overflow: hidden;
   }
 

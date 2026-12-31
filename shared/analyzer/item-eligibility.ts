@@ -1,4 +1,4 @@
-import type { CatalogItem, MatchPlayerItem } from '../types/deadlock'
+import type { CatalogItem, DeadlockCatalog, ItemSlotType, MatchPlayer, MatchPlayerItem } from '../types/deadlock'
 
 /**
  * Known seasonal / Holiday Broker ("Holiday Greetings from NYC") upgrade class names.
@@ -6,7 +6,7 @@ import type { CatalogItem, MatchPlayerItem } from '../types/deadlock'
  * 9-12 shop slots, and carry randomized downsides - they MUST be excluded from standard
  * shop budgets, investment tracks, slot caps, and optimizer recommendations.
  */
-export const HOLIDAY_BROKER_ITEM_CLASSES: ReadonlySet<string> = new Set([
+const HOLIDAY_BROKER_ITEM_CLASSES: ReadonlySet<string> = new Set([
   'upgrade_advent_calendar',
   'upgrade_boxing_day',
   'upgrade_candy_cane_hook',
@@ -139,4 +139,28 @@ export function isCorruptedReplacementPair(
  */
 export function isStreetBrawlTier5Item(item: CatalogItem | undefined): boolean {
   return Boolean(item && (item.tier >= 5 || item.cost >= 9000))
+}
+
+/**
+ * Sums active (`soldTimeS === 0`, deduplicated by `itemId`) standard Curiosity Shop souls
+ * per category (`weapon`, `vitality`, `spirit`), excluding disabled, event/Broker, hero-restricted,
+ * and above-cap (e.g. Street Brawl Tier-5 `cost: 9999`) items.
+ */
+export function sumOwnedStandardShopSoulsBySlot(
+  player: Pick<MatchPlayer, 'items'>,
+  catalog: Pick<DeadlockCatalog, 'items'>,
+  maxAllowedTier = 4,
+): Record<ItemSlotType, number> {
+  const souls: Record<ItemSlotType, number> = { weapon: 0, vitality: 0, spirit: 0 }
+  const seen = new Set<number>()
+  for (const entry of player.items) {
+    if (entry.soldTimeS !== 0 || seen.has(entry.itemId))
+      continue
+    seen.add(entry.itemId)
+    const item = catalog.items[entry.itemId]
+    if (!isStandardShopItem(item, maxAllowedTier) || isStreetBrawlTier5Item(item))
+      continue
+    souls[item.slotType] += item.cost
+  }
+  return souls
 }

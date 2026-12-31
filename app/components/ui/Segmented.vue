@@ -1,13 +1,13 @@
-<script setup lang="ts">
-export interface SegmentedOption {
-  value: string
+<script setup lang="ts" generic="T extends string = string">
+export interface SegmentedOption<T extends string = string> {
+  value: T
   label: string
   badge?: string | number
 }
 
 const props = withDefaults(
   defineProps<{
-    options: SegmentedOption[]
+    options: SegmentedOption<T>[]
     legend: string
     idPrefix?: string
     size?: 'sm' | 'md'
@@ -20,7 +20,7 @@ const props = withDefaults(
   },
 )
 
-const model = defineModel<string>({ required: true })
+const model = defineModel<T>({ required: true })
 const autoPrefix = useId()
 const prefix = computed(() => props.idPrefix ?? autoPrefix)
 const activeTabIndex = computed(() => {
@@ -114,8 +114,8 @@ function onKeydown(event: KeyboardEvent, index: number) {
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--space-3xs);
+  padding: var(--space-3xs);
   margin: 0;
   background: var(--color-bg-inset);
   border: var(--border-control);
@@ -178,7 +178,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
       border-color: var(--color-border-ink);
 
       .ui-segmented__badge {
-        background: rgb(0 0 0 / 22%);
+        background: var(--color-badge-on-caption);
         color: inherit;
       }
     }
@@ -218,6 +218,10 @@ function onKeydown(event: KeyboardEvent, index: number) {
       color: var(--color-caption-fg);
       background: var(--color-caption-bg);
       border-color: var(--color-border-ink);
+
+      &:focus-visible {
+        outline-color: var(--color-caption-fg);
+      }
     }
   }
 
@@ -244,7 +248,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
   }
 
   &__btn--active .ui-segmented__badge {
-    background: rgb(0 0 0 / 18%);
+    background: var(--color-badge-on-caption);
     color: inherit;
   }
 }

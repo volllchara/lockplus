@@ -1,13 +1,14 @@
+import { isValidMatchId } from '~~/shared/utils/search-query'
+
 const COOKIE_KEY = 'lockplus-recent-matches'
 const LEGACY_STORAGE_KEY = 'lockplus:recent-matches'
 const MAX_RECENT = 5
-const MATCH_ID_RE = /^\d{5,14}$/
 
 function sanitizeIds(raw: unknown): string[] {
   if (!Array.isArray(raw))
     return []
   return raw
-    .filter((id): id is string => typeof id === 'string' && MATCH_ID_RE.test(id))
+    .filter((id): id is string => typeof id === 'string' && isValidMatchId(id))
     .slice(0, MAX_RECENT)
 }
 
@@ -22,7 +23,7 @@ export function useRecentMatches() {
   const recentMatches = computed(() => sanitizeIds(cookie.value))
 
   function record(matchId: string) {
-    if (!MATCH_ID_RE.test(matchId))
+    if (!isValidMatchId(matchId))
       return
     const current = sanitizeIds(cookie.value)
     cookie.value = [

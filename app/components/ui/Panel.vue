@@ -4,27 +4,21 @@ withDefaults(
     as?: 'section' | 'article' | 'aside' | 'div'
     title?: string
     subtitle?: string
-    eyebrow?: string
     caption?: string
     headingId?: string
     headingTag?: 'h2' | 'h3'
-    padding?: 'none' | 'sm' | 'md' | 'lg'
-    variant?: 'framed' | 'ruled' | 'climax'
-    tone?: 'default' | 'accent' | 'danger' | 'soul'
-    halftone?: boolean
+    padding?: 'sm' | 'md'
+    tone?: 'default' | 'accent' | 'soul'
   }>(),
   {
     as: 'section',
     title: undefined,
     subtitle: undefined,
-    eyebrow: undefined,
     caption: undefined,
     headingId: undefined,
     headingTag: 'h2',
     padding: 'md',
-    variant: 'framed',
     tone: 'default',
-    halftone: false,
   },
 )
 </script>
@@ -34,32 +28,27 @@ withDefaults(
     :is="as"
     class="ui-panel"
     :class="[
-      `ui-panel--${variant}`,
       `ui-panel--pad-${padding}`,
       `ui-panel--${tone}`,
       {
         'ui-panel--captioned': Boolean(caption),
-        'ui-panel--halftone': halftone,
       },
     ]"
     :aria-labelledby="headingId"
   >
-    <span v-if="caption" class="ui-panel__caption">
+    <span v-if="caption" class="ui-panel__caption" :title="caption">
       {{ caption }}
     </span>
 
-    <header v-if="title || $slots.header || $slots.actions" class="ui-panel__header">
-      <slot name="header">
-        <div v-if="title || eyebrow || subtitle" class="ui-panel__titles">
-          <span v-if="eyebrow" class="ui-panel__eyebrow">{{ eyebrow }}</span>
-          <component :is="headingTag" v-if="title" :id="headingId" class="ui-panel__title">
-            {{ title }}
-          </component>
-          <p v-if="subtitle" class="ui-panel__subtitle">
-            {{ subtitle }}
-          </p>
-        </div>
-      </slot>
+    <header v-if="title || $slots.actions" class="ui-panel__header">
+      <div v-if="title || subtitle" class="ui-panel__titles">
+        <component :is="headingTag" v-if="title" :id="headingId" class="ui-panel__title">
+          {{ title }}
+        </component>
+        <p v-if="subtitle" class="ui-panel__subtitle">
+          {{ subtitle }}
+        </p>
+      </div>
       <div v-if="$slots.actions" class="ui-panel__actions">
         <slot name="actions" />
       </div>
@@ -71,42 +60,15 @@ withDefaults(
 
 <style lang="scss" scoped>
 .ui-panel {
+  @include comic-panel(var(--shadow-ink-md));
+
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
 
-  &--framed {
-    @include comic-panel(var(--shadow-ink-md));
-  }
-
-  &--climax {
-    @include comic-panel(var(--shadow-ink-climax));
-
-    border-top: 3px solid var(--color-border-brass);
-  }
-
-  &--ruled {
-    background: transparent;
-    border: 0;
-    border-top: 1px solid var(--color-border-subtle);
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  &--halftone:not(&--ruled) {
-    background-image:
-      linear-gradient(135deg, transparent 0%, var(--color-bg-surface) 58%),
-      radial-gradient(var(--halftone-dot) 1.25px, transparent 1.25px);
-    background-size: 100% 100%, 7px 7px;
-  }
-
   &--captioned {
     margin-top: var(--space-caption-clearance);
-  }
-
-  &--pad-none {
-    padding: 0;
   }
 
   &--pad-sm {
@@ -121,38 +83,19 @@ withDefaults(
     }
   }
 
-  &--pad-lg {
-    padding: var(--space-lg);
-
-    @include bp-md {
-      padding: var(--space-xl);
-    }
-  }
-
   &--captioned.ui-panel--pad-sm,
   &--captioned.ui-panel--pad-md {
-    padding-top: calc(var(--space-md) + 4px);
+    padding-top: calc(var(--space-md) + var(--space-2xs));
   }
 
   &--captioned.ui-panel--pad-md {
     @include bp-md {
-      padding-top: calc(var(--space-lg) + 4px);
+      padding-top: calc(var(--space-lg) + var(--space-2xs));
     }
-  }
-
-  &--ruled.ui-panel--pad-md,
-  &--ruled.ui-panel--pad-sm,
-  &--ruled.ui-panel--pad-lg {
-    padding-inline: 0;
-    padding-bottom: 0;
   }
 
   &--accent {
     border-top: 3px solid var(--color-border-brass);
-  }
-
-  &--danger {
-    border-top: 3px solid var(--color-status-danger);
   }
 
   &--soul {
@@ -185,10 +128,6 @@ withDefaults(
     flex-direction: column;
     gap: var(--space-3xs);
     min-width: 0;
-  }
-
-  &__eyebrow {
-    @include eyebrow-label;
   }
 
   &__title {

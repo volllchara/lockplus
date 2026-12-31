@@ -1,4 +1,5 @@
 import type { RankFilterOption, RankTierInfo, ResolvedBadgeInfo } from '../types/deadlock'
+import { computeMedian } from '../utils/math'
 
 export const DEFAULT_FALLBACK_MIN_BADGE = 71
 export const DEFAULT_FALLBACK_RANK_LABEL = 'Tier 7 I'
@@ -92,7 +93,7 @@ export function resolveBadgeInfo(
   }
 }
 
-export function badgeToOrdinal(badge: number): number {
+function badgeToOrdinal(badge: number): number {
   const rawTier = Math.floor(badge / 10)
   const tier = Math.max(1, Math.min(11, rawTier))
   const rawSub = rawTier > 11
@@ -154,12 +155,8 @@ export function computeMedianBadge(badges: Array<number | null | undefined>): nu
   const ordinals = badges
     .filter((b): b is number => typeof b === 'number' && Number.isFinite(b) && b >= 11)
     .map(badgeToOrdinal)
-    .sort((a, b) => a - b)
 
   if (ordinals.length === 0)
     return null
-  const mid = Math.floor(ordinals.length / 2)
-  if (ordinals.length % 2 === 1)
-    return ordinalToBadge(ordinals[mid]!)
-  return ordinalToBadge((ordinals[mid - 1]! + ordinals[mid]!) / 2)
+  return ordinalToBadge(computeMedian(ordinals))
 }

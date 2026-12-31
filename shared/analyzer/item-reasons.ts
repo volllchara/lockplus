@@ -9,12 +9,7 @@ import type { CandidateItem } from './optimizer'
 import { INVESTMENT_SPIKE_4800 } from '../constants/analysis-thresholds'
 import { formatCountRu } from '../utils/pluralize'
 import { COUNTER_KEYS } from './optimizer'
-
-const SLOT_LABELS_RU: Record<ItemSlotType, string> = {
-  weapon: 'Оружие',
-  vitality: 'Живучесть',
-  spirit: 'Мистика',
-}
+import { SLOT_LABELS_RU } from './player-helpers'
 
 export function classifyStageByTierOrTime(
   tier: number,

@@ -7,10 +7,14 @@ import {
   quantizeBadgeToTier,
   RANK_FILTER_PRESETS,
 } from '~~/shared/analyzer/ranks'
-import { isAbortError } from '~~/shared/utils/abort'
-import { DeadlockClientError } from '~/services/deadlock/api'
 import { loadMatchReplay, loadMatchRosterAndOverview } from '~/services/deadlock/orchestrator'
-import { extractApiError, formatDuration, formatMatchDateTime, formatMatchMode } from '~/utils/formatters'
+import {
+  formatDuration,
+  formatMatchDateTime,
+  formatMatchIsoDateTime,
+  formatMatchMode,
+  scrollIntoViewRespectingMotion,
+} from '~/utils/formatters'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,68 +36,39 @@ const selectedMinBadge = computed<number | null>(() => {
   return null
 })
 
-const roster = shallowRef<MatchRosterResponse | null>(null)
-const rosterLoading = ref(false)
-const rosterError = ref<string | null>(null)
-const rosterErrorRetryable = ref(true)
+const rosterReq = useAbortableRequest<MatchRosterResponse>()
+const {
+  data: roster,
+  loading: rosterLoading,
+  error: rosterError,
+  retryable: rosterErrorRetryable,
+} = rosterReq
 
-let rosterAbortController: AbortController | null = null
-let rosterSeq = 0
-
-function cancelRosterRequest() {
-  if (rosterAbortController) {
-    rosterAbortController.abort()
-    rosterAbortController = null
-  }
-}
-
-async function fetchRosterNow(id: string) {
-  cancelRosterRequest()
+function fetchRosterNow(id: string) {
   if (!id) {
-    roster.value = null
+    rosterReq.reset()
     rosterError.value = 'Не указан Match ID.'
     rosterErrorRetryable.value = false
-    rosterLoading.value = false
     return
   }
-
-  const seq = ++rosterSeq
-  const controller = new AbortController()
-  rosterAbortController = controller
-  rosterLoading.value = true
-  rosterError.value = null
-  rosterErrorRetryable.value = true
-
-  try {
-    const data = await loadMatchRosterAndOverview(id, controller.signal)
-    if (seq !== rosterSeq)
-      return
-    roster.value = data
-    rosterLoading.value = false
-  }
-  catch (err: unknown) {
-    if (seq !== rosterSeq || isAbortError(err))
-      return
-    roster.value = null
-    rosterError.value = extractApiError(err, 'Проверьте корректность Match ID и повторите попытку.')
-    rosterErrorRetryable.value = !(err instanceof DeadlockClientError && err.statusCode === 400)
-    rosterLoading.value = false
-  }
-  finally {
-    if (rosterAbortController === controller)
-      rosterAbortController = null
-  }
+  void rosterReq.run(
+    signal => loadMatchRosterAndOverview(id, signal),
+    {
+      fallbackError: 'Проверьте корректность Match ID и повторите попытку.',
+      clearDataOnError: true,
+    },
+  )
 }
 
 function refreshRoster() {
-  void fetchRosterNow(matchIdParam.value)
+  fetchRosterNow(matchIdParam.value)
 }
 
 watch(
   matchIdParam,
   (id) => {
     roster.value = null
-    void fetchRosterNow(id)
+    fetchRosterNow(id)
   },
   { immediate: true },
 )
@@ -162,12 +137,9 @@ const rankFilterOptions = computed(() => {
 
 const matchStartIso = computed<string | null>(() => {
   const startTime = roster.value?.startTime
-  if (typeof startTime !== 'number' || !Number.isFinite(startTime) || startTime <= 0)
-    return null
-  const date = new Date(startTime * 1000)
-  if (Number.isNaN(date.getTime()))
-    return null
-  return date.toISOString()
+  return typeof startTime === 'number'
+    ? (formatMatchIsoDateTime(startTime) ?? null)
+    : null
 })
 
 const dossierPlayerRating = computed(() => {
@@ -199,103 +171,65 @@ function backToOverview() {
 const focusedWindow = ref<{ startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' } | null>(null)
 const timelineAnchor = ref<HTMLElement | null>(null)
 
-const replayData = shallowRef<MatchOverviewInteractions | null>(null)
-const replayLoading = ref(false)
-const replayError = ref<string | null>(null)
+const replayReq = useAbortableRequest<MatchOverviewInteractions>()
+const {
+  data: replayData,
+  loading: replayLoading,
+  error: replayError,
+} = replayReq
 const loadedReplayMatchId = ref<string | null>(null)
 
-let replayAbortController: AbortController | null = null
-let replaySeq = 0
-
-function cancelReplayRequest() {
-  if (replayAbortController) {
-    replayAbortController.abort()
-    replayAbortController = null
-  }
-}
-
-async function fetchReplayNow(id: string) {
-  cancelReplayRequest()
-  const seq = ++replaySeq
-  const controller = new AbortController()
-  replayAbortController = controller
-  replayLoading.value = true
-  replayError.value = null
-
-  try {
-    const data = await loadMatchReplay(id, controller.signal)
-    if (seq !== replaySeq)
-      return
-    replayData.value = data
-    loadedReplayMatchId.value = id
-    replayLoading.value = false
-  }
-  catch (err: unknown) {
-    if (seq !== replaySeq || isAbortError(err))
-      return
-    replayData.value = null
-    loadedReplayMatchId.value = null
-    replayError.value = extractApiError(err, 'Не удалось построить реплей матча.')
-    replayLoading.value = false
-  }
-  finally {
-    if (replayAbortController === controller)
-      replayAbortController = null
-  }
+function fetchReplayNow(id: string) {
+  void replayReq.run(
+    signal => loadMatchReplay(id, signal),
+    {
+      fallbackError: 'Не удалось построить реплей матча.',
+      clearDataOnError: true,
+      onSuccess: () => {
+        loadedReplayMatchId.value = id
+      },
+      onError: () => {
+        loadedReplayMatchId.value = null
+      },
+    },
+  )
 }
 
 function retryReplay() {
   if (roster.value)
-    void fetchReplayNow(String(roster.value.matchId))
+    fetchReplayNow(String(roster.value.matchId))
 }
 
+const replayTargetId = computed(() =>
+  roster.value && selectedAccountId.value === null
+    ? String(roster.value.matchId)
+    : null,
+)
+
+watch(matchIdParam, () => {
+  focusedWindow.value = null
+  replayReq.reset()
+  loadedReplayMatchId.value = null
+})
+
 watch(
-  [
-    matchIdParam,
-    () => roster.value?.matchId ?? null,
-    selectedAccountId,
-  ],
-  ([id, rosterMatchId, playerId]) => {
-    const canonicalId = rosterMatchId !== null
-      ? String(rosterMatchId)
-      : null
-    if (loadedReplayMatchId.value !== null && loadedReplayMatchId.value !== canonicalId) {
-      cancelReplayRequest()
-      replayData.value = null
-      replayError.value = null
-      replayLoading.value = false
-      loadedReplayMatchId.value = null
-    }
+  replayTargetId,
+  (targetId) => {
     if (
-      canonicalId !== null
-      && Number(id) === rosterMatchId
-      && playerId === null
-      && loadedReplayMatchId.value !== canonicalId
+      targetId !== null
+      && loadedReplayMatchId.value !== targetId
       && !replayLoading.value
       && !replayError.value
     ) {
-      void fetchReplayNow(canonicalId)
+      fetchReplayNow(targetId)
     }
   },
   { immediate: true },
 )
 
-watch(matchIdParam, () => {
-  focusedWindow.value = null
-})
-
-onBeforeUnmount(() => {
-  cancelRosterRequest()
-  cancelReplayRequest()
-})
-
 function handleFocusWindow(payload: { startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' }) {
   focusedWindow.value = { ...payload }
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  timelineAnchor.value?.scrollIntoView({
-    behavior: reduceMotion ? 'auto' : 'smooth',
-    block: 'nearest',
-  })
+  scrollIntoViewRespectingMotion(timelineAnchor.value, 'nearest')
 }
 
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
@@ -366,7 +300,7 @@ const analysisTabs = computed(() => {
 
 useHead(() => ({
   title: roster.value
-    ? `Дело #${roster.value.matchId} - LOCK+`
+    ? `Матч #${roster.value.matchId} - LOCK+`
     : 'Анализ матча - LOCK+',
 }))
 </script>
@@ -378,7 +312,7 @@ useHead(() => ({
       <div class="match-bar__top">
         <div class="match-bar__title-group">
           <h1 class="match-bar__title">
-            Дело #{{ roster?.matchId ?? matchIdParam }}
+            Матч #{{ roster?.matchId ?? matchIdParam }}
           </h1>
         </div>
 
@@ -658,14 +592,13 @@ useHead(() => ({
               aria-labelledby="match-analysis-tab-build"
             >
               <BuildComparison
+                v-model:group-mode="groupMode"
                 :actual-build="analysis.actualBuild"
                 :recommended-build="analysis.recommendedBuild"
                 :purchase-order="analysis.purchaseOrder"
                 :missed-high-impact-items="analysis.missedHighImpactItems"
                 :special-items="analysis.specialItems"
                 :is-brawl-mode="analysis.coaching?.isBrawlMode"
-                :initial-group-mode="groupMode"
-                @update:group-mode="groupMode = $event"
               />
 
               <BuildInvestments :investments="analysis.investments" />

@@ -95,14 +95,9 @@ export function useRecentPlayers() {
     cookie.value = sanitizePlayers(cookie.value).filter(p => p.accountId !== accountId)
   }
 
-  function clear() {
-    cookie.value = []
-  }
-
   return {
     recentPlayers,
     record,
     remove,
-    clear,
   }
 }

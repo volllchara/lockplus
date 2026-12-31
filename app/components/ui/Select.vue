@@ -221,7 +221,7 @@ watch([isOpen, activeIndex], ([open]) => {
         @click="toggleMenu"
         @keydown="onTriggerKeydown"
       >
-        <span class="ui-select__value">{{ selectedLabel }}</span>
+        <span class="ui-select__value" :title="selectedLabel">{{ selectedLabel }}</span>
         <ChevronDown
           class="ui-select__chevron"
           :class="{ 'ui-select__chevron--open': isOpen }"
@@ -261,7 +261,7 @@ watch([isOpen, activeIndex], ([open]) => {
           @keydown.enter.prevent.stop="selectByIndex(idx)"
           @keydown.space.prevent.stop="selectByIndex(idx)"
         >
-          <span class="ui-select__option-label">{{ opt.label }}</span>
+          <span class="ui-select__option-label" :title="opt.label">{{ opt.label }}</span>
           <Check
             v-if="opt.value === model"
             class="ui-select__check"

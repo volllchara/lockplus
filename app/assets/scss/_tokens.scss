@@ -28,6 +28,9 @@
   --bevel-top: rgb(255 244 220 / 11%);
   --bevel-bottom: rgb(0 0 0 / 40%);
   --halftone-dot: rgb(243 231 209 / 9%);
+  --color-scrim-stripe: rgb(0 0 0 / 22%);
+  --color-badge-on-caption: rgb(0 0 0 / 20%);
+  --color-icon-drop-shadow: rgb(0 0 0 / 35%);
   --grain-opacity: 0.045;
 
   // Typography (WCAG 2.2 AA >= 4.5:1 on canvas, surface, elevated, and inset)
@@ -97,7 +100,6 @@
   --text-base: 1rem;
   --text-lg: 1.25rem;
   --text-xl: 1.5rem;
-  --text-2xl: clamp(1.5rem, 2.2vw, 2rem);
   --text-hero: clamp(2.15rem, 4vw, 3.1rem);
 
   // Spacing scale (strict 2/4/8/12/16/24/32/48px steps)
@@ -108,7 +110,6 @@
   --space-md: 1rem;
   --space-lg: 1.5rem;
   --space-xl: 2rem;
-  --space-2xl: 3rem;
   --space-caption-clearance: 10px;
 
   // Control heights (outer border-box heights)
@@ -120,18 +121,19 @@
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
-  --radius-pill: 999px;
 
   // Ink borders, bevels & hard stepped comic shadows
   --border-ink: 2px solid var(--color-border-ink);
   --border-ink-thin: 1.5px solid var(--color-border-ink);
   --border-control: 2px solid var(--color-border-control);
   --bevel-panel: inset 0 1px 0 var(--bevel-top), inset 0 -2px 0 var(--bevel-bottom);
+  --shadow-ink-pressed: 1px 1px 0 var(--color-ink-shadow);
   --shadow-ink-xs: 2px 2px 0 var(--color-ink-shadow);
   --shadow-ink-sm: 3px 3px 0 var(--color-ink-shadow);
   --shadow-ink-md: 5px 5px 0 var(--color-ink-shadow);
   --shadow-ink-climax: 4px 4px 0 var(--color-ink-shadow), 7px 7px 0 var(--color-border-brass);
-  --shadow-card: var(--shadow-ink-md);
+  --shadow-input-inset: inset 0 2px 3px rgb(0 0 0 / 22%);
+  --shadow-meter-ring: 0 0 0 1px var(--color-border-ink);
   --shadow-popover: 6px 6px 0 var(--color-ink-shadow), 0 14px 28px rgb(0 0 0 / 38%);
   --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-border-brass);
 

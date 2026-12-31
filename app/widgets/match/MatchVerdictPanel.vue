@@ -635,7 +635,7 @@ const comparisonBars = computed(() => {
   &__identity {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 
@@ -687,7 +687,7 @@ const comparisonBars = computed(() => {
   &__list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     font-size: var(--text-2xs);
     color: var(--color-text-secondary);
     padding-left: var(--space-md);

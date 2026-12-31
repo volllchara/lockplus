@@ -212,13 +212,6 @@ export async function loadMatchRosterAndOverview(
         assists: p.assists,
         netWorth: p.netWorth,
         lastHits: p.lastHits,
-        itemCount: new Set(
-          p.items
-            .filter(i => i.soldTimeS === 0 && isStandardShopItem(catalog.items[i.itemId], match.gameMode === 4
-              ? 5
-              : 4))
-            .map(i => i.itemId),
-        ).size,
         rank: effectiveBadge
           ? resolveBadgeInfo(effectiveBadge, catalog.ranks)
           : null,
@@ -381,3 +374,5 @@ export async function loadMatchBuildAnalysis(
     signal,
   )
 }
+
+export { loadPlayerProfile, searchPlayers } from './player'

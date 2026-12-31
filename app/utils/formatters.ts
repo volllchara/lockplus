@@ -2,21 +2,20 @@ import type {
   BuildStage,
   ItemSlotType,
   PlayerPerformanceRating,
+  PlayerRankSource,
   PlayerRatingGrade,
   PlayerRatingPillarKey,
   PlayerRoleProfile,
   PlayerVerdictTag,
+  ResolvedBadgeInfo,
   ThreatSeverity,
 } from '~~/shared/types/deadlock'
-import { formatDurationShort } from '../../shared/utils/time'
+import { formatDurationShort, formatMinSec } from '../../shared/utils/time'
 
 export { formatDurationShort }
 
 export function formatDuration(seconds: number): string {
-  const safe = Math.max(0, Math.round(seconds))
-  const mins = Math.floor(safe / 60)
-  const secs = safe % 60
-  return `${mins}:${String(secs).padStart(2, '0')}`
+  return formatMinSec(seconds)
 }
 
 export function formatSouls(amount: number): string {
@@ -216,6 +215,48 @@ function pickUserFriendlyMessage(raw: unknown): string | null {
   if (!trimmed || !CYRILLIC_RE.test(trimmed))
     return null
   return trimmed
+}
+
+export function formatPlayerRankTooltip(
+  rank: ResolvedBadgeInfo | null | undefined,
+  rankSource?: PlayerRankSource | null,
+): string | undefined {
+  if (!rank)
+    return undefined
+  return rankSource === 'current'
+    ? `Текущий ранг игрока: ${rank.label}`
+    : `Ранг в матче: ${rank.label}`
+}
+
+export function formatMatchIsoDateTime(startTimeS: number): string | undefined {
+  if (!Number.isFinite(startTimeS) || startTimeS <= 0)
+    return undefined
+  const d = new Date(startTimeS * 1000)
+  return Number.isNaN(d.getTime())
+    ? undefined
+    : d.toISOString()
+}
+
+export function scrollIntoViewRespectingMotion(
+  el: Element | null | undefined,
+  block: ScrollLogicalPosition = 'start',
+): void {
+  if (!el || typeof window === 'undefined')
+    return
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({
+    behavior: reducedMotion ? 'auto' : 'smooth',
+    block,
+  })
+}
+
+export function isRetryableApiError(err: unknown): boolean {
+  if (err && typeof err === 'object' && 'statusCode' in err) {
+    const code = (err as { statusCode?: unknown }).statusCode
+    if (code === 400 || code === 422)
+      return false
+  }
+  return true
 }
 
 export function extractApiError(err: unknown, fallback: string): string {

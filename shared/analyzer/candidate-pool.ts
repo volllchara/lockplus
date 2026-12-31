@@ -590,7 +590,7 @@ function buildSingleCandidate(
   const fm = params.flowByItem.get(item.id)
   const wpa = params.wpaMap.get(item.id)
   const weightedTags = getWeightedCounterTags(item)
-  const rawTags = getItemTags(item)
+  const rawTags = getItemTags(item, undefined, weightedTags)
 
   const { overallPick, pickRate, retention } = computePickAndRetention(
     bs,

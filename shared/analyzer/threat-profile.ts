@@ -19,6 +19,7 @@ import {
 } from '../constants/analysis-thresholds'
 import { clamp, computeMedian } from '../utils/math'
 import { computeEffectiveLaneMap } from './coaching-laning'
+import { sumOwnedStandardShopSoulsBySlot } from './item-eligibility'
 import {
   combineAntiHealStack,
   combineMultiplicativeResists,
@@ -208,8 +209,9 @@ function addPhaseContribution(
   agg.phaseLate[bucket] += tp.lateValue ?? 0
 }
 
-function processEnemySummaryDamage(
+function processIncomingSummaryDamage(
   agg: MatrixAggregate,
+  targetTriple: DamageTriple,
   bucket: 'bullet' | 'spirit' | 'melee',
   dealerSlot: number,
   targets: DamageMatrixSourceEntry[],
@@ -225,7 +227,7 @@ function processEnemySummaryDamage(
     }
     if (tp.targetSlot !== slots.targetSlot)
       continue
-    agg.inPost[bucket] += tp.finalValue
+    targetTriple[bucket] += tp.finalValue
     addPhaseContribution(agg, bucket, tp)
     if (isLane)
       agg.laneIn[bucket] += tp.laneValue ?? tp.finalValue
@@ -253,30 +255,6 @@ function processOutgoingSummaryDamage(
     else {
       agg.allyOut[bucket] += tp.finalValue
     }
-  }
-}
-
-function processMitigatedSummaryDamage(
-  agg: MatrixAggregate,
-  bucket: 'bullet' | 'spirit' | 'melee',
-  dealerSlot: number,
-  targets: DamageMatrixSourceEntry[],
-  slots: SlotSets,
-): void {
-  const isLane = slots.laneEnemySlots.has(dealerSlot)
-  for (const tp of targets) {
-    if (slots.teamSlots.has(tp.targetSlot)) {
-      agg.incomingByTeamSlot.set(
-        tp.targetSlot,
-        (agg.incomingByTeamSlot.get(tp.targetSlot) ?? 0) + tp.finalValue,
-      )
-    }
-    if (tp.targetSlot !== slots.targetSlot)
-      continue
-    agg.inMitigated[bucket] += tp.finalValue
-    addPhaseContribution(agg, bucket, tp)
-    if (isLane)
-      agg.laneIn[bucket] += tp.laneValue ?? tp.finalValue
   }
 }
 
@@ -323,7 +301,7 @@ function processDamageStatRow(
 
   if (statType === 0 && bucket) {
     if (dealerIsEnemy) {
-      processEnemySummaryDamage(agg, bucket, dealerSlot, targets, slots)
+      processIncomingSummaryDamage(agg, agg.inPost, bucket, dealerSlot, targets, slots)
     }
     else if (dealerSlot === slots.targetSlot || slots.allySlots.has(dealerSlot)) {
       processOutgoingSummaryDamage(agg, bucket, dealerSlot, targets, slots)
@@ -333,7 +311,7 @@ function processDamageStatRow(
 
   if (statType === 3 && bucket) {
     if (dealerIsEnemy) {
-      processMitigatedSummaryDamage(agg, bucket, dealerSlot, targets, slots)
+      processIncomingSummaryDamage(agg, agg.inMitigated, bucket, dealerSlot, targets, slots)
     }
     else if (dealerSlot === slots.targetSlot || slots.allySlots.has(dealerSlot)) {
       // Include mitigated outgoing damage (pre-mitigation) so armored enemies are never underweighted
@@ -757,13 +735,7 @@ function detectPlayerArchetype(
   catalog: DeadlockCatalog,
   dominantType: 'bullet' | 'spirit' | 'hybrid',
 ): MatchContextSignals['playerArchetype'] {
-  const actualSouls = { weapon: 0, vitality: 0, spirit: 0 }
-  for (const itemId of new Set(getFinalOwnedItemIds(targetPlayer))) {
-    const item = catalog.items[itemId]
-    if (!item || !item.shopable)
-      continue
-    actualSouls[item.slotType] += item.cost
-  }
+  const actualSouls = sumOwnedStandardShopSoulsBySlot(targetPlayer, catalog, 4)
   const actualSoulsTotal = actualSouls.weapon + actualSouls.vitality + actualSouls.spirit
   if (actualSoulsTotal > 0)
     return resolveArchetypeFromSouls(actualSouls, actualSoulsTotal, dominantType)

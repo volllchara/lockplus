@@ -39,6 +39,7 @@ import { computePatchAwareMinTimestamp } from '~~/shared/analyzer/match-normaliz
 import { quantizeBadgeToTier } from '~~/shared/analyzer/ranks'
 import { HERO_BENCHMARK_MIN_MATCHES, MIN_PLAYER_BASELINE_MATCHES } from '~~/shared/constants/analysis-thresholds'
 import { isAbortError } from '~~/shared/utils/abort'
+import { quantizeMinTimestampDays } from '~~/shared/utils/time'
 import { getApiClients, isOverloadError, runApiCall } from './api'
 import { BoundedTtlCache } from './cache'
 import { CancellableInFlightMap, withClickhouseSlot } from './concurrency'
@@ -83,11 +84,6 @@ const inFlightLaneMatchup = new CancellableInFlightMap<LaneMatchupBenchmark | nu
 const inFlightPlayerBaseline = new CancellableInFlightMap<PlayerHeroBaseline | null>()
 const inFlightHeroBenchmarks = new CancellableInFlightMap<Record<number, HeroRoleBenchmark> | null>()
 const inFlightHeroCounters = new CancellableInFlightMap<HeroCounterStatEntry[]>()
-
-function quantizeMinTimestampDays(daysAgo: number): number {
-  const nowDayStartS = Math.floor(Date.now() / 86_400_000) * 86_400
-  return nowDayStartS - daysAgo * 86_400
-}
 
 function mapItemStats(rows: ItemStats[]): ItemStatEntry[] {
   return rows.map(row => ({

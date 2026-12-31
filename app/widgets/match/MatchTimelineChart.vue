@@ -594,7 +594,7 @@ function formatDiffLeader(diff: number): string {
 
           <div class="lane-card__sides">
             <div class="lane-card__side">
-              <span class="lane-card__heroes">
+              <span class="lane-card__heroes" :title="lane.team0Heroes.map(h => h.heroName).join(' + ') || undefined">
                 {{ lane.team0Heroes.map(h => h.heroName).join(' + ') || '-' }}
               </span>
               <span class="lane-card__nw lane-card__nw--amber">
@@ -602,7 +602,7 @@ function formatDiffLeader(diff: number): string {
               </span>
             </div>
             <div class="lane-card__side">
-              <span class="lane-card__heroes">
+              <span class="lane-card__heroes" :title="lane.team1Heroes.map(h => h.heroName).join(' + ') || undefined">
                 {{ lane.team1Heroes.map(h => h.heroName).join(' + ') || '-' }}
               </span>
               <span class="lane-card__nw lane-card__nw--sapphire">
@@ -1045,7 +1045,7 @@ function formatDiffLeader(diff: number): string {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
-    padding: 4px var(--space-xs);
+    padding: var(--space-2xs) var(--space-xs);
     background: var(--color-bg-elevated);
     border: 1px solid var(--color-border-subtle);
     border-radius: var(--radius-xs);

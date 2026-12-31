@@ -5,16 +5,14 @@ withDefaults(
     title?: string
     description?: string
     headingTag?: 'h1' | 'h2' | 'h3'
-    skeletonLines?: number
-    skeletonVariant?: 'lines' | 'overview' | 'workspace' | 'replay' | 'player'
+    skeletonVariant?: 'overview' | 'workspace' | 'replay' | 'player'
   }>(),
   {
     kind: 'info',
     title: undefined,
     description: undefined,
     headingTag: 'h2',
-    skeletonLines: 3,
-    skeletonVariant: 'lines',
+    skeletonVariant: 'overview',
   },
 )
 </script>
@@ -68,15 +66,6 @@ withDefaults(
         <div class="ui-state__player-rows">
           <span v-for="idx in 6" :key="idx" class="ui-state__player-row" />
         </div>
-      </div>
-
-      <div v-else class="ui-state__skeleton" aria-hidden="true">
-        <span
-          v-for="idx in skeletonLines"
-          :key="idx"
-          class="ui-state__bar"
-          :class="{ 'ui-state__bar--short': idx === skeletonLines }"
-        />
       </div>
       <p v-if="title" class="ui-state__loading-text">
         {{ title }}
@@ -176,13 +165,6 @@ withDefaults(
     margin-top: var(--space-2xs);
   }
 
-  &__skeleton {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-  }
-
-  &__bar,
   &__card,
   &__chart,
   &__faction-col,
@@ -206,7 +188,7 @@ withDefaults(
         var(--color-bg-elevated) 75%
       );
     background-size: 8px 8px, 200% 100%;
-    animation: ui-shimmer 1.5s ease-in-out infinite;
+    animation: lock-shimmer-layered 1.5s ease-in-out infinite;
   }
 
   &__bar {
@@ -341,16 +323,6 @@ withDefaults(
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
-  }
-}
-
-@keyframes ui-shimmer {
-  0% {
-    background-position: 0 0, 200% 0;
-  }
-
-  100% {
-    background-position: 0 0, -200% 0;
   }
 }
 </style>

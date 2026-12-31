@@ -1145,7 +1145,6 @@ export interface MatchRosterPlayer {
   assists: number
   netWorth: number
   lastHits: number
-  itemCount: number
   rank?: ResolvedBadgeInfo | null
   rankSource?: PlayerRankSource | null
   hero: HeroSummary

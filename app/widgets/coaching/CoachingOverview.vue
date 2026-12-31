@@ -453,7 +453,7 @@ const economyPaceMeta = computed(() => {
           </UiStat>
           <UiStat
             v-if="coaching.combat.falloffApplicable && coaching.combat.maxFalloffPct !== null"
-            label="Max Falloff (Gun)"
+            label="Дальняя дистанция"
             :value="`${coaching.combat.maxFalloffPct}%`"
             :sub="coaching.combat.maxFalloffPct >= FALLOFF_MAX_WARN_PCT ? 'слишком далеко' : 'в норме'"
             boxed

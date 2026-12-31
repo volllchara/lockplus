@@ -24,9 +24,9 @@ const SPIKE_MARKERS: MeterMarker[] = [
 ]
 
 const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [
-  { key: 'weapon', bonusLabel: 'Weapon Damage' },
-  { key: 'vitality', bonusLabel: 'Base Health' },
-  { key: 'spirit', bonusLabel: 'Spirit Power' },
+  { key: 'weapon', bonusLabel: 'Урон оружия' },
+  { key: 'vitality', bonusLabel: 'Базовое HP' },
+  { key: 'spirit', bonusLabel: 'Сила мистики' },
 ]
 
 function barPct(souls: number): number {
@@ -36,7 +36,7 @@ function barPct(souls: number): number {
 
 <template>
   <UiPanel
-    title="Манометры инвестов по веткам"
+    title="Инвестиции по веткам"
     caption="ПОРОГИ 4.8K / 16K"
     :heading-id="headingId"
   >

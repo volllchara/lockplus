@@ -23,9 +23,8 @@ import {
   MID_PHASE_CUTOFF_S,
   SUMMARY_DAMAGE_SOURCE_NAMES,
 } from '../constants/analysis-thresholds'
+import { projectWorldToMinimapNorm } from '../utils/map'
 import { clamp } from '../utils/math'
-
-export { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S }
 
 const KEPT_DAMAGE_MATRIX_STAT_TYPES = new Set([0, 1, 2, 3, 4, 5, 6, 7])
 const SPECIFIC_SOURCE_MIN_DAMAGE = 50
@@ -814,7 +813,7 @@ function decodeSinglePlayerPath(params: {
     if (isAlive) {
       const worldX = xMin + (rawX / xRes) * xSpan
       const worldY = yMin + (rawY / yRes) * ySpan
-      const projected = projectWorldToMinimapNorm(worldX, worldY, radius)
+      const projected = projectWorldToMinimapNorm({ x: worldX, y: worldY }, radius)
       lastX = Math.round(projected.xNorm * 1000)
       lastY = Math.round(projected.yNorm * 1000)
     }
@@ -830,27 +829,6 @@ function decodeSinglePlayerPath(params: {
     playerSlot: entry.player_slot,
     samples,
   }
-}
-
-const MAX_MINIMAP_RADIAL_NORM = 0.455
-
-function projectWorldToMinimapNorm(worldX: number, worldY: number, radius: number): { xNorm: number, yNorm: number } {
-  const safeRadius = radius > 0
-    ? radius
-    : DEFAULT_MAP_RADIUS
-  const rawX = (worldX + safeRadius) / (2 * safeRadius)
-  const rawY = 1 - (worldY + safeRadius) / (2 * safeRadius)
-  const dx = rawX - 0.5
-  const dy = rawY - 0.5
-  const dist = Math.hypot(dx, dy)
-  if (dist > MAX_MINIMAP_RADIAL_NORM && dist > 0) {
-    const scale = MAX_MINIMAP_RADIAL_NORM / dist
-    return {
-      xNorm: 0.5 + dx * scale,
-      yNorm: 0.5 + dy * scale,
-    }
-  }
-  return { xNorm: rawX, yNorm: rawY }
 }
 
 function resolvePathBounds(raw: RawMatchPathsPayload, radius: number) {

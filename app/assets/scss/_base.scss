@@ -33,3 +33,29 @@ body::before {
   background: var(--color-border-brass);
   color: var(--color-text-inverse);
 }
+
+@keyframes lock-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lock-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes lock-shimmer-layered {
+  0% {
+    background-position: 0 0, 200% 0;
+  }
+
+  100% {
+    background-position: 0 0, -200% 0;
+  }
+}

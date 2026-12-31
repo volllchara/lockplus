@@ -419,7 +419,7 @@ function decodeZiplinePaths(rawMap: MapData): CatalogMapZiplinePath[] {
       decoded.push([xNorm, yNorm])
     }
     if (decoded.length >= 2)
-      result.push({ color: zp.color || '#6e8ec8', points: decoded })
+      result.push({ color: zp.color || '', points: decoded })
   }
 
   return result

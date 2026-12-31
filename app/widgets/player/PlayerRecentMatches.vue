@@ -7,8 +7,10 @@ import { ChevronLeft, ChevronRight, Clock } from '@lucide/vue'
 import {
   formatDuration,
   formatMatchDateTime,
+  formatMatchIsoDateTime,
   formatMatchMode,
   formatSouls,
+  scrollIntoViewRespectingMotion,
 } from '~/utils/formatters'
 
 const props = withDefaults(
@@ -137,11 +139,7 @@ function goToPage(nextPage: number) {
   if (clamped === safePage.value)
     return
   currentPage.value = clamped
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  panelAnchor.value?.scrollIntoView({
-    behavior: reduceMotion ? 'auto' : 'smooth',
-    block: 'start',
-  })
+  scrollIntoViewRespectingMotion(panelAnchor.value, 'start')
 }
 
 function resetFilters() {
@@ -237,7 +235,7 @@ function resetFilters() {
                   </UiBadge>
                 </span>
                 <span class="player-match-row__sub">
-                  <time :datetime="match.startTime > 0 ? new Date(match.startTime * 1000).toISOString() : undefined">
+                  <time :datetime="formatMatchIsoDateTime(match.startTime)">
                     {{ formatMatchDateTime(match.startTime) }}
                   </time>
                   <span aria-hidden="true">·</span>
@@ -428,7 +426,7 @@ function resetFilters() {
     grid-area: identity;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 
@@ -481,7 +479,7 @@ function resetFilters() {
     @include bp-md {
       flex-direction: column;
       align-items: flex-end;
-      gap: 2px;
+      gap: var(--space-3xs);
     }
   }
 
@@ -567,7 +565,7 @@ function resetFilters() {
   &__pages {
     display: none;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2xs);
 
     @include bp-sm {
       display: flex;

@@ -145,7 +145,7 @@ const ariaDescribedBy = computed(() => {
     background: var(--color-bg-inset);
     border: var(--border-control);
     border-radius: var(--radius-sm);
-    box-shadow: inset 0 2px 3px rgb(0 0 0 / 22%);
+    box-shadow: var(--shadow-input-inset);
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 
     &:hover {

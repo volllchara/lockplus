@@ -3,16 +3,16 @@ import type {
   MatchMapObjectiveState,
   MatchOverviewInteractions,
   MatchPlayer,
-  MatchPlayerStatSnapshot,
   MatchReplayEvent,
   MatchReplayPlayerPath,
   MatchReplayPlayerSnapshot,
   MatchReplayPlayerState,
   NormalizedMatch,
 } from '../types/deadlock'
-import { DEFAULT_MAP_RADIUS } from '../constants/analysis-thresholds'
-import { clamp } from '../utils/math'
+import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
+import { clamp, lerp } from '../utils/math'
 import { isCorruptedReplacementPair, isEventOrBrokerItem } from './item-eligibility'
+import { findBracketingSnapshots } from './player-helpers'
 
 function parseLaneFromObjectiveKey(key: string): number | null {
   const match = /_(\d+)$/.exec(key)
@@ -84,27 +84,10 @@ function buildMapObjectives(match: NormalizedMatch, catalog: DeadlockCatalog): M
   })
 }
 
-const MAX_MINIMAP_RADIAL_NORM = 0.455
-
 function normalizePos(pos: { x: number, y: number } | null | undefined, radius: number): { xNorm: number, yNorm: number } | null {
   if (!pos)
     return null
-  const rawX = (pos.x + radius) / (2 * radius)
-  const rawY = 1 - (pos.y + radius) / (2 * radius)
-  const dx = rawX - 0.5
-  const dy = rawY - 0.5
-  const dist = Math.hypot(dx, dy)
-  if (dist > MAX_MINIMAP_RADIAL_NORM && dist > 0) {
-    const scale = MAX_MINIMAP_RADIAL_NORM / dist
-    return {
-      xNorm: Number((0.5 + dx * scale).toFixed(4)),
-      yNorm: Number((0.5 + dy * scale).toFixed(4)),
-    }
-  }
-  return {
-    xNorm: Number(rawX.toFixed(4)),
-    yNorm: Number(rawY.toFixed(4)),
-  }
+  return projectWorldToMinimapNorm(pos, radius, 4)
 }
 
 function collectPlayerItemAndAbilityEvents(
@@ -167,10 +150,7 @@ function collectKillEvents(
   catalog: DeadlockCatalog,
   out: Array<Omit<MatchReplayEvent, 'id'>>,
 ): void {
-  const rawRadius = catalog.map?.radius
-  const radius = typeof rawRadius === 'number' && rawRadius > 0
-    ? rawRadius
-    : DEFAULT_MAP_RADIUS
+  const radius = resolveMapRadius(catalog)
   const playerBySlot = new Map(match.players.map(p => [p.playerSlot, p]))
 
   for (const victim of match.players) {
@@ -270,28 +250,21 @@ function samplePlayerSnapshot(
     }
   }
 
-  let lower: MatchPlayerStatSnapshot | null = null
-  let upper: MatchPlayerStatSnapshot | null = null
-  for (const s of snaps) {
-    if (s.timeStampS <= targetS && (!lower || s.timeStampS >= lower.timeStampS))
-      lower = s
-    if (s.timeStampS >= targetS && (!upper || s.timeStampS <= upper.timeStampS))
-      upper = s
-  }
+  const { lower, upper } = findBracketingSnapshots(snaps, targetS)
 
   if (lower && upper && lower.timeStampS !== upper.timeStampS) {
     const t = (targetS - lower.timeStampS) / (upper.timeStampS - lower.timeStampS)
-    const lerp = (a: number, b: number) => Math.round(a + (b - a) * t)
+    const lerpRound = (a: number, b: number) => Math.round(lerp(a, b, t))
     return {
       minute: Math.round(targetS / 60),
       timeS: targetS,
-      kills: lerp(lower.kills, upper.kills),
-      deaths: lerp(lower.deaths, upper.deaths),
-      assists: lerp(lower.assists, upper.assists),
-      netWorth: lerp(lower.netWorth, upper.netWorth),
-      creepKills: lerp(lower.creepKills, upper.creepKills),
-      denies: lerp(lower.denies, upper.denies),
-      playerDamage: lerp(lower.playerDamage, upper.playerDamage),
+      kills: lerpRound(lower.kills, upper.kills),
+      deaths: lerpRound(lower.deaths, upper.deaths),
+      assists: lerpRound(lower.assists, upper.assists),
+      netWorth: lerpRound(lower.netWorth, upper.netWorth),
+      creepKills: lerpRound(lower.creepKills, upper.creepKills),
+      denies: lerpRound(lower.denies, upper.denies),
+      playerDamage: lerpRound(lower.playerDamage, upper.playerDamage),
     }
   }
 

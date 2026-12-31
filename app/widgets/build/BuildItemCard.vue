@@ -351,7 +351,7 @@ const formattedPickRate = computed(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    padding: 2px;
+    padding: var(--space-3xs);
   }
 
   &__art-fallback {

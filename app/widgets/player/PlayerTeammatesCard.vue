@@ -153,7 +153,7 @@ function winRateClass(wr: number): string | undefined {
   }
 
   &__fallback {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: var(--text-2xs);
     font-weight: 700;
     color: var(--color-text-muted);

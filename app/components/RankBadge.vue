@@ -9,8 +9,8 @@ const props = withDefaults(
     variant?: 'inline' | 'tag' | 'seal'
     eyebrow?: string
     sub?: string
+    labelSuffix?: string
     unrankedLabel?: string
-    hideLabel?: boolean
     title?: string
   }>(),
   {
@@ -18,8 +18,8 @@ const props = withDefaults(
     variant: 'inline',
     eyebrow: undefined,
     sub: undefined,
+    labelSuffix: undefined,
     unrankedLabel: 'Без ранга',
-    hideLabel: false,
     title: undefined,
   },
 )
@@ -29,7 +29,9 @@ const isUnranked = computed(() => !props.rank || props.rank.tier === 0)
 const displayLabel = computed(() => {
   if (!props.rank || props.rank.tier === 0)
     return props.unrankedLabel
-  return props.rank.label
+  return props.labelSuffix
+    ? `${props.rank.label}${props.labelSuffix}`
+    : props.rank.label
 })
 
 const imageUrl = computed(() => {
@@ -48,7 +50,13 @@ const imgPx = computed(() => {
   return 36
 })
 
-const resolvedTitle = computed(() => props.title ?? displayLabel.value)
+const resolvedTitle = computed(() => {
+  if (props.title)
+    return props.title
+  return props.sub
+    ? `${displayLabel.value} (${props.sub})`
+    : displayLabel.value
+})
 </script>
 
 <template>
@@ -77,12 +85,11 @@ const resolvedTitle = computed(() => props.title ?? displayLabel.value)
       <span v-else class="rank-badge__fallback" aria-hidden="true">?</span>
     </span>
 
-    <span v-if="!hideLabel" class="rank-badge__copy">
+    <span class="rank-badge__copy">
       <span v-if="eyebrow" class="rank-badge__eyebrow">{{ eyebrow }}</span>
       <span class="rank-badge__label">{{ displayLabel }}</span>
-      <span v-if="sub" class="rank-badge__sub">{{ sub }}</span>
+      <span v-if="sub" class="rank-badge__sub" :title="sub">{{ sub }}</span>
     </span>
-    <span v-else class="sr-only">{{ displayLabel }}</span>
   </span>
 </template>
 

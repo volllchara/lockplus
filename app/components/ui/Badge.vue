@@ -4,14 +4,12 @@ withDefaults(
     tone?: 'neutral' | 'accent' | 'good' | 'warn' | 'danger' | 'weapon' | 'vitality' | 'spirit' | 'soul'
     variant?: 'tag' | 'stamp'
     size?: 'sm' | 'md'
-    pill?: boolean
     tilted?: boolean
   }>(),
   {
     tone: 'neutral',
     variant: 'tag',
     size: 'sm',
-    pill: false,
     tilted: false,
   },
 )
@@ -25,7 +23,6 @@ withDefaults(
       `ui-badge--${tone}`,
       `ui-badge--${size}`,
       {
-        'ui-badge--pill': pill,
         'ui-badge--tilted': tilted,
       },
     ]"
@@ -56,10 +53,6 @@ withDefaults(
     min-height: 26px;
     padding: var(--space-3xs) var(--space-sm);
     font-size: var(--text-xs);
-  }
-
-  &--pill {
-    border-radius: var(--radius-pill);
   }
 
   &--tilted {

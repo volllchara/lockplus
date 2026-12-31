@@ -1257,6 +1257,7 @@ export function buildPairBonusLookup(
   totalMatches: number,
   heroBaselineWr = 0.5,
   areConflicting?: (idA: number, idB: number) => boolean,
+  skipInPoolIds?: ReadonlySet<number>,
 ): Map<string, number> {
   const lookup = new Map<string, number>()
   if (pairStats.length === 0 || totalMatches <= 0)
@@ -1264,6 +1265,8 @@ export function buildPairBonusLookup(
 
   for (const pair of pairStats) {
     if (pair.itemA === pair.itemB)
+      continue
+    if (skipInPoolIds && skipInPoolIds.has(pair.itemA) && skipInPoolIds.has(pair.itemB))
       continue
     if (areConflicting?.(pair.itemA, pair.itemB))
       continue

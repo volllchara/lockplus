@@ -87,7 +87,11 @@ const BENCHMARK_MARKER = [
         </UiBadge>
       </div>
 
-      <ol class="perf-form__strip" aria-label="Результаты последних игр (слева направо: от ранних к последним)">
+      <ol
+        class="perf-form__strip"
+        :style="{ '--dot-count': Math.max(1, chronologicalDots.length) }"
+        aria-label="Результаты последних игр (слева направо: от ранних к последним)"
+      >
         <li
           v-for="dot in chronologicalDots"
           :key="dot.matchId"
@@ -226,8 +230,8 @@ const BENCHMARK_MARKER = [
 
   &__strip {
     display: grid;
-    grid-template-columns: repeat(20, minmax(0, 1fr));
-    gap: 3px;
+    grid-template-columns: repeat(var(--dot-count, 20), minmax(0, 1fr));
+    gap: var(--space-3xs);
     padding: var(--space-2xs);
     background: var(--color-bg-inset);
     border: var(--border-ink-thin);
@@ -236,7 +240,7 @@ const BENCHMARK_MARKER = [
 
   &__dot {
     height: 12px;
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     border: 1px solid var(--color-ink-shadow);
 
     &--win {
@@ -304,7 +308,7 @@ const BENCHMARK_MARKER = [
   &__item {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
 
     dt {
       @include eyebrow-label;

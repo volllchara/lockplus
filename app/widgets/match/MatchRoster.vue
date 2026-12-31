@@ -5,9 +5,10 @@ import type {
   PlayerRatingPillarKey,
   ResolvedBadgeInfo,
 } from '~~/shared/types/deadlock'
-import { ChefHat, ChevronDown, ChevronUp, Loader2, Users } from '@lucide/vue'
+import { ChefHat, Loader2, Users } from '@lucide/vue'
 import {
   formatPillarLabel,
+  formatPlayerRankTooltip as formatRankTooltip,
   formatRoleLabel,
   formatSouls,
   formatTeamName,
@@ -40,22 +41,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   select: [accountId: number]
 }>()
-
-const isExpanded = ref(!props.compact && props.selectedAccountId === null)
-
-watch(
-  () => [props.selectedAccountId, props.compact] as const,
-  ([next, isCompact], [prev]) => {
-    if (isCompact) {
-      isExpanded.value = false
-      return
-    }
-    if (next === null)
-      isExpanded.value = true
-    else if (prev === null)
-      isExpanded.value = false
-  },
-)
 
 const ratingByAccount = computed(() => {
   const map = new Map<number, PlayerPerformanceRating>()
@@ -121,17 +106,11 @@ const teams = computed(() => [
 ])
 
 function formatPlayerRankTooltip(player: MatchRosterPlayer): string {
-  if (!player.rank)
-    return ''
-  return player.rankSource === 'current'
-    ? `Текущий ранг игрока: ${player.rank.label}`
-    : `Ранг в матче: ${player.rank.label}`
+  return formatRankTooltip(player.rank, player.rankSource) ?? ''
 }
 
 function handleSelect(accountId: number) {
   emit('select', accountId)
-  if (!props.compact)
-    isExpanded.value = false
 }
 </script>
 
@@ -141,23 +120,13 @@ function handleSelect(accountId: number) {
     :class="{ 'match-roster--embedded': embedded }"
     :aria-labelledby="embedded ? undefined : 'match-roster-heading'"
   >
-    <!-- Compact quick-switcher (used in rail or collapsed state) -->
-    <div v-if="compact || (selectedAccountId !== null && !isExpanded)" class="match-roster-bar">
+    <!-- Compact quick-switcher (used in rail) -->
+    <div v-if="compact" class="match-roster-bar">
       <div class="match-roster-bar__head">
         <span id="match-roster-heading" class="match-roster-bar__label">
           <Users :size="13" :stroke-width="2.1" aria-hidden="true" />
-          Герои дела
+          Герои матча
         </span>
-        <UiButton
-          v-if="!compact"
-          variant="ghost"
-          size="sm"
-          :aria-expanded="isExpanded"
-          @click="isExpanded = true"
-        >
-          <span>Состав</span>
-          <ChevronDown :size="14" :stroke-width="2" aria-hidden="true" />
-        </UiButton>
       </div>
 
       <div class="match-roster-bar__teams">
@@ -217,21 +186,11 @@ function handleSelect(accountId: number) {
     <template v-else>
       <header v-if="!embedded" class="match-roster__header">
         <div class="match-roster__titles">
-          <span class="match-roster__eyebrow">КЛИКНИТЕ ПО ГЕРОЮ ДЛЯ ДОСЬЕ</span>
+          <span class="match-roster__eyebrow">ВЫБЕРИТЕ ГЕРОЯ ДЛЯ РАЗБОРА</span>
           <h2 id="match-roster-heading" class="match-roster__title">
             {{ selectedAccountId === null ? 'Состав и оценки матча' : 'Состав матча' }}
           </h2>
         </div>
-        <UiButton
-          v-if="selectedAccountId !== null"
-          variant="ghost"
-          size="sm"
-          :aria-expanded="isExpanded"
-          @click="isExpanded = false"
-        >
-          <span>Свернуть</span>
-          <ChevronUp :size="14" :stroke-width="2" aria-hidden="true" />
-        </UiButton>
       </header>
 
       <div class="match-roster__teams">
@@ -464,7 +423,7 @@ function handleSelect(accountId: number) {
   &__titles {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
   }
 
   &__eyebrow {
@@ -583,7 +542,7 @@ function handleSelect(accountId: number) {
     height: 28px;
     background: var(--color-art-well);
     border: 1px solid var(--color-border-ink);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     overflow: hidden;
     flex-shrink: 0;
   }
@@ -635,7 +594,7 @@ function handleSelect(accountId: number) {
 
   &__spinner {
     color: var(--color-border-brass);
-    animation: spin 1s linear infinite;
+    animation: lock-spin 1s linear infinite;
   }
 }
 
@@ -767,7 +726,7 @@ function handleSelect(accountId: number) {
   }
 
   &__fallback {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
   }
@@ -776,7 +735,7 @@ function handleSelect(accountId: number) {
     grid-area: identity;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 
@@ -797,7 +756,7 @@ function handleSelect(accountId: number) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px var(--space-xs);
+    gap: var(--space-3xs) var(--space-xs);
     min-width: 0;
   }
 
@@ -832,7 +791,7 @@ function handleSelect(accountId: number) {
     @include bp-sm {
       flex-direction: column;
       align-items: flex-end;
-      gap: 2px;
+      gap: var(--space-3xs);
     }
   }
 
@@ -938,12 +897,6 @@ function handleSelect(accountId: number) {
   &__factor--neg span {
     color: var(--color-danger-text);
     font-weight: 600;
-  }
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 </style>

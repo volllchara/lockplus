@@ -10,7 +10,6 @@ import type {
   DeadlockSemanticIcons,
   EconomyCoachingSection,
   InvestmentComparisonSummary,
-  ItemSlotType,
   LaningCoachingSection,
   PlayerHeroBaseline,
   PositioningCoachingSection,
@@ -30,14 +29,10 @@ import {
 } from '../constants/analysis-thresholds'
 import { clamp } from '../utils/math'
 import { formatCountRu, pluralizeRu } from '../utils/pluralize'
+import { formatMinSec } from '../utils/time'
 import { getItemTags } from './item-tags'
 import { COUNTER_INDEX, SLOT_TYPES } from './optimizer'
-
-const SLOT_LABEL_RU: Record<ItemSlotType, string> = {
-  weapon: 'Оружие',
-  vitality: 'Живучесть',
-  spirit: 'Мистика',
-}
+import { SLOT_LABELS_RU as SLOT_LABEL_RU } from './player-helpers'
 
 interface RankedAdviceCandidate extends CoachingActionItem {
   rankScore: number
@@ -53,12 +48,6 @@ interface BuildInsightContext {
   durationS?: number
   isBrawlMode?: boolean
   allCandidatesById?: Map<number, CandidateItem>
-}
-
-function formatMinSec(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  const s = Math.floor(seconds % 60)
-  return `${m}:${String(s).padStart(2, '0')}`
 }
 
 function findEarliestActualBuyTimeForTag(

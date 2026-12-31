@@ -171,6 +171,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
       <p
         v-if="hasAnyMidBossDeath"
         class="coaching-death-map__detail-row coaching-death-map__midboss"
+        :title="selectedDeath.beforeEnemyMidBoss ? 'Перед вражеским Mid Boss' : undefined"
       >
         {{ selectedDeath.beforeEnemyMidBoss ? 'Перед вражеским Mid Boss' : '' }}
       </p>
@@ -290,7 +291,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
 
-    span {
+    > span {
       display: inline-flex;
       align-items: center;
       gap: var(--space-2xs);
@@ -301,7 +302,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     width: 7px;
     height: 7px;
     border: 1px solid var(--color-border-ink);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     display: inline-block;
 
     &--lane {
@@ -348,20 +349,14 @@ function pointAriaLabel(pt: DeathMapPoint): string {
   }
 
   &__detail-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2xs);
+    @include truncate;
+
+    display: block;
     min-height: 1.4em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 
-    &--truncate {
-      display: block;
-
-      span + span {
-        margin-left: var(--space-2xs);
-      }
+    > strong + span,
+    > span + span {
+      margin-left: var(--space-2xs);
     }
   }
 }

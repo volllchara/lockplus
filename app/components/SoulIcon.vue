@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { getLocalSemanticIcon } from '~~/shared/utils/local-assets'
-
 withDefaults(
   defineProps<{
     size?: number
@@ -10,26 +8,7 @@ withDefaults(
   },
 )
 
-const { fallbackIcons, loadFallbackIcons } = useSemanticIconsFallback()
-const localSrc = computed(() => getLocalSemanticIcon('soul'))
-
-watchEffect(() => {
-  if (import.meta.client && !localSrc.value && !fallbackIcons.value) {
-    void loadFallbackIcons()
-  }
-})
-
-const src = computed(() => localSrc.value || fallbackIcons.value?.soul || '')
-
-const maskStyle = computed(() => {
-  if (!src.value)
-    return undefined
-  const url = `url("${src.value}")`
-  return {
-    maskImage: url,
-    webkitMaskImage: url,
-  }
-})
+const { src, maskStyle } = useSemanticIcon('soul')
 </script>
 
 <template>

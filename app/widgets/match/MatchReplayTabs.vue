@@ -24,7 +24,7 @@ const activeTab = ref<string>('events')
 const eventFilter = ref<string>('all')
 
 const tabOptions = [
-  { value: 'events', label: 'Хроника' },
+  { value: 'events', label: 'События' },
   { value: 'stats', label: 'Показатели' },
   { value: 'networth', label: 'Души' },
 ]
@@ -431,7 +431,7 @@ const liveTeamTotals = computed(() => {
                 height="26"
               >
             </span>
-            <span>{{ row.player.hero.name }}</span>
+            <span class="nw-bar-row__name">{{ row.player.hero.name }}</span>
           </button>
           <UiMeter
             :value="Math.max(4, Math.round((row.snap.netWorth / maxLiveNetWorth) * 100))"
@@ -670,7 +670,7 @@ const liveTeamTotals = computed(() => {
 
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: var(--z-sticky);
     text-align: left;
     background: var(--color-bg-surface);
     border-bottom: 1px solid var(--color-border-subtle);
@@ -712,13 +712,19 @@ const liveTeamTotals = computed(() => {
 
   @include focus-ring;
 
+  transition: color var(--transition-fast);
+
+  &:hover {
+    color: var(--color-brass-text);
+  }
+
   &__well {
     display: inline-flex;
     width: 22px;
     height: 26px;
     background: var(--color-art-well);
     border: 1px solid var(--color-border-ink);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     overflow: hidden;
     flex-shrink: 0;
   }
@@ -785,13 +791,17 @@ const liveTeamTotals = computed(() => {
 
 .nw-bar-row {
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr) 64px;
+  grid-template-columns: 96px minmax(0, 1fr) 56px;
   align-items: center;
   gap: var(--space-xs);
   padding: var(--space-3xs) var(--space-xs);
   background: var(--color-bg-inset);
   border: var(--border-ink-thin);
   border-radius: var(--radius-xs);
+
+  @include bp-sm {
+    grid-template-columns: 124px minmax(0, 1fr) 64px;
+  }
 
   &__hero {
     display: inline-flex;
@@ -804,12 +814,17 @@ const liveTeamTotals = computed(() => {
     color: var(--color-text-primary);
     font-size: var(--text-xs);
     font-weight: 600;
+    transition: color var(--transition-fast);
 
     @include focus-ring;
 
-    span:last-child {
-      @include truncate;
+    &:hover {
+      color: var(--color-brass-text);
     }
+  }
+
+  &__name {
+    @include truncate;
   }
 
   &__well {
@@ -818,7 +833,7 @@ const liveTeamTotals = computed(() => {
     height: 26px;
     background: var(--color-art-well);
     border: 1px solid var(--color-border-ink);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
     overflow: hidden;
     flex-shrink: 0;
 

@@ -91,7 +91,7 @@ const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
 
   &__spinner {
     flex-shrink: 0;
-    animation: ui-btn-spin 0.9s linear infinite;
+    animation: lock-spin 0.9s linear infinite;
   }
 
   &--sm {
@@ -158,12 +158,6 @@ const isActiveLink = computed(() => Boolean(props.to && !isDisabled.value))
       border-color: var(--color-border-ink);
       box-shadow: var(--shadow-ink-xs);
     }
-  }
-}
-
-@keyframes ui-btn-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 </style>

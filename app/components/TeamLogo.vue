@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { getLocalSemanticIcon } from '~~/shared/utils/local-assets'
 import { formatTeamName } from '~/utils/formatters'
 
 const props = withDefaults(
@@ -14,33 +13,13 @@ const props = withDefaults(
   },
 )
 
-const { fallbackIcons, loadFallbackIcons } = useSemanticIconsFallback()
-
 const iconKey = computed<'teamAmber' | 'teamSapphire'>(() =>
   props.team === 0
     ? 'teamAmber'
     : 'teamSapphire',
 )
-const localSrc = computed(() => getLocalSemanticIcon(iconKey.value))
 const label = computed(() => formatTeamName(props.team))
-
-watchEffect(() => {
-  if (import.meta.client && !localSrc.value && !fallbackIcons.value) {
-    void loadFallbackIcons()
-  }
-})
-
-const src = computed(() => localSrc.value || fallbackIcons.value?.[iconKey.value] || '')
-
-const maskStyle = computed(() => {
-  if (!src.value)
-    return undefined
-  const url = `url("${src.value}")`
-  return {
-    maskImage: url,
-    webkitMaskImage: url,
-  }
-})
+const { src, maskStyle } = useSemanticIcon(iconKey)
 </script>
 
 <template>

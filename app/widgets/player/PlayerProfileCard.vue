@@ -406,7 +406,7 @@ const matchesSubLabel = computed(() => {
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
 
@@ -421,7 +421,7 @@ const matchesSubLabel = computed(() => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2xs);
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
   }

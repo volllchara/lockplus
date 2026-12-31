@@ -271,8 +271,9 @@ export async function fetchNormalizedMatch(
     cacheKey,
     async (upstreamSignal): Promise<NormalizedMatch> => {
       const clients = getApiClients()
-      const payload = (await runApiCall(() =>
-        clients.matches.metadata({ matchId: numericId }, { signal: upstreamSignal }),
+      const payload = (await runApiCall(
+        () => clients.matches.metadata({ matchId: numericId }, { signal: upstreamSignal }),
+        { notFoundMessage: 'Матч с таким ID не найден или ещё не проиндексирован в Deadlock API.' },
       )) as MatchMetadataPayload
 
       const info = payload.match_info

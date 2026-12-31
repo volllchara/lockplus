@@ -281,7 +281,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
         >
           <div class="threat-sources__info">
             <span class="threat-sources__hero">{{ src.heroName }}</span>
-            <span class="threat-sources__name">{{ src.label }}</span>
+            <span class="threat-sources__name" :title="src.label">{{ src.label }}</span>
           </div>
           <div class="threat-sources__nums">
             <UiBadge variant="tag" tone="neutral">
@@ -415,7 +415,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
   grid-template-columns: 1fr;
   gap: var(--space-xs);
 
-  @include bp-sm {
+  @container (min-width: 560px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

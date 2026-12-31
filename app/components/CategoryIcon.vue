@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { DeadlockSemanticIcons } from '~~/shared/types/deadlock'
-import { getLocalSemanticIcon } from '~~/shared/utils/local-assets'
 
 const props = withDefaults(
   defineProps<{
@@ -14,39 +13,10 @@ const props = withDefaults(
   },
 )
 
-const { fallbackIcons, loadFallbackIcons } = useSemanticIconsFallback()
-const localFailed = ref(false)
-
-const localSrc = computed(() => getLocalSemanticIcon(props.name))
-const useFallback = computed(() => !localSrc.value || localFailed.value)
-
-watch(
-  () => props.name,
-  () => {
-    localFailed.value = false
-  },
-)
-
-watchEffect(() => {
-  if (import.meta.client && useFallback.value && !fallbackIcons.value) {
-    void loadFallbackIcons()
-  }
-})
-
-const src = computed(() => {
-  if (!useFallback.value) {
-    return localSrc.value
-  }
-  return fallbackIcons.value?.[props.name] ?? ''
-})
+const { src, markLocalFailed } = useSemanticIcon(() => props.name)
 
 function handleError() {
-  if (!localFailed.value) {
-    localFailed.value = true
-    if (import.meta.client) {
-      void loadFallbackIcons()
-    }
-  }
+  markLocalFailed()
 }
 </script>
 
@@ -79,7 +49,7 @@ function handleError() {
   }
 
   &--hood {
-    filter: drop-shadow(0 1px 0 rgb(0 0 0 / 35%)) contrast(1.15);
+    filter: drop-shadow(0 1px 0 var(--color-icon-drop-shadow)) contrast(1.15);
   }
 }
 </style>

@@ -15,7 +15,6 @@ import type {
 import {
   ABANDON_FINAL_BUFFER_S,
   BURST_DEATH_TTK_S,
-  DEFAULT_MAP_RADIUS,
   HARD_CC_NAMES,
   HERO_BENCHMARK_FALLBACK_CV,
   HERO_BENCHMARK_MIN_MATCHES,
@@ -43,9 +42,10 @@ import {
   SVP_MIN_SCORE,
   SVP_MIN_TEAM_DELTA,
 } from '../constants/analysis-thresholds'
-import { clamp, computeMedian, computeRobustZ } from '../utils/math'
+import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
+import { clamp, computeHeroBenchmarkZ, computeMedian, computeRobustZ } from '../utils/math'
 import { formatCountRu } from '../utils/pluralize'
-import { formatDurationShort } from '../utils/time'
+import { formatDurationShort, formatMinSec as formatTimeMMSS } from '../utils/time'
 import {
   classifyDeathZone,
   computeItemChurn,
@@ -57,12 +57,13 @@ import {
   interpolateSnapshotAtTime,
   resolveGuardianOutcome,
 } from './coaching-laning'
-import { isStandardShopItem, isStreetBrawlTier5Item } from './item-eligibility'
+import { sumOwnedStandardShopSoulsBySlot } from './item-eligibility'
 import {
   buildOffMetaFlair,
   computePlayerOutgoingDamageMap,
   detectOffMetaBuild,
 } from './off-meta'
+import { computeEffectiveDeathDurationS, countPermanentBuffs } from './player-helpers'
 
 const MIN_SCALES = {
   soulsPerMin: 150,
@@ -133,13 +134,6 @@ interface PlayerRatingAttribution {
   subs: PillarSubMetrics
 }
 
-function formatTimeMMSS(seconds: number): string {
-  const safe = Math.max(0, Math.round(seconds))
-  const m = Math.floor(safe / 60)
-  const s = safe % 60
-  return `${m}:${String(s).padStart(2, '0')}`
-}
-
 export function mapScoreToGrade(score: number): PlayerRatingGrade {
   for (const row of RATING_GRADE_THRESHOLDS) {
     if (score >= row.minScore)
@@ -194,17 +188,7 @@ function computeBuildShares(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
 ): { investTotal: number, vitalityShare: number, weaponShare: number, spiritShare: number } {
-  const invest = { weapon: 0, vitality: 0, spirit: 0 }
-  const seen = new Set<number>()
-  for (const entry of player.items) {
-    if (entry.soldTimeS !== 0 || seen.has(entry.itemId))
-      continue
-    const item = catalog.items[entry.itemId]
-    if (isStandardShopItem(item, 4) && !isStreetBrawlTier5Item(item)) {
-      seen.add(entry.itemId)
-      invest[item.slotType] += item.cost
-    }
-  }
+  const invest = sumOwnedStandardShopSoulsBySlot(player, catalog, 4)
   const investTotal = invest.weapon + invest.vitality + invest.spirit
   return {
     investTotal,
@@ -224,7 +208,7 @@ function computeBuildShares(
  * Deterministically infers a hero's role profile from `CatalogHero` + build soul investments
  * (never from poor match combat stats, preventing failing carries from self-reclassifying).
  */
-export function resolvePlayerRoleProfile(
+function resolvePlayerRoleProfile(
   player: MatchPlayer,
   catalog: DeadlockCatalog,
 ): PlayerRoleProfile {
@@ -249,23 +233,6 @@ export function resolvePlayerRoleProfile(
   if (kit?.hasHardCcKit && (hero?.tags?.some(t => /support|healer|disabler/i.test(t)) ?? false))
     return 'support'
   return 'balanced'
-}
-
-function projectDeathPosNorm(
-  pos: { x: number, y: number } | null | undefined,
-  mapRadius: number,
-): { xNorm: number, yNorm: number } | null {
-  if (!pos)
-    return null
-  const rawX = (pos.x + mapRadius) / (2 * mapRadius)
-  const rawY = 1 - (pos.y + mapRadius) / (2 * mapRadius)
-  const dx = rawX - 0.5
-  const dy = rawY - 0.5
-  const dist = Math.hypot(dx, dy)
-  const scale = dist > 0.455 && dist > 0
-    ? 0.455 / dist
-    : 1
-  return { xNorm: 0.5 + dx * scale, yNorm: 0.5 + dy * scale }
 }
 
 function overlapsAllyObjectiveLoss(
@@ -293,13 +260,12 @@ function overlapsAllyObjectiveLoss(
 function isEnemyHalfBurstDeath(
   death: NonNullable<MatchPlayer['deathDetails']>[number],
   team: 0 | 1,
-  mapRadius: number,
+  deathPosNorm: { xNorm: number, yNorm: number } | null,
   teamCoreYNorm?: [number, number],
 ): boolean {
-  if (death.timeToKillS <= 0 || death.timeToKillS > BURST_DEATH_TTK_S || !death.deathPos)
+  if (death.timeToKillS <= 0 || death.timeToKillS > BURST_DEATH_TTK_S || !deathPosNorm)
     return false
-  const yNorm = clamp(1 - (death.deathPos.y + mapRadius) / (2 * mapRadius), 0.04, 0.96)
-  return classifyDeathZone(yNorm, team, teamCoreYNorm) === 'enemy_side'
+  return classifyDeathZone(deathPosNorm.yNorm, team, teamCoreYNorm) === 'enemy_side'
 }
 
 function extractDeathMetrics(
@@ -316,10 +282,7 @@ function extractDeathMetrics(
   burstDeathsEnemyHalf: number
 } {
   const deaths = player.deathDetails ?? []
-  const rawRadius = catalog.map?.radius
-  const mapRadius = typeof rawRadius === 'number' && rawRadius > 0
-    ? rawRadius
-    : DEFAULT_MAP_RADIUS
+  const mapRadius = resolveMapRadius(catalog)
   let deadTimeS = 0
   let earlyDeaths = 0
   let lateDeaths = 0
@@ -327,18 +290,17 @@ function extractDeathMetrics(
   let burstDeathsEnemyHalf = 0
 
   for (const d of deaths) {
-    const effectiveDeadS = Math.min(
-      Math.max(0, d.deathDurationS),
-      Math.max(0, match.durationS - d.gameTimeS),
-    )
-    deadTimeS += effectiveDeadS
+    deadTimeS += computeEffectiveDeathDurationS(d, match.durationS)
     if (d.gameTimeS <= LANE_PHASE_CUTOFF_S)
       earlyDeaths += 1
     if (d.gameTimeS > MID_PHASE_CUTOFF_S)
       lateDeaths += 1
-    if (!isBrawlMode && overlapsAllyObjectiveLoss(d.gameTimeS, d.deathDurationS, match, player.team, projectDeathPosNorm(d.deathPos, mapRadius)))
+    const deathPosNorm = d.deathPos
+      ? projectWorldToMinimapNorm(d.deathPos, mapRadius)
+      : null
+    if (!isBrawlMode && overlapsAllyObjectiveLoss(d.gameTimeS, d.deathDurationS, match, player.team, deathPosNorm))
       deathsBeforeEnemyObjective += 1
-    if (isEnemyHalfBurstDeath(d, player.team, mapRadius, catalog.map?.teamCoreYNorm))
+    if (isEnemyHalfBurstDeath(d, player.team, deathPosNorm, catalog.map?.teamCoreYNorm))
       burstDeathsEnemyHalf += 1
   }
 
@@ -471,9 +433,7 @@ function extractAllPlayerMetrics(
     const mitigatedPerMin = damageMitigated / durationMin
     const healPreventedPerMin = healPrevented / durationMin
 
-    const permanentBuffsCount = (player.buffs ?? [])
-      .filter(b => b.isPermanent)
-      .reduce((sum, b) => sum + b.count, 0)
+    const permanentBuffsCount = countPermanentBuffs(player)
     const rawUnspent = player.customStats?.unspentGoldMinutes ?? 0
     const avgUnspentSouls = rawUnspent > 0
       ? Math.round(rawUnspent / durationMin)
@@ -569,11 +529,7 @@ function computeBlendedZ(params: {
     : zLobby
 
   if (benchmark && benchmarkMatches >= HERO_BENCHMARK_MIN_MATCHES && Number.isFinite(benchmark.avg)) {
-    const rawStd = benchmark.std !== null && benchmark.std > 0
-      ? benchmark.std
-      : Math.abs(benchmark.avg) * fallbackCv
-    const safeStd = Math.max(rawStd, minScale)
-    const zHero = clamp((sign * (value - benchmark.avg)) / safeStd, -3, 3)
+    const zHero = computeHeroBenchmarkZ(value, benchmark, minScale, fallbackCv, sign, 3)
     return clamp((0.60 * zHero + 0.40 * zLocal) / RATING_BLEND_VAR_SCALE, -3, 3)
   }
   return zLocal

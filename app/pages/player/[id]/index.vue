@@ -4,10 +4,7 @@ import type {
   PlayerProfileSummary,
 } from '~~/shared/types/deadlock'
 import { AlertCircle, RefreshCw } from '@lucide/vue'
-import { isAbortError } from '~~/shared/utils/abort'
-import { DeadlockClientError } from '~/services/deadlock/api'
-import { loadPlayerProfile } from '~/services/deadlock/player'
-import { extractApiError } from '~/utils/formatters'
+import { loadPlayerProfile } from '~/services/deadlock/orchestrator'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,75 +12,46 @@ const { record: recordRecentPlayer } = useRecentPlayers()
 
 const accountIdParam = computed(() => String(route.params.id ?? '').trim())
 
-const profile = shallowRef<PlayerProfileSummary | null>(null)
-const profileLoading = ref(false)
-const profileError = ref<string | null>(null)
-const profileErrorRetryable = ref(true)
+const profileReq = useAbortableRequest<PlayerProfileSummary>()
+const {
+  data: profile,
+  loading: profileLoading,
+  error: profileError,
+  retryable: profileErrorRetryable,
+} = profileReq
 
-let profileAbortController: AbortController | null = null
-let profileSeq = 0
-
-function cancelProfileRequest() {
-  if (profileAbortController) {
-    profileAbortController.abort()
-    profileAbortController = null
-  }
-}
-
-async function fetchProfileNow(rawId: string) {
-  cancelProfileRequest()
-
+function fetchProfileNow(rawId: string) {
   if (!rawId) {
-    profile.value = null
+    profileReq.reset()
     profileError.value = 'Не указан ID игрока.'
     profileErrorRetryable.value = false
-    profileLoading.value = false
     return
   }
 
-  const seq = ++profileSeq
-  const controller = new AbortController()
-  profileAbortController = controller
-  profileLoading.value = true
-  profileError.value = null
-  profileErrorRetryable.value = true
-
-  try {
-    const data = await loadPlayerProfile(rawId, controller.signal)
-    if (seq !== profileSeq)
-      return
-    profile.value = data
-    profileLoading.value = false
-    recordRecentPlayer({
-      accountId: data.accountId,
-      personaName: data.personaName,
-      avatarUrl: data.avatarUrl,
-    })
-  }
-  catch (err: unknown) {
-    if (seq !== profileSeq || isAbortError(err))
-      return
-    profile.value = null
-    profileError.value = extractApiError(err, 'Не удалось загрузить профиль игрока.')
-    profileErrorRetryable.value = !(err instanceof DeadlockClientError && err.statusCode === 400)
-    profileLoading.value = false
-  }
-  finally {
-    if (profileAbortController === controller)
-      profileAbortController = null
-  }
+  void profileReq.run(
+    signal => loadPlayerProfile(rawId, signal),
+    {
+      fallbackError: 'Не удалось загрузить профиль игрока.',
+      clearDataOnError: true,
+      onSuccess: (data) => {
+        recordRecentPlayer({
+          accountId: data.accountId,
+          personaName: data.personaName,
+          avatarUrl: data.avatarUrl,
+        })
+      },
+    },
+  )
 }
 
 watch(
   accountIdParam,
   (id) => {
     profile.value = null
-    void fetchProfileNow(id)
+    fetchProfileNow(id)
   },
   { immediate: true },
 )
-
-onBeforeUnmount(cancelProfileRequest)
 
 // URL-synced filters and pagination
 const modeFilter = computed<PlayerMatchModeFilter>({

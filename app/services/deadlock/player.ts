@@ -37,6 +37,7 @@ import {
   sanitizeHttpsImageUrl,
   sanitizeSteamProfileUrl,
 } from '~~/shared/utils/search-query'
+import { quantizeMinTimestampDays } from '~~/shared/utils/time'
 import { fetchHeroRoleBenchmarks } from './analytics'
 import { DeadlockClientError, getApiClients, parsePositiveSafeInt, runApiCall } from './api'
 import { BoundedTtlCache } from './cache'
@@ -219,11 +220,6 @@ export async function searchPlayers(
   )
 
   return allResults.slice(0, limit)
-}
-
-function quantizeMinTimestampDays(daysAgo: number): number {
-  const nowDayStartS = Math.floor(Date.now() / 86_400_000) * 86_400
-  return nowDayStartS - daysAgo * 86_400
 }
 
 async function fetchRecentTeammatesSafe(

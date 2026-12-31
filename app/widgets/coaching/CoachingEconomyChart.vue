@@ -222,7 +222,12 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
       <div class="coaching-delta-chart__head">
         <span class="coaching-delta-chart__title">Отрыв от нормы ранга ({{ heroName }})</span>
 
-        <p v-if="activePoint" class="coaching-delta-chart__readout" aria-live="polite">
+        <p
+          v-if="activePoint"
+          class="coaching-delta-chart__readout"
+          :title="`${activePoint.minute} мин ${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)} (${formatSouls(activePoint.playerNw)} vs ${formatSouls(activePoint.benchNw)})`"
+          aria-live="polite"
+        >
           <span class="coaching-delta-chart__min">{{ activePoint.minute }} мин</span>
           <strong
             class="coaching-delta-chart__delta"
@@ -519,16 +524,17 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
   &__readout {
     @include tabular-nums;
+    @include truncate;
 
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--space-2xs);
+    display: block;
     min-height: 22px;
     line-height: 22px;
     font-size: var(--text-xs);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+
+    > span + strong,
+    > strong + span {
+      margin-left: var(--space-2xs);
+    }
   }
 
   &__min {
@@ -851,7 +857,7 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
     width: 8px;
     height: 8px;
     border: 1px solid var(--color-border-ink);
-    border-radius: 1px;
+    border-radius: var(--radius-xs);
 
     &--soul {
       background: var(--color-soul);
@@ -871,6 +877,10 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
 
     &--sapphire {
       background: var(--color-team-sapphire);
+    }
+
+    &--muted {
+      background: var(--color-text-muted);
     }
   }
 }

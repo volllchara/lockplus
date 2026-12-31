@@ -31,7 +31,6 @@ import type {
 import {
   BURST_DEATH_TTK_S,
   BURST_DEATH_WARN_COUNT,
-  DEFAULT_MAP_RADIUS,
   LANE_PHASE_CUTOFF_S,
   MID_BOSS_DEATH_WINDOW_S,
   MID_PHASE_CUTOFF_S,
@@ -40,6 +39,7 @@ import {
   MIN_IMBUE_MATCHES,
   UNSPENT_AP_WARN,
 } from '../constants/analysis-thresholds'
+import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
 import { clamp, computeMedian } from '../utils/math'
 import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { buildCoachingActionPlan } from './advice'
@@ -48,6 +48,7 @@ import { buildCombatSection } from './coaching-combat'
 import { buildLaningSection, interpolateSnapshotAtTime } from './coaching-laning'
 import { isCorruptedReplacementPair, isStandardShopItem } from './item-eligibility'
 import { getItemTags } from './item-tags'
+import { computeEffectiveDeathDurationS } from './player-helpers'
 
 function preparePerformanceCurve(curve: PerformanceCurvePoint[]): PerformanceCurvePoint[] {
   if (curve.length === 0)
@@ -1118,13 +1119,12 @@ function buildDeathMapPoint(params: {
   index: number
   phase: 'lane' | 'mid' | 'late'
   isBurst: boolean
-  beforeEnemyMidBoss: boolean
   playerTeam: 0 | 1
   playerBySlot: Map<number, MatchPlayer>
   catalog: DeadlockCatalog
   mapRadius: number
 }): DeathMapPoint | null {
-  const { death, index, phase, isBurst, beforeEnemyMidBoss, playerTeam, playerBySlot, catalog, mapRadius } = params
+  const { death, index, phase, isBurst, playerTeam, playerBySlot, catalog, mapRadius } = params
   if (!death.deathPos)
     return null
 
@@ -1132,17 +1132,7 @@ function buildDeathMapPoint(params: {
   const killerName = killer
     ? (catalog.heroes[killer.heroId]?.name ?? killer.personaName)
     : 'Противник'
-  // Match replay minimap radial projection (0.455) so death coordinates align across both minimaps
-  const rawX = (death.deathPos.x + mapRadius) / (2 * mapRadius)
-  const rawY = 1 - (death.deathPos.y + mapRadius) / (2 * mapRadius)
-  const dx = rawX - 0.5
-  const dy = rawY - 0.5
-  const dist = Math.hypot(dx, dy)
-  const scale = dist > 0.455 && dist > 0
-    ? 0.455 / dist
-    : 1
-  const xNorm = 0.5 + dx * scale
-  const yNorm = 0.5 + dy * scale
+  const { xNorm, yNorm } = projectWorldToMinimapNorm(death.deathPos, mapRadius, 4)
   const zone = classifyDeathZone(yNorm, playerTeam, catalog.map?.teamCoreYNorm)
 
   return {
@@ -1151,11 +1141,10 @@ function buildDeathMapPoint(params: {
     timeToKillS: death.timeToKillS,
     phase,
     killerName,
-    xNorm: Number(xNorm.toFixed(4)),
-    yNorm: Number(yNorm.toFixed(4)),
+    xNorm,
+    yNorm,
     isBurst,
     zone,
-    beforeEnemyMidBoss: beforeEnemyMidBoss || undefined,
   }
 }
 
@@ -1174,10 +1163,7 @@ function buildPositioningSection(params: {
     : null
 
   const playerBySlot = new Map(match.players.map(p => [p.playerSlot, p]))
-  const rawRadius = catalog.map?.radius
-  const mapRadius = typeof rawRadius === 'number' && rawRadius > 0
-    ? rawRadius
-    : DEFAULT_MAP_RADIUS
+  const mapRadius = resolveMapRadius(catalog)
   const mapImage = catalog.map?.midImage || null
   const mapObjectives: CatalogMapObjectiveMarker[] | undefined = catalog.map?.objectiveMarkers
 
@@ -1193,10 +1179,7 @@ function buildPositioningSection(params: {
   deaths.forEach((d, idx) => {
     const phase = classifyDeathPhase(d.gameTimeS)
     deathsByPhase[phase] += 1
-    totalDeadTimeS += Math.min(
-      Math.max(0, d.deathDurationS),
-      Math.max(0, match.durationS - d.gameTimeS),
-    )
+    totalDeadTimeS += computeEffectiveDeathDurationS(d, match.durationS)
     if (d.timeToKillS > 0) {
       ttkSum += d.timeToKillS
       ttkCount += 1
@@ -1210,7 +1193,6 @@ function buildPositioningSection(params: {
       index: idx + 1,
       phase,
       isBurst,
-      beforeEnemyMidBoss: false,
       playerTeam: player.team,
       playerBySlot,
       catalog,

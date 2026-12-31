@@ -4,7 +4,6 @@ import type {
   MatchLaneSummary,
   MatchOverviewSummary,
   MatchPlayer,
-  MatchPlayerStatSnapshot,
   MatchRootCause,
   MatchScenarioKind,
   MatchTimelineEvent,
@@ -14,33 +13,20 @@ import type {
   TeamGoldSourceRow,
   TeamOverviewTotals,
 } from '../types/deadlock'
-import { DEFAULT_MAP_RADIUS, LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from '../constants/analysis-thresholds'
+import { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from '../constants/analysis-thresholds'
+import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
 import { clamp } from '../utils/math'
 import { formatCountRu } from '../utils/pluralize'
 import { formatDurationShort } from '../utils/time'
 import { extractPlayerGoldSources, overlapsEnemyMidBossKill } from './coaching'
 import { computeEffectiveLaneMap, interpolateSnapshotAtTime, resolveGuardianOutcome } from './coaching-laning'
 import { computeMatchPlayerRatings, computePlayerHardCcSecondsMap } from './match-ratings'
+import { computeEffectiveDeathDurationS, countPermanentBuffs, findBracketingSnapshots } from './player-helpers'
 
 function formatTeamLabel(team: 0 | 1): string {
   return team === 0
     ? 'Hidden King'
     : 'Archmother'
-}
-
-function findBracketingSnapshots(
-  snapshots: MatchPlayerStatSnapshot[],
-  targetS: number,
-): { lower: MatchPlayerStatSnapshot | null, upper: MatchPlayerStatSnapshot | null } {
-  let lower: MatchPlayerStatSnapshot | null = null
-  let upper: MatchPlayerStatSnapshot | null = null
-  for (const snap of snapshots) {
-    if (snap.timeStampS <= targetS && (!lower || snap.timeStampS >= lower.timeStampS))
-      lower = snap
-    if (snap.timeStampS >= targetS && (!upper || snap.timeStampS <= upper.timeStampS))
-      upper = snap
-  }
-  return { lower, upper }
 }
 
 /**
@@ -394,16 +380,21 @@ function findTurningPoint(
  */
 export function computeFlexSlotDeficitMinutes(match: NormalizedMatch): [number, number] {
   const durationS = Math.max(1, match.durationS)
-  const team0Unlocks = (match.objectives ?? [])
-    .filter(o => o.team === 1 && o.kind === 'walker' && o.destroyedTimeS > 0)
-    .map(o => o.destroyedTimeS)
-    .sort((a, b) => a - b)
-    .slice(0, 3)
-  const team1Unlocks = (match.objectives ?? [])
-    .filter(o => o.team === 0 && o.kind === 'walker' && o.destroyedTimeS > 0)
-    .map(o => o.destroyedTimeS)
-    .sort((a, b) => a - b)
-    .slice(0, 3)
+  const precomputed = match.walkerUnlockTimesByTeam
+  const team0Unlocks = precomputed
+    ? precomputed[0].slice(0, 3)
+    : (match.objectives ?? [])
+        .filter(o => o.team === 1 && o.kind === 'walker' && o.destroyedTimeS > 0)
+        .map(o => o.destroyedTimeS)
+        .sort((a, b) => a - b)
+        .slice(0, 3)
+  const team1Unlocks = precomputed
+    ? precomputed[1].slice(0, 3)
+    : (match.objectives ?? [])
+        .filter(o => o.team === 0 && o.kind === 'walker' && o.destroyedTimeS > 0)
+        .map(o => o.destroyedTimeS)
+        .sort((a, b) => a - b)
+        .slice(0, 3)
 
   const checkpoints = Array.from(new Set([
     0,
@@ -645,23 +636,6 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
   return rows.filter(r => r.team0Value > 0 || r.team1Value > 0)
 }
 
-function projectDeathPosNorm(
-  pos: { x: number, y: number } | null | undefined,
-  mapRadius: number,
-): { xNorm: number, yNorm: number } | null {
-  if (!pos)
-    return null
-  const rawX = (pos.x + mapRadius) / (2 * mapRadius)
-  const rawY = 1 - (pos.y + mapRadius) / (2 * mapRadius)
-  const dx = rawX - 0.5
-  const dy = rawY - 0.5
-  const dist = Math.hypot(dx, dy)
-  const scale = dist > 0.455 && dist > 0
-    ? 0.455 / dist
-    : 1
-  return { xNorm: 0.5 + dx * scale, yNorm: 0.5 + dy * scale }
-}
-
 function accumulatePlayerIntoTeam(
   t: TeamOverviewTotals,
   p: MatchPlayer,
@@ -680,17 +654,16 @@ function accumulatePlayerIntoTeam(
   t.teammateHealing += Math.round(p.totals.teammateHealing)
   t.healPrevented += Math.round(p.totals.healPrevented)
   t.hardCcSeconds = Number((t.hardCcSeconds + (hardCcBySlot.get(p.playerSlot) ?? 0)).toFixed(1))
-  t.permanentBuffs += (p.buffs ?? []).filter(b => b.isPermanent).reduce((s, b) => s + b.count, 0)
+  t.permanentBuffs += countPermanentBuffs(p)
 
   for (const d of p.deathDetails ?? []) {
-    const effectiveDeadS = Math.min(
-      Math.max(0, d.deathDurationS),
-      Math.max(0, match.durationS - d.gameTimeS),
-    )
-    t.totalDeadTimeS += Math.round(effectiveDeadS)
+    t.totalDeadTimeS += Math.round(computeEffectiveDeathDurationS(d, match.durationS))
     if (d.gameTimeS > MID_PHASE_CUTOFF_S)
       t.lateDeaths += 1
-    if (!isBrawlMode && overlapsEnemyMidBossKill(d.gameTimeS, d.deathDurationS, match, p.team, projectDeathPosNorm(d.deathPos, mapRadius)))
+    const deathPosNorm = d.deathPos
+      ? projectWorldToMinimapNorm(d.deathPos, mapRadius)
+      : null
+    if (!isBrawlMode && overlapsEnemyMidBossKill(d.gameTimeS, d.deathDurationS, match, p.team, deathPosNorm))
       t.deathsBeforeEnemyMidBoss += 1
   }
 }
@@ -729,10 +702,7 @@ function buildTeamTotals(
   isBrawlMode: boolean,
   hardCcBySlot: Map<number, number>,
 ): [TeamOverviewTotals, TeamOverviewTotals] {
-  const rawRadius = catalog.map?.radius
-  const mapRadius = typeof rawRadius === 'number' && rawRadius > 0
-    ? rawRadius
-    : DEFAULT_MAP_RADIUS
+  const mapRadius = resolveMapRadius(catalog)
   const flexDeficit: [number, number] = isBrawlMode
     ? [0, 0]
     : computeFlexSlotDeficitMinutes(match)

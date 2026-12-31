@@ -8,9 +8,10 @@ import type {
 } from '../../shared/types/deadlock'
 import { describe, expect, it } from 'vitest'
 import { evaluateActualBuild } from '../../shared/analyzer/build-evaluator'
+import { wilsonLowerBound } from '../../shared/analyzer/candidate-pool'
 import { DEFAULT_HERO_COST_BONUSES } from '../../shared/analyzer/investments'
 import { COUNTER_KEYS } from '../../shared/analyzer/optimizer'
-import { analyzeMatchBuild, wilsonLowerBound } from '../../shared/analyzer/recommend-build'
+import { analyzeMatchBuild } from '../../shared/analyzer/recommend-build'
 import { buildUpgradeGraph } from '../../shared/analyzer/upgrade-chains'
 
 function item(

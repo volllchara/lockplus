@@ -44,7 +44,6 @@ import {
   computeEmpiricalCategoryShare,
   MIN_LANE_MATCHES_FOR_TRUST,
   MIN_MATCHES_FOR_TRUST,
-  wilsonLowerBound,
 } from './candidate-pool'
 import { buildMatchCoachingReport } from './coaching'
 import {
@@ -82,8 +81,6 @@ import { buildPurchaseOrder } from './purchase-order'
 import { DEFAULT_FALLBACK_MIN_BADGE, resolveBadgeInfo } from './ranks'
 import { buildThreatProfile, getFinalOwnedItemIds } from './threat-profile'
 import { areItemsInSameUpgradeChain, buildUpgradeGraph } from './upgrade-chains'
-
-export { wilsonLowerBound }
 
 const ZERO_MASK = BigInt(0)
 const ONE_BIT = BigInt(1)
@@ -552,12 +549,14 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     baselineSampleMatches,
     heroBaselineWr,
   )
+  const searchPoolIds = new Set(searchPool.map(c => c.item.id))
   const extraPairBonus = buildPairBonusLookup(
     allCandidatesById,
     pairStats,
     baselineSampleMatches,
     heroBaselineWr,
     (idA, idB) => areItemsInSameUpgradeChain(upgradeGraph, idA, idB),
+    searchPoolIds,
   )
   const curves = SLOT_TYPES.map(st => getCostBonusCurve(playerHero.costBonuses, st))
   const vitalityIsFlatHp = isVitalityFlatHpCurve(curves[1]!)
@@ -664,7 +663,7 @@ export function analyzeMatchBuild(input: AnalyzeBuildInput): MatchBuildAnalysis 
     threatIntensity,
     actualLooImpacts: optResult.computeLeaveOneOutImpacts(actualOwnedIds),
     actualBuyTimeMap: invScan.actualBuyTimeMap,
-    maxAllowedTier: isBrawlMode ? 4 : maxAllowedTier,
+    maxAllowedTier: 4,
     durationS: match.durationS,
     netWorth: targetPlayer.netWorth,
     offMetaArchetype: offMetaDetection?.archetype ?? null,
