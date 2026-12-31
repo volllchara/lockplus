@@ -44,21 +44,12 @@ function winRateClass(wr: number): string | undefined {
           :to="`/player/${mate.accountId}`"
           :title="`Открыть профиль ${mate.personaName}`"
         >
-          <span class="mate-row__avatar">
-            <img
-              v-if="mate.avatarUrl"
-              :src="mate.avatarUrl"
-              alt=""
-              aria-hidden="true"
-              width="36"
-              height="36"
-              loading="lazy"
-              decoding="async"
-            >
-            <span v-else class="mate-row__fallback" aria-hidden="true">
-              {{ mate.personaName.slice(0, 2) }}
-            </span>
-          </span>
+          <AvatarWell
+            :src="mate.avatarUrl"
+            :fallback="mate.personaName"
+            kind="player"
+            size="md"
+          />
 
           <span class="mate-row__body">
             <span class="mate-row__name" :title="mate.personaName">
@@ -131,32 +122,6 @@ function winRateClass(wr: number): string | undefined {
   &:hover {
     background: var(--color-bg-hover);
     border-color: var(--color-border-strong);
-  }
-
-  &__avatar {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    aspect-ratio: 1;
-    overflow: hidden;
-    background: var(--color-art-well);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    flex-shrink: 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  &__fallback {
-    font-family: var(--font-sans);
-    font-size: var(--text-2xs);
-    font-weight: 700;
-    color: var(--color-text-muted);
   }
 
   &__body {

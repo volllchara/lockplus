@@ -2,14 +2,11 @@
 import type {
   MatchRosterPlayer,
   PlayerPerformanceRating,
-  PlayerRatingPillarKey,
   ResolvedBadgeInfo,
 } from '~~/shared/types/deadlock'
 import { ChefHat, Loader2, Users } from '@lucide/vue'
 import {
-  formatPillarLabel,
   formatPlayerRankTooltip as formatRankTooltip,
-  formatRoleLabel,
   formatSouls,
   formatTeamName,
   formatVerdictLabel,
@@ -49,25 +46,6 @@ const ratingByAccount = computed(() => {
   return map
 })
 
-const pillarKeys: PlayerRatingPillarKey[] = [
-  'laning',
-  'economy',
-  'combat',
-  'utility',
-  'objectives',
-  'survival',
-]
-
-function getActivePillars(rating: PlayerPerformanceRating) {
-  return pillarKeys
-    .filter(k => rating.pillars[k] !== null)
-    .map(k => ({
-      key: k,
-      label: formatPillarLabel(k),
-      score: rating.pillars[k]!,
-    }))
-}
-
 function buildTeamEntries(teamId: 0 | 1) {
   return props.players
     .filter(p => p.team === teamId)
@@ -80,9 +58,6 @@ function buildTeamEntries(teamId: 0 | 1) {
         gradeTone: rating
           ? gradeToBadgeTone(rating.grade)
           : null,
-        pillars: rating
-          ? getActivePillars(rating)
-          : [],
       }
     })
     .sort((a, b) => (b.rating?.score ?? b.player.netWorth) - (a.rating?.score ?? a.player.netWorth))
@@ -335,69 +310,12 @@ function handleSelect(accountId: number) {
                 v-if="entry.rating && entry.gradeTone"
                 class="match-roster-row__rating"
               >
-                <UiPopover
-                  :label="`Расшифровка оценки ${entry.player.hero.name}: ${entry.rating.grade}`"
-                  trigger-variant="auto"
+                <RatingPopover
+                  :hero-name="entry.player.hero.name"
+                  :rating="entry.rating"
+                  size="md"
                   align="right"
-                  wide
-                >
-                  <template #trigger>
-                    <UiBadge
-                      class="match-roster-grade-badge"
-                      variant="stamp"
-                      :tone="entry.gradeTone"
-                      size="md"
-                    >
-                      <span class="match-roster-grade">{{ entry.rating.grade }}</span>
-                    </UiBadge>
-                  </template>
-
-                  <div class="rating-popover">
-                    <header class="rating-popover__head">
-                      <strong>{{ entry.player.hero.name }}</strong>
-                      <span>{{ formatRoleLabel(entry.rating.roleProfile) }}</span>
-                    </header>
-
-                    <ul class="rating-popover__pillars">
-                      <li
-                        v-for="p in entry.pillars"
-                        :key="p.key"
-                        class="rating-popover__pillar"
-                      >
-                        <span>{{ p.label }}</span>
-                        <strong>{{ p.score }}</strong>
-                      </li>
-                    </ul>
-
-                    <div
-                      v-if="entry.rating.ruinReasons.length > 0"
-                      class="rating-popover__ruin"
-                    >
-                      <p class="rating-popover__ruin-title">
-                        Ключевые просадки:
-                      </p>
-                      <ul class="rating-popover__ruin-list">
-                        <li v-for="reason in entry.rating.ruinReasons" :key="reason">
-                          {{ reason }}
-                        </li>
-                      </ul>
-                    </div>
-
-                    <ul
-                      v-else-if="entry.rating.factors.length > 0"
-                      class="rating-popover__factors"
-                    >
-                      <li
-                        v-for="factor in entry.rating.factors.slice(0, 4)"
-                        :key="`${factor.pillar}-${factor.label}`"
-                        class="rating-popover__factor"
-                        :class="factor.direction === 'positive' ? 'rating-popover__factor--pos' : 'rating-popover__factor--neg'"
-                      >
-                        <span>{{ factor.label }}:</span> {{ factor.detail }}
-                      </li>
-                    </ul>
-                  </div>
-                </UiPopover>
+                />
               </div>
             </li>
           </ul>
@@ -813,90 +731,6 @@ function handleSelect(accountId: number) {
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--color-soul-text);
-  }
-}
-
-.match-roster-grade-badge {
-  min-width: 38px;
-  padding-inline: var(--space-2xs);
-}
-
-.match-roster-grade {
-  font-family: var(--font-display);
-  font-size: var(--text-xs);
-  letter-spacing: 0.04em;
-}
-
-.rating-popover {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-
-  &__head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-xs);
-    padding-bottom: var(--space-2xs);
-    border-bottom: 1px dashed var(--color-border-default);
-    color: var(--color-text-primary);
-  }
-
-  &__pillars {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3xs) var(--space-sm);
-  }
-
-  &__pillar {
-    @include tabular-nums;
-
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: var(--text-2xs);
-
-    strong {
-      color: var(--color-text-primary);
-    }
-  }
-
-  &__ruin {
-    padding-top: var(--space-2xs);
-    border-top: 1px dashed var(--color-status-danger);
-    color: var(--color-danger-text);
-  }
-
-  &__ruin-title {
-    font-weight: 600;
-    margin-bottom: var(--space-3xs);
-  }
-
-  &__ruin-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3xs);
-    padding-left: var(--space-md);
-    list-style: disc;
-  }
-
-  &__factors {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3xs);
-    padding-top: var(--space-2xs);
-    border-top: 1px dashed var(--color-border-default);
-    font-size: var(--text-2xs);
-  }
-
-  &__factor--pos span {
-    color: var(--color-good-text);
-    font-weight: 600;
-  }
-
-  &__factor--neg span {
-    color: var(--color-danger-text);
-    font-weight: 600;
   }
 }
 </style>

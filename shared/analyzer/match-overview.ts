@@ -745,58 +745,207 @@ function buildTeamTotals(
   return totals
 }
 
-function addObjectiveAndMidBossCauses(params: {
-  causes: MatchRootCause[]
-  team: 0 | 1
-  own: TeamOverviewTotals
-  enemy: TeamOverviewTotals
-  isBrawlMode: boolean
-}): void {
-  const { causes, own, enemy, isBrawlMode } = params
-  if (isBrawlMode)
-    return
+function buildFlexObjectivesCause(
+  own: TeamOverviewTotals,
+  enemy: TeamOverviewTotals,
+  ahead: TeamOverviewTotals,
+  behind: TeamOverviewTotals,
+  isWinner: boolean,
+): MatchRootCause | null {
+  const flexGapMin = behind.flexSlotDeficitMin
+  const walkerGap = ahead.walkersDestroyed - behind.walkersDestroyed
+  const bossGap = ahead.bossDamage - behind.bossDamage
+  if (flexGapMin < 4 && walkerGap < 1 && bossGap < 15000)
+    return null
 
-  if (own.flexSlotDeficitMin >= 4 || enemy.walkersDestroyed - own.walkersDestroyed >= 1) {
-    const walkerGap = enemy.walkersDestroyed - own.walkersDestroyed
-    const bossGap = enemy.bossDamage - own.bossDamage
-    const impact = own.flexSlotDeficitMin * 4 + Math.max(0, walkerGap) * 18 + (bossGap > 15000
-      ? 14
-      : 0)
-    causes.push({
-      id: 'objectives-flex',
-      category: 'objectives',
-      severity: own.flexSlotDeficitMin >= 8 || walkerGap >= 2
-        ? 'high'
-        : 'medium',
-      title: 'Дефицит Flex-слотов и давление на объекты',
-      metricLabel: own.flexSlotDeficitMin >= 1
-        ? `${own.flexSlotDeficitMin} мин меньше слотов`
-        : `${own.walkersDestroyed}:${enemy.walkersDestroyed} по Walker`,
-      detail: `Слоты: ${own.unlockedFlexSlots} против ${enemy.unlockedFlexSlots} (${own.flexSlotDeficitMin} мин в отставании). Урон по объектам: ${own.bossDamage.toLocaleString('ru-RU')} против ${enemy.bossDamage.toLocaleString('ru-RU')}.`,
-      impactScore: Math.round(impact),
-    })
+  const impact = flexGapMin * 4 + Math.max(0, walkerGap) * 18 + (bossGap >= 15000
+    ? 14
+    : 0)
+  let metricLabel = `${isWinner
+    ? '+'
+    : '-'}${bossGap.toLocaleString('ru-RU')} по объектам`
+  if (flexGapMin >= 1) {
+    metricLabel = isWinner
+      ? `+${flexGapMin} мин по слотам`
+      : `${flexGapMin} мин меньше слотов`
+  }
+  else if (walkerGap >= 1) {
+    metricLabel = `${own.walkersDestroyed}:${enemy.walkersDestroyed} по Walker`
   }
 
-  const mbClaimGap = enemy.midBossClaims - own.midBossClaims
-  if (mbClaimGap > 0 || enemy.midBossSteals > 0 || own.deathsBeforeEnemyMidBoss >= 2) {
-    const impact = Math.max(0, mbClaimGap) * 28 + enemy.midBossSteals * 32 + own.deathsBeforeEnemyMidBoss * 10
-    const stealPart = enemy.midBossSteals > 0
-      ? `, украдено Rejuvenator: ${enemy.midBossSteals}`
-      : ''
-    const deathPart = own.deathsBeforeEnemyMidBoss > 0
-      ? `; ${formatCountRu(own.deathsBeforeEnemyMidBoss, 'смерть', 'смерти', 'смертей')} в окне вражеского Mid-Boss`
-      : ''
-    causes.push({
-      id: 'mid-boss',
-      category: 'mid_boss',
-      severity: enemy.midBossSteals > 0 || mbClaimGap >= 2
-        ? 'high'
-        : 'medium',
-      title: 'Потеря контроля Mid-Boss и Rejuvenator',
-      metricLabel: `${own.midBossClaims}:${enemy.midBossClaims} Rejuvenator`,
-      detail: `Клеймы Rejuvenator: ${own.midBossClaims} против ${enemy.midBossClaims}${stealPart}${deathPart}.`,
-      impactScore: Math.round(impact),
-    })
+  const slotPart = flexGapMin >= 1
+    ? ` (${flexGapMin} мин в ${isWinner
+      ? 'преимуществе'
+      : 'отставании'})`
+    : ''
+  return {
+    id: isWinner
+      ? 'objectives-flex-win'
+      : 'objectives-flex',
+    category: 'objectives',
+    severity: flexGapMin >= 8 || walkerGap >= 2
+      ? 'high'
+      : 'medium',
+    title: isWinner
+      ? 'Давление на объекты и перевес по Flex-слотам'
+      : 'Дефицит Flex-слотов и давление на объекты',
+    metricLabel,
+    detail: `Слоты: ${own.unlockedFlexSlots} против ${enemy.unlockedFlexSlots}${slotPart}. Урон по объектам: ${own.bossDamage.toLocaleString('ru-RU')} против ${enemy.bossDamage.toLocaleString('ru-RU')}.`,
+    impactScore: Math.round(impact),
+  }
+}
+
+function buildMidBossCause(
+  own: TeamOverviewTotals,
+  enemy: TeamOverviewTotals,
+  ahead: TeamOverviewTotals,
+  behind: TeamOverviewTotals,
+  isWinner: boolean,
+): MatchRootCause | null {
+  const mbClaimGap = ahead.midBossClaims - behind.midBossClaims
+  if (mbClaimGap <= 0 && ahead.midBossSteals <= 0 && behind.deathsBeforeEnemyMidBoss < 2)
+    return null
+
+  const impact = Math.max(0, mbClaimGap) * 28 + ahead.midBossSteals * 32 + behind.deathsBeforeEnemyMidBoss * 10
+  const stealPart = ahead.midBossSteals > 0
+    ? `, украдено Rejuvenator: ${ahead.midBossSteals}`
+    : ''
+  const deathContext = isWinner
+    ? 'соперника в окне Mid-Boss'
+    : 'в окне вражеского Mid-Boss'
+  const deathPart = behind.deathsBeforeEnemyMidBoss > 0
+    ? `; ${formatCountRu(behind.deathsBeforeEnemyMidBoss, 'смерть', 'смерти', 'смертей')} ${deathContext}`
+    : ''
+  return {
+    id: isWinner
+      ? 'mid-boss-win'
+      : 'mid-boss',
+    category: 'mid_boss',
+    severity: ahead.midBossSteals > 0 || mbClaimGap >= 2
+      ? 'high'
+      : 'medium',
+    title: isWinner
+      ? 'Контроль Mid-Boss и Rejuvenator'
+      : 'Потеря контроля Mid-Boss и Rejuvenator',
+    metricLabel: `${own.midBossClaims}:${enemy.midBossClaims} Rejuvenator`,
+    detail: `Клеймы Rejuvenator: ${own.midBossClaims} против ${enemy.midBossClaims}${stealPart}${deathPart}.`,
+    impactScore: Math.round(impact),
+  }
+}
+
+function addObjectiveAndMidBossCauses(params: {
+  causes: MatchRootCause[]
+  own: TeamOverviewTotals
+  enemy: TeamOverviewTotals
+  isWinner: boolean
+  isBrawlMode: boolean
+}): void {
+  const { causes, own, enemy, isWinner, isBrawlMode } = params
+  if (isBrawlMode)
+    return
+  const ahead = isWinner
+    ? own
+    : enemy
+  const behind = isWinner
+    ? enemy
+    : own
+  const flex = buildFlexObjectivesCause(own, enemy, ahead, behind, isWinner)
+  if (flex)
+    causes.push(flex)
+  const midBoss = buildMidBossCause(own, enemy, ahead, behind, isWinner)
+  if (midBoss)
+    causes.push(midBoss)
+}
+
+function buildLaningCause(
+  team: 0 | 1,
+  lanes: MatchLaneSummary[],
+  sign: 1 | -1,
+  dir: 1 | -1,
+  isWinner: boolean,
+): MatchRootCause | null {
+  if (lanes.length === 0)
+    return null
+  const keyLanes = lanes.filter(l => (isWinner
+    ? l.winner === team
+    : l.winner !== null && l.winner !== team))
+  const totalLaneDiff = lanes.reduce((sum, l) => sum + l.netWorthDiffAt9m * sign, 0)
+  const directionalDiff = totalLaneDiff * dir
+  if (keyLanes.length < 2 && directionalDiff < 2500)
+    return null
+
+  const topLane = [...lanes].sort((a, b) => ((b.netWorthDiffAt9m - a.netWorthDiffAt9m) * sign * dir))[0]!
+  const topDiff = Math.round(topLane.netWorthDiffAt9m * sign)
+  const signedTopDiff = `${topDiff >= 0
+    ? '+'
+    : ''}${topDiff.toLocaleString('ru-RU')}`
+  const metricLabel = isWinner
+    ? `+${Math.round(Math.max(0, totalLaneDiff)).toLocaleString('ru-RU')} душ к 9:00`
+    : `${totalLaneDiff >= 0
+      ? '+'
+      : ''}${Math.round(totalLaneDiff).toLocaleString('ru-RU')} душ к 9:00`
+  const detail = isWinner
+    ? `Выиграно линий: ${keyLanes.length} из ${lanes.length}. Сильнейшая - ${topLane.laneName} (${signedTopDiff} душ к 9:00).`
+    : `Проиграно линий: ${keyLanes.length} из ${lanes.length}. Самая тяжелая - ${topLane.laneName} (${topDiff.toLocaleString('ru-RU')} душ к 9:00).`
+  return {
+    id: isWinner
+      ? 'laning-advantage'
+      : 'laning-deficit',
+    category: 'laning',
+    severity: keyLanes.length >= 2 && directionalDiff >= 3500
+      ? 'high'
+      : 'medium',
+    title: isWinner
+      ? 'Выигранная стадия линий (0-9 мин)'
+      : 'Проигранная стадия линий (0-9 мин)',
+    metricLabel,
+    detail,
+    impactScore: Math.round(Math.max(0, directionalDiff) / 100 + keyLanes.length * 14),
+  }
+}
+
+function buildEconomyCause(
+  goldSources: TeamGoldSourceRow[],
+  own: TeamOverviewTotals,
+  enemy: TeamOverviewTotals,
+  sign: 1 | -1,
+  dir: 1 | -1,
+  isWinner: boolean,
+): MatchRootCause | null {
+  const soulSources = goldSources
+    .filter(r => r.unit === 'souls')
+    .map(r => ({
+      ...r,
+      teamDelta: r.diff * sign,
+      directionalDelta: r.diff * sign * dir,
+    }))
+    .filter(r => r.directionalDelta >= 2500)
+    .sort((a, b) => b.directionalDelta - a.directionalDelta)
+
+  // Prefer actionable macro farm sources (lanes/neutrals/objectives/breakables) over kill bounty symptom
+  const topSource = soulSources.find(r => r.key !== 'kills') ?? soulSources[0]
+  const totalNwDelta = (own.netWorth - enemy.netWorth) * dir
+  if (!topSource || totalNwDelta < 3000)
+    return null
+
+  return {
+    id: `${isWinner
+      ? 'economy-lead'
+      : 'economy-leak'}-${topSource.key}`,
+    category: 'economy',
+    severity: topSource.directionalDelta >= 7000
+      ? 'high'
+      : 'medium',
+    title: `${isWinner
+      ? 'Преимущество в экономике'
+      : 'Утечка экономики'}: ${topSource.label.toLowerCase()}`,
+    metricLabel: `${isWinner
+      ? '+'
+      : ''}${topSource.teamDelta.toLocaleString('ru-RU')} душ`,
+    detail: isWinner
+      ? `Крупнейший перевес по источникам душ - "${topSource.label}" (+${topSource.directionalDelta.toLocaleString('ru-RU')} душ при общем перевесе +${totalNwDelta.toLocaleString('ru-RU')}).`
+      : `Крупнейший разрыв по источникам душ - "${topSource.label}" (${topSource.directionalDelta.toLocaleString('ru-RU')} душ отставания при общей разнице ${totalNwDelta.toLocaleString('ru-RU')}).`,
+    impactScore: Math.round(topSource.directionalDelta / 140),
   }
 }
 
@@ -807,59 +956,130 @@ function addLaningAndEconomyCauses(params: {
   goldSources: TeamGoldSourceRow[]
   own: TeamOverviewTotals
   enemy: TeamOverviewTotals
+  isWinner: boolean
 }): void {
-  const { causes, team, lanes, goldSources, own, enemy } = params
-  const sign = team === 0
+  const { causes, team, lanes, goldSources, own, enemy, isWinner } = params
+  const sign: 1 | -1 = team === 0
+    ? 1
+    : -1
+  const dir: 1 | -1 = isWinner
     ? 1
     : -1
 
-  if (lanes.length > 0) {
-    const lostLanes = lanes.filter(l => l.winner !== null && l.winner !== team)
-    const totalLaneDiff = lanes.reduce((sum, l) => sum + l.netWorthDiffAt9m * sign, 0)
-    if (lostLanes.length >= 2 || totalLaneDiff <= -2500) {
-      const worstLane = [...lanes].sort((a, b) => (a.netWorthDiffAt9m * sign) - (b.netWorthDiffAt9m * sign))[0]!
-      const worstDiff = Math.round(worstLane.netWorthDiffAt9m * sign)
-      causes.push({
-        id: 'laning-deficit',
-        category: 'laning',
-        severity: lostLanes.length >= 2 && totalLaneDiff <= -3500
-          ? 'high'
-          : 'medium',
-        title: 'Проигранная стадия линий (0-9 мин)',
-        metricLabel: `${totalLaneDiff >= 0
-          ? '+'
-          : ''}${Math.round(totalLaneDiff).toLocaleString('ru-RU')} душ к 9:00`,
-        detail: `Проиграно линий: ${lostLanes.length} из ${lanes.length}. Самая тяжелая - ${worstLane.laneName} (${worstDiff.toLocaleString('ru-RU')} душ к 9:00).`,
-        impactScore: Math.round(Math.abs(Math.min(0, totalLaneDiff)) / 100 + lostLanes.length * 14),
-      })
-    }
+  const laning = buildLaningCause(team, lanes, sign, dir, isWinner)
+  if (laning)
+    causes.push(laning)
+  const economy = buildEconomyCause(goldSources, own, enemy, sign, dir, isWinner)
+  if (economy)
+    causes.push(economy)
+}
+
+function buildTavernCause(
+  own: TeamOverviewTotals,
+  enemy: TeamOverviewTotals,
+  ahead: TeamOverviewTotals,
+  behind: TeamOverviewTotals,
+  isWinner: boolean,
+  durScale: number,
+): MatchRootCause | null {
+  const deadGapS = behind.totalDeadTimeS - ahead.totalDeadTimeS
+  const lateDeathGap = behind.lateDeaths - ahead.lateDeaths
+  if (deadGapS < Math.round(120 * durScale) && lateDeathGap < 4)
+    return null
+
+  const prefix = isWinner
+    ? '-'
+    : '+'
+  const metricLabel = deadGapS > 0
+    ? `${prefix}${formatDurationShort(deadGapS)} в таверне`
+    : `${prefix}${lateDeathGap} поздних смертей`
+  return {
+    id: isWinner
+      ? 'tavern-time-win'
+      : 'tavern-time',
+    category: 'combat',
+    severity: deadGapS >= Math.round(240 * durScale) || lateDeathGap >= 6
+      ? 'high'
+      : 'medium',
+    title: isWinner
+      ? 'Выше выживаемость и дисциплина в лейте'
+      : 'Критичное время в таверне и поздние смерти',
+    metricLabel,
+    detail: `Команда провела в таверне ${formatDurationShort(own.totalDeadTimeS)} против ${formatDurationShort(enemy.totalDeadTimeS)} (смертей после 20:00: ${own.lateDeaths} против ${enemy.lateDeaths}).`,
+    impactScore: Math.round(Math.max(0, deadGapS) / (5 * durScale) + Math.max(0, lateDeathGap) * 6),
+  }
+}
+
+function buildHardCcCause(
+  own: TeamOverviewTotals,
+  enemy: TeamOverviewTotals,
+  ahead: TeamOverviewTotals,
+  behind: TeamOverviewTotals,
+  isWinner: boolean,
+  durScale: number,
+): MatchRootCause | null {
+  const ccGap = ahead.hardCcSeconds - behind.hardCcSeconds
+  if (ccGap < Math.round(20 * durScale) || ahead.hardCcSeconds < Math.round(35 * durScale))
+    return null
+
+  return {
+    id: isWinner
+      ? 'hard-cc-lead'
+      : 'hard-cc-gap',
+    category: 'combat',
+    severity: ccGap >= Math.round(45 * durScale)
+      ? 'high'
+      : 'medium',
+    title: isWinner
+      ? 'Преимущество по жесткому контролю (Hard CC)'
+      : 'Нехватка жесткого контроля (Hard CC)',
+    metricLabel: `${own.hardCcSeconds}с vs ${enemy.hardCcSeconds}с CC`,
+    detail: isWinner
+      ? `Команда выдала на ${ccGap.toFixed(0)} с больше Hard CC (Stun/Silence/Root/Tether/Sleep), диктуя темп тимфайтов.`
+      : `Соперник выдал на ${ccGap.toFixed(0)} с больше Hard CC (Stun/Silence/Root/Tether/Sleep), удерживая инициативу в тимфайтах.`,
+    impactScore: Math.round((ccGap / durScale) * 0.9),
+  }
+}
+
+function buildSustainCause(
+  own: TeamOverviewTotals,
+  enemy: TeamOverviewTotals,
+  ahead: TeamOverviewTotals,
+  behind: TeamOverviewTotals,
+  isWinner: boolean,
+  durScale: number,
+): MatchRootCause | null {
+  const healGap = ahead.playerHealing - behind.playerHealing
+  const grossAheadHeal = ahead.playerHealing + behind.healPrevented
+  const antiHealRatio = grossAheadHeal > 0
+    ? behind.healPrevented / grossAheadHeal
+    : 1
+  if (
+    ahead.playerHealing < Math.round(25000 * durScale)
+    || healGap < Math.round(10000 * durScale)
+    || antiHealRatio >= 0.25
+  ) {
+    return null
   }
 
-  const soulSources = goldSources
-    .filter(r => r.unit === 'souls')
-    .map(r => ({
-      ...r,
-      teamDelta: r.diff * sign,
-    }))
-    .filter(r => r.teamDelta <= -2500)
-    .sort((a, b) => a.teamDelta - b.teamDelta)
-
-  // Prefer actionable macro farm sources (lanes/neutrals/objectives/breakables) over kill bounty symptom
-  const macroLeaks = soulSources.filter(r => r.key !== 'kills')
-  const biggestLeak = macroLeaks[0] ?? soulSources[0]
-  const totalNwGap = enemy.netWorth - own.netWorth
-  if (biggestLeak && totalNwGap >= 3000) {
-    causes.push({
-      id: `economy-leak-${biggestLeak.key}`,
-      category: 'economy',
-      severity: Math.abs(biggestLeak.teamDelta) >= 7000
-        ? 'high'
-        : 'medium',
-      title: `Утечка экономики: ${biggestLeak.label.toLowerCase()}`,
-      metricLabel: `${biggestLeak.teamDelta.toLocaleString('ru-RU')} душ`,
-      detail: `Крупнейший разрыв по источникам душ - "${biggestLeak.label}" (${Math.abs(biggestLeak.teamDelta).toLocaleString('ru-RU')} душ отставания при общей разнице ${totalNwGap.toLocaleString('ru-RU')}).`,
-      impactScore: Math.round(Math.abs(biggestLeak.teamDelta) / 140),
-    })
+  return {
+    id: isWinner
+      ? 'sustain-advantage'
+      : 'anti-heal-deficit',
+    category: 'combat',
+    severity: healGap >= Math.round(25000 * durScale)
+      ? 'high'
+      : 'medium',
+    title: isWinner
+      ? 'Перевес по сустейну и лечению в файтах'
+      : 'Дефицит антихила против сустейна врага',
+    metricLabel: isWinner
+      ? `+${healGap.toLocaleString('ru-RU')} HP хила`
+      : `${own.healPrevented.toLocaleString('ru-RU')} антихила`,
+    detail: isWinner
+      ? `Команда восстановила ${own.playerHealing.toLocaleString('ru-RU')} HP (+${healGap.toLocaleString('ru-RU')} к хилу врага), а соперник заблокировал лишь ${enemy.healPrevented.toLocaleString('ru-RU')} (${Math.round(antiHealRatio * 100)}%).`
+      : `Соперник восстановил ${enemy.playerHealing.toLocaleString('ru-RU')} HP (+${healGap.toLocaleString('ru-RU')} к вашему хилу), при этом заблокировано только ${own.healPrevented.toLocaleString('ru-RU')} (${Math.round(antiHealRatio * 100)}%).`,
+    impactScore: Math.round(healGap / (550 * durScale)),
   }
 }
 
@@ -867,306 +1087,52 @@ function addCombatAndTavernCauses(params: {
   causes: MatchRootCause[]
   own: TeamOverviewTotals
   enemy: TeamOverviewTotals
+  isWinner: boolean
   durationMin: number
 }): void {
-  const { causes, own, enemy, durationMin } = params
+  const { causes, own, enemy, isWinner, durationMin } = params
   const durScale = clamp(durationMin / 30, 0.55, 1.35)
+  const ahead = isWinner
+    ? own
+    : enemy
+  const behind = isWinner
+    ? enemy
+    : own
 
-  const deadGapS = own.totalDeadTimeS - enemy.totalDeadTimeS
-  const lateDeathGap = own.lateDeaths - enemy.lateDeaths
-  const deadGapWarn = Math.round(120 * durScale)
-  const deadGapHigh = Math.round(240 * durScale)
-  if (deadGapS >= deadGapWarn || lateDeathGap >= 4) {
-    const metricLabel = deadGapS > 0
-      ? `+${formatDurationShort(deadGapS)} в таверне`
-      : `+${lateDeathGap} поздних смертей`
-    causes.push({
-      id: 'tavern-time',
-      category: 'combat',
-      severity: deadGapS >= deadGapHigh || lateDeathGap >= 6
-        ? 'high'
-        : 'medium',
-      title: 'Критичное время в таверне и поздние смерти',
-      metricLabel,
-      detail: `Команда провела в таверне ${formatDurationShort(own.totalDeadTimeS)} против ${formatDurationShort(enemy.totalDeadTimeS)} (смертей после 20:00: ${own.lateDeaths} против ${enemy.lateDeaths}).`,
-      impactScore: Math.round(Math.max(0, deadGapS) / (5 * durScale) + Math.max(0, lateDeathGap) * 6),
-    })
-  }
-
-  const ccGap = enemy.hardCcSeconds - own.hardCcSeconds
-  const ccGapWarn = Math.round(20 * durScale)
-  const ccFloor = Math.round(35 * durScale)
-  if (ccGap >= ccGapWarn && enemy.hardCcSeconds >= ccFloor) {
-    causes.push({
-      id: 'hard-cc-gap',
-      category: 'combat',
-      severity: ccGap >= Math.round(45 * durScale)
-        ? 'high'
-        : 'medium',
-      title: 'Нехватка жесткого контроля (Hard CC)',
-      metricLabel: `${own.hardCcSeconds}с vs ${enemy.hardCcSeconds}с CC`,
-      detail: `Соперник выдал на ${ccGap.toFixed(0)} с больше Hard CC (Stun/Silence/Root/Tether/Sleep), удерживая инициативу в тимфайтах.`,
-      impactScore: Math.round((ccGap / durScale) * 0.9),
-    })
-  }
-
-  const healGap = enemy.playerHealing - own.playerHealing
-  const grossEnemyHeal = enemy.playerHealing + own.healPrevented
-  const antiHealRatio = grossEnemyHeal > 0
-    ? own.healPrevented / grossEnemyHeal
-    : 1
-  if (enemy.playerHealing >= Math.round(25000 * durScale) && healGap >= Math.round(10000 * durScale) && antiHealRatio < 0.25) {
-    causes.push({
-      id: 'anti-heal-deficit',
-      category: 'combat',
-      severity: healGap >= Math.round(25000 * durScale)
-        ? 'high'
-        : 'medium',
-      title: 'Дефицит антихила против сустейна врага',
-      metricLabel: `${own.healPrevented.toLocaleString('ru-RU')} антихила`,
-      detail: `Соперник восстановил ${enemy.playerHealing.toLocaleString('ru-RU')} HP (+${healGap.toLocaleString('ru-RU')} к вашему хилу), при этом заблокировано только ${own.healPrevented.toLocaleString('ru-RU')} (${Math.round(antiHealRatio * 100)}%).`,
-      impactScore: Math.round(healGap / (550 * durScale)),
-    })
-  }
-}
-
-function addWinnerObjectivesFactor(
-  causes: MatchRootCause[],
-  own: TeamOverviewTotals,
-  enemy: TeamOverviewTotals,
-): void {
-  const flexLeadMin = enemy.flexSlotDeficitMin
-  const walkerLead = own.walkersDestroyed - enemy.walkersDestroyed
-  const bossLead = own.bossDamage - enemy.bossDamage
-  if (flexLeadMin < 4 && walkerLead < 1 && bossLead < 15000)
-    return
-
-  const impact = flexLeadMin * 4 + Math.max(0, walkerLead) * 18 + (bossLead >= 15000
-    ? 14
-    : 0)
-  const metricLabel = flexLeadMin >= 1
-    ? `+${flexLeadMin} мин по слотам`
-    : walkerLead >= 1
-      ? `${own.walkersDestroyed}:${enemy.walkersDestroyed} по Walker`
-      : `+${bossLead.toLocaleString('ru-RU')} по объектам`
-  const slotPart = flexLeadMin >= 1
-    ? ` (${flexLeadMin} мин в преимуществе)`
-    : ''
-  causes.push({
-    id: 'objectives-flex-win',
-    category: 'objectives',
-    severity: flexLeadMin >= 8 || walkerLead >= 2
-      ? 'high'
-      : 'medium',
-    title: 'Давление на объекты и перевес по Flex-слотам',
-    metricLabel,
-    detail: `Слоты: ${own.unlockedFlexSlots} против ${enemy.unlockedFlexSlots}${slotPart}. Урон по объектам: ${own.bossDamage.toLocaleString('ru-RU')} против ${enemy.bossDamage.toLocaleString('ru-RU')}.`,
-    impactScore: Math.round(impact),
-  })
-}
-
-function addWinnerMidBossFactor(
-  causes: MatchRootCause[],
-  own: TeamOverviewTotals,
-  enemy: TeamOverviewTotals,
-): void {
-  const mbClaimLead = own.midBossClaims - enemy.midBossClaims
-  if (mbClaimLead <= 0 && own.midBossSteals <= 0 && enemy.deathsBeforeEnemyMidBoss < 2)
-    return
-
-  const impact = Math.max(0, mbClaimLead) * 28 + own.midBossSteals * 32 + enemy.deathsBeforeEnemyMidBoss * 10
-  const stealPart = own.midBossSteals > 0
-    ? `, украдено Rejuvenator: ${own.midBossSteals}`
-    : ''
-  const deathPart = enemy.deathsBeforeEnemyMidBoss > 0
-    ? `; ${formatCountRu(enemy.deathsBeforeEnemyMidBoss, 'смерть', 'смерти', 'смертей')} соперника в окне Mid-Boss`
-    : ''
-  causes.push({
-    id: 'mid-boss-win',
-    category: 'mid_boss',
-    severity: own.midBossSteals > 0 || mbClaimLead >= 2
-      ? 'high'
-      : 'medium',
-    title: 'Контроль Mid-Boss и Rejuvenator',
-    metricLabel: `${own.midBossClaims}:${enemy.midBossClaims} Rejuvenator`,
-    detail: `Клеймы Rejuvenator: ${own.midBossClaims} против ${enemy.midBossClaims}${stealPart}${deathPart}.`,
-    impactScore: Math.round(impact),
-  })
-}
-
-function addWinnerObjectiveAndMidBossFactors(params: {
-  causes: MatchRootCause[]
-  own: TeamOverviewTotals
-  enemy: TeamOverviewTotals
-  isBrawlMode: boolean
-}): void {
-  const { causes, own, enemy, isBrawlMode } = params
-  if (isBrawlMode)
-    return
-  addWinnerObjectivesFactor(causes, own, enemy)
-  addWinnerMidBossFactor(causes, own, enemy)
-}
-
-function addWinnerLaningAndEconomyFactors(params: {
-  causes: MatchRootCause[]
-  team: 0 | 1
-  lanes: MatchLaneSummary[]
-  goldSources: TeamGoldSourceRow[]
-  own: TeamOverviewTotals
-  enemy: TeamOverviewTotals
-}): void {
-  const { causes, team, lanes, goldSources, own, enemy } = params
-  const sign = team === 0
-    ? 1
-    : -1
-
-  if (lanes.length > 0) {
-    const wonLanes = lanes.filter(l => l.winner === team)
-    const totalLaneDiff = lanes.reduce((sum, l) => sum + l.netWorthDiffAt9m * sign, 0)
-    if (wonLanes.length >= 2 || totalLaneDiff >= 2500) {
-      const bestLane = [...lanes].sort((a, b) => (b.netWorthDiffAt9m * sign) - (a.netWorthDiffAt9m * sign))[0]!
-      const bestDiff = Math.round(bestLane.netWorthDiffAt9m * sign)
-      causes.push({
-        id: 'laning-advantage',
-        category: 'laning',
-        severity: wonLanes.length >= 2 && totalLaneDiff >= 3500
-          ? 'high'
-          : 'medium',
-        title: 'Выигранная стадия линий (0-9 мин)',
-        metricLabel: `+${Math.round(Math.max(0, totalLaneDiff)).toLocaleString('ru-RU')} душ к 9:00`,
-        detail: `Выиграно линий: ${wonLanes.length} из ${lanes.length}. Сильнейшая - ${bestLane.laneName} (${bestDiff >= 0
-          ? '+'
-          : ''}${bestDiff.toLocaleString('ru-RU')} душ к 9:00).`,
-        impactScore: Math.round(Math.max(0, totalLaneDiff) / 100 + wonLanes.length * 14),
-      })
-    }
-  }
-
-  const soulSources = goldSources
-    .filter(r => r.unit === 'souls')
-    .map(r => ({
-      ...r,
-      teamDelta: r.diff * sign,
-    }))
-    .filter(r => r.teamDelta >= 2500)
-    .sort((a, b) => b.teamDelta - a.teamDelta)
-
-  // Mirror loser branch: prioritize macro farm sources over kill bounty symptom
-  const macroGains = soulSources.filter(r => r.key !== 'kills')
-  const biggestGain = macroGains[0] ?? soulSources[0]
-  const totalNwLead = own.netWorth - enemy.netWorth
-  if (biggestGain && totalNwLead >= 3000) {
-    causes.push({
-      id: `economy-lead-${biggestGain.key}`,
-      category: 'economy',
-      severity: biggestGain.teamDelta >= 7000
-        ? 'high'
-        : 'medium',
-      title: `Преимущество в экономике: ${biggestGain.label.toLowerCase()}`,
-      metricLabel: `+${biggestGain.teamDelta.toLocaleString('ru-RU')} душ`,
-      detail: `Крупнейший перевес по источникам душ - "${biggestGain.label}" (+${biggestGain.teamDelta.toLocaleString('ru-RU')} душ при общем перевесе +${totalNwLead.toLocaleString('ru-RU')}).`,
-      impactScore: Math.round(biggestGain.teamDelta / 140),
-    })
-  }
-}
-
-function addWinnerCombatAndTavernFactors(params: {
-  causes: MatchRootCause[]
-  own: TeamOverviewTotals
-  enemy: TeamOverviewTotals
-  durationMin: number
-}): void {
-  const { causes, own, enemy, durationMin } = params
-  const durScale = clamp(durationMin / 30, 0.55, 1.35)
-
-  const deadLeadS = enemy.totalDeadTimeS - own.totalDeadTimeS
-  const lateDeathLead = enemy.lateDeaths - own.lateDeaths
-  const deadLeadWarn = Math.round(120 * durScale)
-  const deadLeadHigh = Math.round(240 * durScale)
-  if (deadLeadS >= deadLeadWarn || lateDeathLead >= 4) {
-    const metricLabel = deadLeadS > 0
-      ? `-${formatDurationShort(deadLeadS)} в таверне`
-      : `-${lateDeathLead} поздних смертей`
-    causes.push({
-      id: 'tavern-time-win',
-      category: 'combat',
-      severity: deadLeadS >= deadLeadHigh || lateDeathLead >= 6
-        ? 'high'
-        : 'medium',
-      title: 'Выше выживаемость и дисциплина в лейте',
-      metricLabel,
-      detail: `Команда провела в таверне ${formatDurationShort(own.totalDeadTimeS)} против ${formatDurationShort(enemy.totalDeadTimeS)} (смертей после 20:00: ${own.lateDeaths} против ${enemy.lateDeaths}).`,
-      impactScore: Math.round(Math.max(0, deadLeadS) / (5 * durScale) + Math.max(0, lateDeathLead) * 6),
-    })
-  }
-
-  const ccLead = own.hardCcSeconds - enemy.hardCcSeconds
-  const ccLeadWarn = Math.round(20 * durScale)
-  const ccFloor = Math.round(35 * durScale)
-  if (ccLead >= ccLeadWarn && own.hardCcSeconds >= ccFloor) {
-    causes.push({
-      id: 'hard-cc-lead',
-      category: 'combat',
-      severity: ccLead >= Math.round(45 * durScale)
-        ? 'high'
-        : 'medium',
-      title: 'Преимущество по жесткому контролю (Hard CC)',
-      metricLabel: `${own.hardCcSeconds}с vs ${enemy.hardCcSeconds}с CC`,
-      detail: `Команда выдала на ${ccLead.toFixed(0)} с больше Hard CC (Stun/Silence/Root/Tether/Sleep), диктуя темп тимфайтов.`,
-      impactScore: Math.round((ccLead / durScale) * 0.9),
-    })
-  }
-
-  const healLead = own.playerHealing - enemy.playerHealing
-  const grossOwnHeal = own.playerHealing + enemy.healPrevented
-  const enemyAntiHealRatio = grossOwnHeal > 0
-    ? enemy.healPrevented / grossOwnHeal
-    : 1
-  if (own.playerHealing >= Math.round(25000 * durScale) && healLead >= Math.round(10000 * durScale) && enemyAntiHealRatio < 0.25) {
-    causes.push({
-      id: 'sustain-advantage',
-      category: 'combat',
-      severity: healLead >= Math.round(25000 * durScale)
-        ? 'high'
-        : 'medium',
-      title: 'Перевес по сустейну и лечению в файтах',
-      metricLabel: `+${healLead.toLocaleString('ru-RU')} HP хила`,
-      detail: `Команда восстановила ${own.playerHealing.toLocaleString('ru-RU')} HP (+${healLead.toLocaleString('ru-RU')} к хилу врага), а соперник заблокировал лишь ${enemy.healPrevented.toLocaleString('ru-RU')} (${Math.round(enemyAntiHealRatio * 100)}%).`,
-      impactScore: Math.round(healLead / (550 * durScale)),
-    })
-  }
+  const tavern = buildTavernCause(own, enemy, ahead, behind, isWinner, durScale)
+  if (tavern)
+    causes.push(tavern)
+  const hardCc = buildHardCcCause(own, enemy, ahead, behind, isWinner, durScale)
+  if (hardCc)
+    causes.push(hardCc)
+  const sustain = buildSustainCause(own, enemy, ahead, behind, isWinner, durScale)
+  if (sustain)
+    causes.push(sustain)
 }
 
 function buildFallbackCause(
-  team: 0 | 1,
-  winningTeam: 0 | 1,
+  isWinner: boolean,
   own: TeamOverviewTotals,
   enemy: TeamOverviewTotals,
 ): MatchRootCause {
-  if (team === winningTeam) {
-    const dmgLead = own.playerDamage - enemy.playerDamage
-    return {
-      id: 'overall-balance',
-      category: 'combat',
-      severity: 'low',
-      title: 'Уверенный контроль по всем макро-осям',
-      metricLabel: `${own.kills}/${own.deaths} K/D`,
-      detail: dmgLead > 0
-        ? `Команда обошла соперника по командному урону на ${dmgLead.toLocaleString('ru-RU')} и точнее реализовала ключевые драки.`
-        : 'Основные показатели были близки - победу принесли дисциплина позиционирования и фокус целей в решающих файтах.',
-      impactScore: 10,
-    }
-  }
-  const dmgGap = enemy.playerDamage - own.playerDamage
+  const dmgDiff = isWinner
+    ? own.playerDamage - enemy.playerDamage
+    : enemy.playerDamage - own.playerDamage
   return {
     id: 'overall-balance',
     category: 'combat',
     severity: 'low',
-    title: 'Матч без критического провала по одной оси',
+    title: isWinner
+      ? 'Уверенный контроль по всем макро-осям'
+      : 'Матч без критического провала по одной оси',
     metricLabel: `${own.kills}/${own.deaths} K/D`,
-    detail: dmgGap > 0
-      ? `Соперник обошел по командному урону на ${dmgGap.toLocaleString('ru-RU')} и точнее реализовал ключевые драки.`
-      : 'Основные показатели были близки - исход решили тайминги позиционирования и фокус целей.',
+    detail: dmgDiff > 0
+      ? `${isWinner
+        ? 'Команда обошла соперника'
+        : 'Соперник обошел'} по командному урону на ${dmgDiff.toLocaleString('ru-RU')} и точнее реализовал ключевые драки.`
+      : (isWinner
+          ? 'Основные показатели были близки - победу принесли дисциплина позиционирования и фокус целей в решающих файтах.'
+          : 'Основные показатели были близки - исход решили тайминги позиционирования и фокус целей.'),
     impactScore: 10,
   }
 }
@@ -1209,39 +1175,32 @@ function buildRootCausesForTeam(params: {
     })
   }
 
-  if (isWinner) {
-    addWinnerObjectiveAndMidBossFactors({ causes, own, enemy, isBrawlMode })
-    addWinnerLaningAndEconomyFactors({
-      causes,
-      team,
-      lanes,
-      goldSources,
-      own,
-      enemy,
-    })
-    addWinnerCombatAndTavernFactors({ causes, own, enemy, durationMin })
-  }
-  else {
-    addObjectiveAndMidBossCauses({
-      causes,
-      team,
-      own,
-      enemy,
-      isBrawlMode,
-    })
-    addLaningAndEconomyCauses({
-      causes,
-      team,
-      lanes,
-      goldSources,
-      own,
-      enemy,
-    })
-    addCombatAndTavernCauses({ causes, own, enemy, durationMin })
-  }
+  addObjectiveAndMidBossCauses({
+    causes,
+    own,
+    enemy,
+    isWinner,
+    isBrawlMode,
+  })
+  addLaningAndEconomyCauses({
+    causes,
+    team,
+    lanes,
+    goldSources,
+    own,
+    enemy,
+    isWinner,
+  })
+  addCombatAndTavernCauses({
+    causes,
+    own,
+    enemy,
+    isWinner,
+    durationMin,
+  })
 
   if (causes.length === 0)
-    causes.push(buildFallbackCause(team, winningTeam, own, enemy))
+    causes.push(buildFallbackCause(isWinner, own, enemy))
 
   return causes
     .sort((a, b) => b.impactScore - a.impactScore)

@@ -360,15 +360,12 @@ const liveTeamTotals = computed(() => {
                 class="replay-stats-hero"
                 @click="emit('selectPlayer', row.player.accountId)"
               >
-                <span v-if="row.player.hero.cardImage || row.player.hero.smallImage" class="replay-stats-hero__well">
-                  <img
-                    :src="row.player.hero.cardImage || row.player.hero.smallImage"
-                    alt=""
-                    aria-hidden="true"
-                    width="22"
-                    height="26"
-                  >
-                </span>
+                <AvatarWell
+                  :src="row.player.hero.cardImage || row.player.hero.smallImage"
+                  :fallback="row.player.hero.name"
+                  kind="hero"
+                  size="xs"
+                />
                 <span>{{ row.player.hero.name }}</span>
                 <span class="sr-only">({{ formatTeamName(row.player.team) }})</span>
               </button>
@@ -422,15 +419,12 @@ const liveTeamTotals = computed(() => {
             :title="row.player.hero.name"
             @click="emit('selectPlayer', row.player.accountId)"
           >
-            <span v-if="row.player.hero.cardImage || row.player.hero.smallImage" class="nw-bar-row__well">
-              <img
-                :src="row.player.hero.cardImage || row.player.hero.smallImage"
-                alt=""
-                aria-hidden="true"
-                width="22"
-                height="26"
-              >
-            </span>
+            <AvatarWell
+              :src="row.player.hero.cardImage || row.player.hero.smallImage"
+              :fallback="row.player.hero.name"
+              kind="hero"
+              size="xs"
+            />
             <span class="nw-bar-row__name">{{ row.player.hero.name }}</span>
           </button>
           <UiMeter
@@ -717,24 +711,6 @@ const liveTeamTotals = computed(() => {
   &:hover {
     color: var(--color-brass-text);
   }
-
-  &__well {
-    display: inline-flex;
-    width: 22px;
-    height: 26px;
-    background: var(--color-art-well);
-    border: 1px solid var(--color-border-ink);
-    border-radius: var(--radius-xs);
-    overflow: hidden;
-    flex-shrink: 0;
-  }
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center 12%;
-  }
 }
 
 .replay-nw {
@@ -825,24 +801,6 @@ const liveTeamTotals = computed(() => {
 
   &__name {
     @include truncate;
-  }
-
-  &__well {
-    display: inline-flex;
-    width: 22px;
-    height: 26px;
-    background: var(--color-art-well);
-    border: 1px solid var(--color-border-ink);
-    border-radius: var(--radius-xs);
-    overflow: hidden;
-    flex-shrink: 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center 12%;
-    }
   }
 
   &__val {

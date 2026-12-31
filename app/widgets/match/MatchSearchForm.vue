@@ -462,21 +462,12 @@ onBeforeUnmount(() => {
               </template>
 
               <template v-else>
-                <span class="search-autocomplete__avatar">
-                  <img
-                    v-if="item.player.avatarUrl"
-                    :src="item.player.avatarUrl"
-                    alt=""
-                    aria-hidden="true"
-                    width="32"
-                    height="32"
-                    loading="lazy"
-                    decoding="async"
-                  >
-                  <span v-else class="search-autocomplete__avatar-fallback" aria-hidden="true">
-                    {{ item.player.personaName.slice(0, 2) }}
-                  </span>
-                </span>
+                <AvatarWell
+                  :src="item.player.avatarUrl"
+                  :fallback="item.player.personaName"
+                  kind="player"
+                  size="md"
+                />
 
                 <span class="search-autocomplete__identity">
                   <span class="search-autocomplete__name" :title="item.player.personaName">
@@ -694,32 +685,6 @@ onBeforeUnmount(() => {
     border: var(--border-ink-thin);
     border-radius: var(--radius-xs);
     flex-shrink: 0;
-  }
-
-  &__avatar {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    aspect-ratio: 1;
-    overflow: hidden;
-    background: var(--color-art-well);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    flex-shrink: 0;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  &__avatar-fallback {
-    font-family: var(--font-sans);
-    font-size: var(--text-2xs);
-    font-weight: 700;
-    color: var(--color-text-muted);
   }
 
   &__identity {

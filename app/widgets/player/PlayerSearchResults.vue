@@ -61,21 +61,13 @@ const emit = defineEmits<{
           :to="`/player/${player.accountId}`"
           @click="emit('select', player)"
         >
-          <span class="player-result-card__avatar">
-            <img
-              v-if="player.avatarUrl"
-              :src="player.avatarUrl"
-              alt=""
-              aria-hidden="true"
-              width="44"
-              height="44"
-              loading="lazy"
-              decoding="async"
-            >
-            <span v-else class="player-result-card__fallback" aria-hidden="true">
-              {{ player.personaName.slice(0, 2) }}
-            </span>
-          </span>
+          <AvatarWell
+            :src="player.avatarUrl"
+            :fallback="player.personaName"
+            kind="player"
+            size="lg"
+            elevated
+          />
 
           <span class="player-result-card__body">
             <span class="player-result-card__name" :title="player.personaName">
@@ -177,32 +169,6 @@ const emit = defineEmits<{
     background: var(--color-bg-hover);
     border-color: var(--color-border-strong);
     border-left-color: var(--color-border-brass);
-  }
-
-  &__avatar {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    aspect-ratio: 1;
-    overflow: hidden;
-    background: var(--color-art-well);
-    border: var(--border-ink-thin);
-    border-radius: var(--radius-xs);
-    box-shadow: var(--shadow-ink-xs);
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  &__fallback {
-    font-family: var(--font-sans);
-    font-size: var(--text-xs);
-    font-weight: 700;
-    color: var(--color-text-muted);
   }
 
   &__body {

@@ -9,8 +9,6 @@ import {
   buildMinuteXTicks,
   buildPhaseBands,
   buildSymmetricYTicks,
-  findNearestChartIndex,
-  resolveChartKeydownIndex,
 } from '~/utils/chart-axes'
 import { formatSouls, formatSoulsExact } from '~/utils/formatters'
 
@@ -18,18 +16,6 @@ const props = defineProps<{
   economy: MatchCoachingReport['economy']
   heroName: string
 }>()
-
-const activeIdx = ref<number | null>(null)
-const isHovering = ref(false)
-const svgEl = ref<SVGSVGElement | null>(null)
-const clipId = useId()
-
-watch(
-  () => props.economy.curveComparison,
-  () => {
-    activeIdx.value = null
-  },
-)
 
 const chart = computed(() => {
   const pts = props.economy.curveComparison
@@ -128,37 +114,15 @@ const chart = computed(() => {
   }
 })
 
-const activePoint = computed(() => {
-  if (!chart.value)
-    return null
-  if (activeIdx.value !== null && chart.value.mapped[activeIdx.value])
-    return chart.value.mapped[activeIdx.value]
-  return chart.value.mapped.at(-1) ?? null
-})
-
-function onSvgPointerMove(event: PointerEvent) {
-  if (!chart.value || !svgEl.value)
-    return
-  const rect = svgEl.value.getBoundingClientRect()
-  if (rect.width <= 0)
-    return
-  const svgX = ((event.clientX - rect.left) / rect.width) * chart.value.width
-  activeIdx.value = findNearestChartIndex(chart.value.mapped, svgX)
-  isHovering.value = true
-}
-
-function onSvgPointerLeave() {
-  isHovering.value = false
-}
-
-function onChartKeydown(event: KeyboardEvent) {
-  const nextIdx = resolveChartKeydownIndex(event.key, activeIdx.value, chart.value?.mapped.length ?? 0)
-  if (nextIdx === null)
-    return
-  event.preventDefault()
-  activeIdx.value = nextIdx
-  isHovering.value = true
-}
+const {
+  isHovering,
+  svgEl,
+  clipId,
+  activePoint,
+  onSvgPointerMove,
+  onSvgPointerLeave,
+  onChartKeydown,
+} = useChartScrubber(chart, () => props.economy.curveComparison)
 
 const goldSources = computed(() => {
   const gs = props.economy.goldSources

@@ -5,8 +5,6 @@ import {
   buildMinuteXTicks,
   buildPhaseBands,
   buildSymmetricYTicks,
-  findNearestChartIndex,
-  resolveChartKeydownIndex,
 } from '~/utils/chart-axes'
 import { formatDuration, formatSouls, formatSoulsExact, formatTeamName } from '~/utils/formatters'
 
@@ -20,13 +18,9 @@ const props = withDefaults(
   },
 )
 
-const viewMode = ref<string>('timeline')
-const activeIdx = ref<number | null>(null)
-const isHovering = ref(false)
-const svgEl = ref<SVGSVGElement | null>(null)
-const clipId = useId()
+const viewMode = ref<'timeline' | 'economy'>('timeline')
 
-const viewOptions = computed(() => [
+const viewOptions = computed<Array<{ value: 'timeline' | 'economy', label: string }>>(() => [
   { value: 'timeline', label: 'Ход матча (души)' },
   {
     value: 'economy',
@@ -35,27 +29,6 @@ const viewOptions = computed(() => [
       : 'Экономика по источникам',
   },
 ])
-
-watch(
-  () => props.overview.timeline,
-  () => {
-    activeIdx.value = null
-  },
-)
-
-watch(
-  () => props.focusedWindow,
-  (win) => {
-    if (!win)
-      return
-    if (win.view)
-      viewMode.value = win.view
-    const pts = props.overview.timeline
-    const matchIdx = pts.findIndex(p => p.timeS >= win.startTimeS)
-    if (matchIdx >= 0)
-      activeIdx.value = matchIdx
-  },
-)
 
 const chart = computed(() => {
   const pts = props.overview.timeline
@@ -172,13 +145,30 @@ const chart = computed(() => {
   }
 })
 
-const activePoint = computed(() => {
-  if (!chart.value)
-    return null
-  if (activeIdx.value !== null && chart.value.mapped[activeIdx.value])
-    return chart.value.mapped[activeIdx.value]
-  return chart.value.mapped.at(-1) ?? null
-})
+const {
+  activeIdx,
+  isHovering,
+  svgEl,
+  clipId,
+  activePoint,
+  onSvgPointerMove,
+  onSvgPointerLeave,
+  onChartKeydown,
+} = useChartScrubber(chart, () => props.overview.timeline)
+
+watch(
+  () => props.focusedWindow,
+  (win) => {
+    if (!win)
+      return
+    if (win.view)
+      viewMode.value = win.view
+    const pts = props.overview.timeline
+    const matchIdx = pts.findIndex(p => p.timeS >= win.startTimeS)
+    if (matchIdx >= 0)
+      activeIdx.value = matchIdx
+  },
+)
 
 const nearbyEvents = computed(() => {
   if (!activePoint.value)
@@ -186,30 +176,6 @@ const nearbyEvents = computed(() => {
   const t = activePoint.value.timeS
   return props.overview.events.filter(e => Math.abs(e.timeS - t) <= 60).slice(0, 3)
 })
-
-function onSvgPointerMove(event: PointerEvent) {
-  if (!chart.value || !svgEl.value)
-    return
-  const rect = svgEl.value.getBoundingClientRect()
-  if (rect.width <= 0)
-    return
-  const svgX = ((event.clientX - rect.left) / rect.width) * chart.value.width
-  activeIdx.value = findNearestChartIndex(chart.value.mapped, svgX)
-  isHovering.value = true
-}
-
-function onSvgPointerLeave() {
-  isHovering.value = false
-}
-
-function onChartKeydown(event: KeyboardEvent) {
-  const nextIdx = resolveChartKeydownIndex(event.key, activeIdx.value, chart.value?.mapped.length ?? 0)
-  if (nextIdx === null)
-    return
-  event.preventDefault()
-  activeIdx.value = nextIdx
-  isHovering.value = true
-}
 
 function focusEventTime(timeS: number) {
   if (!chart.value || chart.value.mapped.length === 0)

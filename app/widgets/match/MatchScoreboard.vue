@@ -9,12 +9,10 @@ import { ArrowDown, ArrowUp, ChefHat } from '@lucide/vue'
 import { compareBadges } from '~~/shared/analyzer/ranks'
 import {
   formatDurationShort,
-  formatRoleLabel,
   formatSouls,
   formatSoulsExact,
   formatTeamName,
   formatVerdictLabel,
-  gradeToBadgeTone,
   resolvePrimaryVerdict,
   verdictToBadgeTone,
 } from '~/utils/formatters'
@@ -461,40 +459,14 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
               <span v-else class="scoreboard-cell__empty">-</span>
             </td>
 
-            <td class="scoreboard-cell scoreboard-cell--grade">
+            <td class="scoreboard-cell">
               <div class="scoreboard-grade-cell">
-                <UiPopover
-                  :label="`Детали оценки ${row.player.hero.name}`"
-                  trigger-variant="auto"
+                <RatingPopover
+                  :hero-name="row.player.hero.name"
+                  :rating="row.rating"
+                  size="sm"
                   align="left"
-                  wide
-                >
-                  <template #trigger>
-                    <UiBadge
-                      class="scoreboard-grade-badge"
-                      variant="stamp"
-                      :tone="gradeToBadgeTone(row.rating.grade)"
-                      size="sm"
-                    >
-                      {{ row.rating.grade }}
-                    </UiBadge>
-                  </template>
-                  <div class="scoreboard-popover">
-                    <p class="scoreboard-popover__meta">
-                      {{ formatRoleLabel(row.rating.roleProfile) }} · {{ row.rating.teamMedianDelta >= 0 ? '+' : '' }}{{ row.rating.teamMedianDelta }} от медианы команды
-                    </p>
-                    <ul v-if="row.rating.ruinReasons.length > 0" class="scoreboard-popover__ruin">
-                      <li v-for="reason in row.rating.ruinReasons" :key="reason">
-                        {{ reason }}
-                      </li>
-                    </ul>
-                    <ul v-else-if="row.rating.factors.length > 0" class="scoreboard-popover__factors">
-                      <li v-for="f in row.rating.factors.slice(0, 4)" :key="`${f.pillar}-${f.label}`">
-                        <strong>{{ f.label }}:</strong> {{ f.detail }}
-                      </li>
-                    </ul>
-                  </div>
-                </UiPopover>
+                />
 
                 <UiBadge
                   v-if="row.primaryVerdict"
@@ -714,46 +686,5 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-}
-
-.scoreboard-grade-badge {
-  min-width: 36px;
-  padding-inline: var(--space-2xs);
-}
-
-.scoreboard-popover {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  white-space: normal;
-
-  &__meta {
-    @include tabular-nums;
-
-    font-size: var(--text-2xs);
-    color: var(--color-text-muted);
-    padding-bottom: var(--space-2xs);
-    border-bottom: 1px dashed var(--color-border-default);
-  }
-
-  &__ruin {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3xs);
-    color: var(--color-danger-text);
-    padding-left: var(--space-md);
-    list-style: disc;
-  }
-
-  &__factors {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3xs);
-    font-size: var(--text-2xs);
-
-    strong {
-      color: var(--color-text-primary);
-    }
-  }
 }
 </style>
