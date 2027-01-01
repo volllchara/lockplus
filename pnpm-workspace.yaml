@@ -1,11 +1,12 @@
 minimumReleaseAgeExcludePrune: true
 trustPolicy: no-downgrade
+
+peerDependencyRules:
+  allowedVersions:
+    sass: '2'
+
 shellEmulator: true
 
 allowBuilds:
-  '@parcel/watcher': set this to true or false
-  esbuild: set this to true or false
-
-onlyBuiltDependencies:
-  - '@parcel/watcher'
-  - esbuild
+  '@parcel/watcher': true
+  esbuild: true

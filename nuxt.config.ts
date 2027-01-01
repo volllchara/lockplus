@@ -93,5 +93,16 @@ export default defineNuxtConfig({
     tsConfig: {
       include: ['../tests/**/*'],
     },
+    nodeTsConfig: {
+      compilerOptions: {
+        types: ['node'],
+      },
+      include: [
+        '../e2e/**/*',
+        '../scripts/**/*',
+        '../playwright.config.ts',
+        '../vitest.config.ts',
+      ],
+    },
   },
 })
