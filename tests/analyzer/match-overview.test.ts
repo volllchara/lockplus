@@ -302,12 +302,17 @@ describe('buildMatchOverview', () => {
     expect(overview.lanes).toHaveLength(3)
     expect(overview.rootCausesByTeam[1].some(c => c.category === 'mid_boss' || c.category === 'objectives')).toBe(true)
 
-    // Winner (Team 0) lost laning but won via comeback -> must show positive win factors, NEVER laning-deficit
+    // Winner (Team 0) lost laning but won via comeback -> must show positive comeback driver, NEVER laning-deficit
     const winnerFactors = overview.rootCausesByTeam[0]
     expect(winnerFactors.length).toBeGreaterThan(0)
     expect(winnerFactors.some(c => c.id === 'laning-deficit' || c.title.includes('Проигранная'))).toBe(false)
-    expect(winnerFactors.some(c => c.category === 'turning_point' && c.metricLabel.startsWith('+'))).toBe(true)
+    expect(winnerFactors.some(c => c.id === 'comeback-turning-point' && c.metricLabel.startsWith('+'))).toBe(true)
     expect(winnerFactors.some(c => c.category === 'mid_boss' || c.category === 'objectives')).toBe(true)
+
+    // Loser (Team 1) threw a +5k+ lead -> must show unconverted-lead instead of a mirrored turning-point copy
+    const loserFactors = overview.rootCausesByTeam[1]
+    expect(loserFactors.some(c => c.id === 'unconverted-lead')).toBe(true)
+    expect(loserFactors.some(c => c.id === 'turning-point')).toBe(false)
   })
 
   it('produces positive combat, economy, and objective win factors for comeback winner without leaking deficits', () => {
@@ -479,5 +484,265 @@ describe('buildMatchOverview', () => {
     expect(overview.events).toEqual([])
     expect(overview.rootCausesByTeam[0].every(c => c.category !== 'laning' && c.category !== 'objectives' && c.category !== 'mid_boss')).toBe(true)
     expect(overview.rootCausesByTeam[1].every(c => c.category !== 'laning' && c.category !== 'objectives' && c.category !== 'mid_boss')).toBe(true)
+  })
+
+  it('produces asymmetric non-mirrored causes for leaver, anti-heal counter-play, and death gold leaks', () => {
+    const players: MatchPlayer[] = []
+    const lanes = [1, 1, 3, 3, 4, 4]
+    for (let i = 0; i < 6; i++) {
+      const winner = makePlayer(i + 1, 0, lanes[i]!, [
+        [0, 0],
+        [540, 7500],
+        [1200, 21000],
+        [1800, 34000],
+      ])
+      // Winner actively countered enemy sustain with anti-heal and dealt high damage per soul
+      winner.totals.playerDamage = 36000
+      winner.totals.playerHealing = 3000
+      winner.totals.healPrevented = 3600
+      winner.statSnapshots![winner.statSnapshots!.length - 1]!.goldDeathLoss = 300
+      players.push(winner)
+
+      const loser = makePlayer(i + 7, 1, lanes[i]!, [
+        [0, 0],
+        [540, 7400],
+        [1200, 19500],
+        [1800, 30000],
+      ])
+      // Loser relied on heavy healing that got countered, plus bled unsecured souls on deaths
+      loser.totals.playerDamage = 24000
+      loser.totals.playerHealing = 7500
+      loser.totals.healPrevented = 500
+      loser.statSnapshots![loser.statSnapshots!.length - 1]!.goldDeathLoss = 1600
+      if (i === 5)
+        loser.abandonMatchTimeS = 780
+      players.push(loser)
+    }
+
+    const match: NormalizedMatch = {
+      matchId: 6004,
+      durationS: 1800,
+      startTime: 1735000000,
+      winningTeam: 0,
+      gameMode: 1,
+      matchMode: 4,
+      averageBadge: 71,
+      unlockedSlotsByTeam: [10, 9],
+      objectives: [],
+      midBoss: [],
+      players,
+      damageMatrix: [],
+    }
+
+    const overview = buildMatchOverview({
+      match,
+      catalog: makeCatalog(),
+    })
+
+    const winnerIds = overview.rootCausesByTeam[0].map(c => c.id)
+    const loserIds = overview.rootCausesByTeam[1].map(c => c.id)
+
+    // Winner-specific drivers: anti-heal counter-play & combat efficiency (not mirrored on loser)
+    expect(winnerIds).toContain('anti-heal-counterplay-win')
+    expect(winnerIds.some(id => id === 'combat-efficiency-win' || id === 'combat-carry-engine')).toBe(true)
+    expect(winnerIds).not.toContain('roster-leaver')
+    expect(winnerIds).not.toContain('economy-lead-deathLoss')
+
+    // Loser-specific bottlenecks: 5v6 leaver & death gold leak (not mirrored on winner)
+    expect(loserIds).toContain('roster-leaver')
+    expect(loserIds).toContain('economy-leak-deathLoss')
+    expect(loserIds).not.toContain('anti-heal-deficit')
+    expect(loserIds).not.toContain('anti-heal-counterplay-win')
+  })
+
+  it('prevents non-comeback mirroring of turning_point and separates winner farm/CC drivers from loser tavern/objective failures', () => {
+    const players: MatchPlayer[] = []
+    const lanes = [1, 1, 3, 3, 4, 4]
+    for (let i = 0; i < 6; i++) {
+      // Team 1 (winner) stays near-even in laning, spikes at 25-30m, farms neutrals heavily, lands more Hard CC
+      const winner = makePlayer(i + 7, 1, lanes[i]!, [
+        [0, 0],
+        [540, 8000],
+        [1500, 30000],
+        [1800, 46000],
+      ])
+      winner.statSnapshots![winner.statSnapshots!.length - 1]!.goldNeutralCreep = 14000
+      winner.deathDetails = [
+        {
+          gameTimeS: 1300,
+          timeToKillS: 5,
+          killerSlot: 1,
+          deathDurationS: 45,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+        {
+          gameTimeS: 1550,
+          timeToKillS: 5,
+          killerSlot: 1,
+          deathDurationS: 50,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+      ]
+      players.push(winner)
+
+      // Team 0 (loser) has massive late deaths and tavern time, normal neutrals
+      const loser = makePlayer(i + 1, 0, lanes[i]!, [
+        [0, 0],
+        [540, 7700],
+        [1500, 29000],
+        [1800, 39000],
+      ])
+      loser.statSnapshots![loser.statSnapshots!.length - 1]!.goldNeutralCreep = 11500
+      loser.deathDetails = [
+        {
+          gameTimeS: 1250,
+          timeToKillS: 3,
+          killerSlot: 7,
+          deathDurationS: 60,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+        {
+          gameTimeS: 1450,
+          timeToKillS: 3,
+          killerSlot: 7,
+          deathDurationS: 65,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+        {
+          gameTimeS: 1620,
+          timeToKillS: 3,
+          killerSlot: 7,
+          deathDurationS: 70,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+      ]
+      players.push(loser)
+    }
+
+    const match: NormalizedMatch = {
+      matchId: 6005,
+      durationS: 1800,
+      startTime: 1735000000,
+      winningTeam: 1,
+      gameMode: 1,
+      matchMode: 4,
+      averageBadge: 71,
+      unlockedSlotsByTeam: [12, 12],
+      objectives: [],
+      midBoss: [
+        { teamKilled: 1, teamClaimed: 1, destroyedTimeS: 1600 },
+      ],
+      players,
+      damageMatrix: [
+        {
+          dealerSlot: 7,
+          sources: [
+            {
+              sourceName: 'Citadel_Graph_CrowdControl_Stun',
+              statType: 6,
+              targets: [
+                { targetSlot: 1, finalValue: 65000 },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const overview = buildMatchOverview({
+      match,
+      catalog: makeCatalog(),
+    })
+
+    const winnerIds = overview.rootCausesByTeam[1].map(c => c.id)
+    const loserIds = overview.rootCausesByTeam[0].map(c => c.id)
+
+    // Winner gets turning-point-win, economy-lead-neutrals, hard-cc-lead; does NOT mirror tavern-time-win
+    expect(winnerIds).toContain('turning-point-win')
+    expect(winnerIds).toContain('economy-lead-neutrals')
+    expect(winnerIds).toContain('hard-cc-lead')
+    expect(winnerIds).not.toContain('tavern-time-win')
+
+    // Loser gets tavern-time and mid-boss; does NOT mirror turning-point verbatim
+    expect(loserIds).toContain('tavern-time')
+    expect(loserIds).toContain('mid-boss')
+    expect(loserIds).not.toContain('turning-point')
+  })
+
+  it('does not emit malformed tavern-time cause when only deathsBeforeEnemyMidBoss is elevated', () => {
+    const players: MatchPlayer[] = []
+    const lanes = [1, 1, 3, 3, 4, 4]
+    for (let i = 0; i < 6; i++) {
+      const winner = makePlayer(i + 1, 0, lanes[i]!, [
+        [0, 0],
+        [540, 8000],
+        [1200, 22000],
+        [1800, 36000],
+      ])
+      // Winner actually spent MORE time in tavern and had MORE late deaths
+      winner.deathDetails = [
+        {
+          gameTimeS: 1260,
+          timeToKillS: 4,
+          killerSlot: 7,
+          deathDurationS: 50,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+        {
+          gameTimeS: 1500,
+          timeToKillS: 4,
+          killerSlot: 7,
+          deathDurationS: 50,
+          deathPos: { x: 0, y: 0, z: 0 },
+        },
+      ]
+      players.push(winner)
+
+      const loser = makePlayer(i + 7, 1, lanes[i]!, [
+        [0, 0],
+        [540, 8000],
+        [1200, 21000],
+        [1800, 32000],
+      ])
+      // Only 2 deaths right before enemy Mid-Boss at 1190s (before 20:00), less total dead time than winner
+      if (i < 2) {
+        loser.deathDetails = [
+          {
+            gameTimeS: 1170,
+            timeToKillS: 3,
+            killerSlot: 1,
+            deathDurationS: 40,
+            deathPos: { x: 0, y: 0, z: 0 },
+          },
+        ]
+      }
+      players.push(loser)
+    }
+
+    const match: NormalizedMatch = {
+      matchId: 6006,
+      durationS: 1800,
+      startTime: 1735000000,
+      winningTeam: 0,
+      gameMode: 1,
+      matchMode: 4,
+      averageBadge: 71,
+      unlockedSlotsByTeam: [10, 10],
+      objectives: [],
+      midBoss: [
+        { teamKilled: 0, teamClaimed: 0, destroyedTimeS: 1190 },
+      ],
+      players,
+      damageMatrix: [],
+    }
+
+    const overview = buildMatchOverview({
+      match,
+      catalog: makeCatalog(),
+    })
+
+    const loserCauses = overview.rootCausesByTeam[1]
+    expect(loserCauses.some(c => c.id === 'mid-boss')).toBe(true)
+    expect(loserCauses.some(c => c.id === 'tavern-time')).toBe(false)
   })
 })
