@@ -7,6 +7,7 @@ import {
   quantizeBadgeToTier,
   RANK_FILTER_PRESETS,
 } from '~~/shared/analyzer/ranks'
+import { DeadlockClientError } from '~/services/deadlock/api'
 import { loadMatchReplay, loadMatchRosterAndOverview } from '~/services/deadlock/orchestrator'
 import {
   formatDuration,
@@ -57,6 +58,15 @@ function fetchRosterNow(id: string) {
     {
       fallbackError: t('match.page.rosterErrorFallback'),
       clearDataOnError: true,
+      onError: (err) => {
+        if (err instanceof DeadlockClientError && (err.statusCode === 404 || err.statusCode === 400)) {
+          showError(createError({
+            statusCode: 404,
+            statusMessage: t('match.page.notFoundStatus'),
+            fatal: true,
+          }))
+        }
+      },
     },
   )
 }

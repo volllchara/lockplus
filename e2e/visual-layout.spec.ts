@@ -47,7 +47,7 @@ async function auditInteractiveTargetSizes(page: import('@playwright/test').Page
 }
 
 test.describe('Visual layout invariants, mobile ergonomics, CLS, and visual snapshots', () => {
-  test('VIS-01: ErrorRiftStage mobile portrait (320px/375px) & landscape (667x375) geometry & logo separation', async ({ page, apiMock: _apiMock, guards }) => {
+  test('VIS-01: ErrorStage mobile portrait (320px/375px), landscape (667x375), and desktop geometry', async ({ page, apiMock: _apiMock, guards }) => {
     guards.allowNuxt404Log = true
     const viewports = [
       { width: 320, height: 568, label: '320x568' },
@@ -62,25 +62,24 @@ test.describe('Visual layout invariants, mobile ergonomics, CLS, and visual snap
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await expectNoHorizontalOverflow(page, `404 @ ${vp.label}`)
 
-      // Logos must not overlap each other and footer CTA must stay inside viewport
+      // Card and primary CTA must fit horizontally within viewport without clipping
       const geometry = await page.evaluate(() => {
-        const amberLogo = document.querySelector('.patron-side__logo--amber')?.getBoundingClientRect()
-        const sapphireLogo = document.querySelector('.patron-side__logo--sapphire')?.getBoundingClientRect()
-        const footer = document.querySelector('.patron-footer')?.getBoundingClientRect()
-        const btn = document.querySelector('.patron-footer button')?.getBoundingClientRect()
+        const card = document.querySelector('.error-card')?.getBoundingClientRect()
+        const btn = document.querySelector('.error-card__actions button')?.getBoundingClientRect()
         return {
-          logosOverlap: Boolean(amberLogo && sapphireLogo && amberLogo.right > sapphireLogo.left - 4),
-          footerBottom: footer?.bottom ?? 0,
+          hasCard: Boolean(card && card.width > 0 && card.height > 0),
+          cardClippedRight: card
+            ? card.right > window.innerWidth + 1
+            : true,
           btnClippedRight: btn
             ? btn.right > window.innerWidth + 1
-            : false,
-          viewportHeight: window.innerHeight,
+            : true,
         }
       })
 
-      expect(geometry.logosOverlap, `Faction logos overlapped on 404 @ ${vp.label}`).toBe(false)
+      expect(geometry.hasCard, `Error card missing on 404 @ ${vp.label}`).toBe(true)
+      expect(geometry.cardClippedRight, `Error card clipped horizontally on 404 @ ${vp.label}`).toBe(false)
       expect(geometry.btnClippedRight, `CTA clipped horizontally on 404 @ ${vp.label}`).toBe(false)
-      expect(geometry.footerBottom, `Footer pushed offscreen on 404 @ ${vp.label}`).toBeLessThanOrEqual(geometry.viewportHeight + 2)
     }
   })
 

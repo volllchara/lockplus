@@ -6,6 +6,7 @@
       "heading": "Матч #{id}",
       "missingIdError": "Не указан Match ID.",
       "rosterErrorFallback": "Проверьте корректность Match ID и повторите попытку.",
+      "notFoundStatus": "Матч не найден",
       "replayErrorFallback": "Не удалось построить реплей матча.",
       "averageRankOption": "Аверага ({rank})",
       "viewTeams": "Команды",

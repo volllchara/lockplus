@@ -22,6 +22,13 @@ const title = computed(() => {
     : t('http.fallback')
 })
 
+const description = computed(() => {
+  const key = `http.desc.${statusCode.value}`
+  return te(key)
+    ? t(key)
+    : t('http.desc.fallback')
+})
+
 function goHome() {
   void clearError({ redirect: '/' })
 }
@@ -36,10 +43,11 @@ useHead(() => ({
 </script>
 
 <template>
-  <NuxtLayout name="fullbleed">
-    <ErrorRiftStage
+  <NuxtLayout name="default">
+    <ErrorStage
       :status-code="statusCode"
       :title="title"
+      :description="description"
     >
       <template #actions>
         <UiButton variant="primary" size="md" @click="goHome">
@@ -57,6 +65,6 @@ useHead(() => ({
           <span>{{ t('actions.retry') }}</span>
         </UiButton>
       </template>
-    </ErrorRiftStage>
+    </ErrorStage>
   </NuxtLayout>
 </template>

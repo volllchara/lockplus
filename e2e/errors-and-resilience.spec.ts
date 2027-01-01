@@ -6,7 +6,7 @@ import {
 import { MATCH_ID_NORMAL, PLAYER_ID_PRIMARY } from './fixtures/deadlock-data'
 
 test.describe('Error pages, API error classification, and resilience', () => {
-  test('E2E-17: renders fullbleed 404 ErrorRiftStage, hides Retry for 404, recovers to /, and handles reduced-motion', async ({ page, apiMock: _apiMock, guards }) => {
+  test('E2E-17: renders consistent 404 ErrorStage inside default layout, hides Retry for 404, recovers to /, and handles reduced-motion', async ({ page, apiMock: _apiMock, guards }) => {
     guards.allowNuxt404Log = true
     await page.goto('/does-not-exist-404')
 
@@ -15,14 +15,13 @@ test.describe('Error pages, API error classification, and resilience', () => {
     await expect(h1).toContainText('Ошибка 404:')
     await expect(h1).toContainText('Страница не найдена')
 
+    // Default layout chrome (header + footer) and error dossier card are present
+    await expect(page.locator('header.site-header')).toBeVisible()
+    await expect(page.locator('footer.site-footer')).toBeVisible()
+    await expect(page.locator('.error-card')).toBeVisible()
+
     // Retry button must not appear on 404
     await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
-
-    // Canvas is mounted with non-zero dimensions
-    const canvasBox = await page.locator('canvas.patron-rift__canvas').boundingBox()
-    expect(canvasBox).not.toBeNull()
-    expect(canvasBox!.width).toBeGreaterThan(200)
-    expect(canvasBox!.height).toBeGreaterThan(200)
 
     await expectNoHorizontalOverflow(page, '404 error page desktop')
 
@@ -35,20 +34,19 @@ test.describe('Error pages, API error classification, and resilience', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/another-missing-page')
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Страница не найдена')
-    await page.mouse.move(120, 200)
-    await page.mouse.move(900, 300)
+    await expect(page.locator('.error-card')).toBeVisible()
   })
 
-  test('E2E-18: hides Retry button on non-retryable 400 invalid IDs for match and player routes', async ({ page, apiMock: _apiMock }) => {
-    // Invalid Match ID
+  test('E2E-18: routes non-retryable 400 invalid IDs for both match and player to the 404 error page', async ({ page, apiMock: _apiMock }) => {
+    // Invalid Match ID -> 404 page
     await page.goto('/match/not-a-valid-id')
-    const matchAlert = page.locator('.ui-state--error[role="alert"]')
-    await expect(matchAlert).toBeVisible()
-    await expect(matchAlert).toContainText('Не удалось загрузить матч')
-    await expect(matchAlert.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
-    await expect(matchAlert.getByRole('link', { name: 'Вернуться к поиску' })).toBeVisible()
+    await expect(page).toHaveTitle(/404 - Страница не найдена - LOCK\+/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Ошибка 404:')
+    await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'На главную' }).click()
+    await expect(page).toHaveURL(/\/$/)
 
-    // Invalid Player ID -> fullbleed 404 page
+    // Invalid Player ID -> 404 page
     await page.goto('/player/450741116%D0%B2%D1%8B%D1%84')
     await expect(page).toHaveTitle(/404 - Страница не найдена - LOCK\+/)
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Ошибка 404:')
@@ -58,13 +56,17 @@ test.describe('Error pages, API error classification, and resilience', () => {
   })
 
   test('E2E-19: classifies 404, 429 (with Retry-After), 503, and network abort with working Retry recovery', async ({ page, apiMock }) => {
-    // 1. Match 404
-    await page.goto('/match/999999999')
     const alert = page.locator('.ui-state--error[role="alert"]')
-    await expect(alert).toContainText('не найден')
-    await expect(alert.getByRole('button', { name: 'Повторить' })).toBeVisible()
 
-    // 1b. Player 404 -> fullbleed 404 ErrorRiftStage page
+    // 1. Match 404 -> 404 error page
+    await page.goto('/match/999999999')
+    await expect(page).toHaveTitle(/404 - Страница не найдена - LOCK\+/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Ошибка 404:')
+    await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'На главную' }).click()
+    await expect(page).toHaveURL(/\/$/)
+
+    // 1b. Player 404 -> 404 error page
     apiMock.failWithStatus('/v1/players/steam', 404, { once: true })
     apiMock.failWithStatus('/v1/players/999999999/match-history', 404, { once: true })
     apiMock.failWithStatus('/v1/players/999999999/rank', 404, { once: true })
