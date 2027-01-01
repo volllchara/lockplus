@@ -7,7 +7,7 @@ import type {
   OffMetaBuildFlair,
   OffMetaFlairKind,
 } from '../types/deadlock'
-import { formatCountRu } from '../utils/pluralize'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { isStandardShopItem, isStreetBrawlTier5Item } from './item-eligibility'
 
 const MIN_OFF_META_INVENTORY_SOULS = 9600
@@ -125,8 +125,14 @@ function detectMeleeOffMeta(
     return null
 
   const detail = hasStrongMeleeMix
-    ? `Ближний бой на ${heroName} (${Math.round(meleeDmgShare * 100)}% урона с руки)`
-    : `Ближний бой на ${heroName} (${formatCountRu(meleeItemCount, 'melee-слот', 'melee-слота', 'melee-слотов')})`
+    ? translateAnalyzer('offMeta.meleeDetailShare', {
+        hero: heroName,
+        pct: Math.round(meleeDmgShare * 100),
+      })
+    : translateAnalyzer('offMeta.meleeDetailCount', {
+        hero: heroName,
+        count: formatSharedNumber(meleeItemCount),
+      }, meleeItemCount)
   return {
     archetype: 'melee',
     detail,
@@ -158,11 +164,17 @@ function buildSlotOffMetaDetection(params: {
     ? Math.round(empiricalShare[archetype] * 100)
     : null
   const metaSuffix = metaPct !== null
-    ? ` при мете ${metaPct}%`
+    ? translateAnalyzer('offMeta.metaSuffix', { pct: metaPct })
     : ''
   return {
     archetype,
-    detail: `${label} на ${heroName} (${Math.round(share * 100)}% душ в ${slotLabel}${metaSuffix})`,
+    detail: translateAnalyzer('offMeta.slotDetail', {
+      label,
+      hero: heroName,
+      pct: Math.round(share * 100),
+      slot: slotLabel,
+      metaSuffix,
+    }),
     metaSharePct: metaPct,
   }
 }
@@ -198,7 +210,7 @@ export function detectOffMetaBuild(params: {
   ) {
     return buildSlotOffMetaDetection({
       archetype: 'weapon',
-      label: 'Ган-билд',
+      label: translateAnalyzer('offMeta.gunLabel'),
       slotLabel: 'Weapon',
       heroName,
       share: wShare,
@@ -214,7 +226,7 @@ export function detectOffMetaBuild(params: {
   ) {
     return buildSlotOffMetaDetection({
       archetype: 'spirit',
-      label: 'Спирит-билд',
+      label: translateAnalyzer('offMeta.spiritLabel'),
       slotLabel: 'Spirit',
       heroName,
       share: sShare,
@@ -226,7 +238,7 @@ export function detectOffMetaBuild(params: {
   if (vShare >= 0.5 && isHeroOffMetaForSlot('vitality', heroType, empiricalShare)) {
     return buildSlotOffMetaDetection({
       archetype: 'vitality',
-      label: 'Танк-билд',
+      label: translateAnalyzer('offMeta.tankLabel'),
       slotLabel: 'Vitality',
       heroName,
       share: vShare,
@@ -280,8 +292,8 @@ export function buildOffMetaFlair(
     kind,
     archetype: detection.archetype,
     label: kind === 'chef'
-      ? 'Шеф-повар'
-      : 'Эксперимент',
+      ? translateAnalyzer('offMeta.chefLabel')
+      : translateAnalyzer('offMeta.experimentLabel'),
     detail: detection.detail,
     metaSharePct: detection.metaSharePct,
   }

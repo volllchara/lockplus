@@ -42,9 +42,9 @@ import {
   SVP_MIN_SCORE,
   SVP_MIN_TEAM_DELTA,
 } from '../constants/analysis-thresholds'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
 import { clamp, computeHeroBenchmarkZ, computeMedian, computeRobustZ } from '../utils/math'
-import { formatCountRu } from '../utils/pluralize'
 import { formatDurationShort, formatMinSec as formatTimeMMSS } from '../utils/time'
 import {
   classifyDeathZone,
@@ -342,7 +342,7 @@ function extractLaneMetricsForPlayer(
   const effectiveLane = effectiveLaneByAccount.get(player.accountId) ?? player.assignedLane
   const laneName = catalog.lanes?.[effectiveLane]?.name
     ?? (effectiveLane > 0
-      ? `Линия #${effectiveLane}`
+      ? translateAnalyzer('ratings.laneFallback', { lane: effectiveLane })
       : null)
 
   const snap9m = interpolateSnapshotAtTime(player.statSnapshots, LANE_PHASE_CUTOFF_S)
@@ -908,59 +908,89 @@ function buildRatingFactors(
     })
   }
 
+  const earlyDeathsText = translateAnalyzer(
+    'ratings.earlyDeathsCount',
+    {
+      count: formatSharedNumber(m.earlyDeaths),
+    },
+    m.earlyDeaths,
+  )
   const laningNegLabel = m.laneDiffAt9m !== null && m.laneDiffAt9m > -350 && m.earlyDeaths >= 2
-    ? 'Ранние смерти на линии'
-    : 'Провал линии к 9:00'
+    ? translateAnalyzer('ratings.factorLaningNegDeaths')
+    : translateAnalyzer('ratings.factorLaningNegCollapse')
   pushIfSignificant(
     'laning',
     pillarZ.laning,
-    'Сильная линия к 9:00',
+    translateAnalyzer('ratings.factorLaningPos'),
     laningNegLabel,
     m.laneDiffAt9m !== null
-      ? `${m.laneDiffAt9m >= 0
-        ? '+'
-        : ''}${m.laneDiffAt9m.toLocaleString('ru-RU')} душ, ${formatCountRu(m.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
-      : `${formatCountRu(m.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`,
+      ? translateAnalyzer('ratings.factorLaningDetail', {
+          diff: `${m.laneDiffAt9m >= 0
+            ? '+'
+            : ''}${formatSharedNumber(m.laneDiffAt9m)}`,
+          deaths: earlyDeathsText,
+        })
+      : earlyDeathsText,
   )
   pushIfSignificant(
     'economy',
     pillarZ.economy,
-    'Высокий темп фарма',
-    'Отставание по экономике',
-    `${m.soulsPerMin.toLocaleString('ru-RU')} душ/мин`,
+    translateAnalyzer('ratings.factorEconomyPos'),
+    translateAnalyzer('ratings.factorEconomyNeg'),
+    translateAnalyzer('ratings.factorEconomyDetail', {
+      spm: formatSharedNumber(m.soulsPerMin),
+    }),
   )
   const combatDetail = (pillarZ.combat ?? 0) < 0 && subs.kpZ >= -0.3
-    ? `${m.playerDamagePerMin.toLocaleString('ru-RU')} урона/мин (${m.damageSharePct}% команды)`
-    : `${m.damageSharePct}% урона команды, ${m.killParticipationPct}% KP`
+    ? translateAnalyzer('ratings.factorCombatDetailLowDmg', {
+        dpm: formatSharedNumber(m.playerDamagePerMin),
+        share: m.damageSharePct,
+      })
+    : translateAnalyzer('ratings.factorCombatDetailStandard', {
+        share: m.damageSharePct,
+        kp: m.killParticipationPct,
+      })
   pushIfSignificant(
     'combat',
     pillarZ.combat,
-    'Высокий боевой импакт',
-    'Низкий вклад в бои',
+    translateAnalyzer('ratings.factorCombatPos'),
+    translateAnalyzer('ratings.factorCombatNeg'),
     combatDetail,
   )
   pushIfSignificant(
     'utility',
     pillarZ.utility,
-    'Сильный контроль и фронтлайн',
-    'Слабое утилити',
+    translateAnalyzer('ratings.factorUtilityPos'),
+    translateAnalyzer('ratings.factorUtilityNeg'),
     m.hardCcSeconds >= 10
-      ? `${m.hardCcSeconds} с Hard CC, ${m.teammateHealing.toLocaleString('ru-RU')} хила`
-      : `${m.teammateHealing.toLocaleString('ru-RU')} хила, ${m.damageMitigated.toLocaleString('ru-RU')} снижено`,
+      ? translateAnalyzer('ratings.factorUtilityDetailCc', {
+          cc: m.hardCcSeconds,
+          heal: formatSharedNumber(m.teammateHealing),
+        })
+      : translateAnalyzer('ratings.factorUtilityDetailMit', {
+          heal: formatSharedNumber(m.teammateHealing),
+          mit: formatSharedNumber(m.damageMitigated),
+        }),
   )
   pushIfSignificant(
     'objectives',
     pillarZ.objectives,
-    'Давление на объекты',
-    'Слабая игра по объектам',
-    `${m.bossDamage.toLocaleString('ru-RU')} урона (${m.bossDamageSharePct}% команды)`,
+    translateAnalyzer('ratings.factorObjectivesPos'),
+    translateAnalyzer('ratings.factorObjectivesNeg'),
+    translateAnalyzer('ratings.factorObjectivesDetail', {
+      dmg: formatSharedNumber(m.bossDamage),
+      share: m.bossDamageSharePct,
+    }),
   )
   pushIfSignificant(
     'survival',
     pillarZ.survival,
-    'Высокая выживаемость',
-    'Дорогие смерти и таверна',
-    `${m.deadTimeSharePct}% матча в таверне (${formatDurationShort(m.deadTimeS)})`,
+    translateAnalyzer('ratings.factorSurvivalPos'),
+    translateAnalyzer('ratings.factorSurvivalNeg'),
+    translateAnalyzer('ratings.factorSurvivalDetail', {
+      pct: m.deadTimeSharePct,
+      time: formatDurationShort(m.deadTimeS),
+    }),
   )
 
   const positives = candidates
@@ -1012,7 +1042,9 @@ function classifyAbandons(
 }
 
 function formatDeltaPts(deltaPts: number): string {
-  return `${deltaPts.toFixed(1)} б.`
+  return translateAnalyzer('ratings.pointsShort', {
+    pts: deltaPts.toFixed(1),
+  })
 }
 
 function formatEconomyDeficitReason(
@@ -1029,19 +1061,31 @@ function formatEconomyDeficitReason(
       ? Math.round((1 - row.player.netWorth / teamMedianNw) * 100)
       : 0
     const rel = pctBehind >= 8
-      ? ` (-${pctBehind}% от медианы команды)`
+      ? translateAnalyzer('ratings.deficitEconomyRelBehind', { pct: pctBehind })
       : ''
-    return `${m.soulsPerMin.toLocaleString('ru-RU')} душ/мин${rel}`
+    return translateAnalyzer('ratings.deficitEconomyPace', {
+      spm: formatSharedNumber(m.soulsPerMin),
+      rel,
+    })
   }
   if (subs.nwZ < -0.5)
     parts.push(buildSoulsPaceText())
-  if (subs.unspentPenalty < -0.4 && m.avgUnspentSouls !== null)
-    parts.push(`недотрат ${m.avgUnspentSouls.toLocaleString('ru-RU')} душ`)
-  if (subs.churnPenalty < -0.4 && m.itemChurnLostSouls >= 2000)
-    parts.push(`потери на перепродажах -${m.itemChurnLostSouls.toLocaleString('ru-RU')}`)
+  if (subs.unspentPenalty < -0.4 && m.avgUnspentSouls !== null) {
+    parts.push(translateAnalyzer('ratings.deficitEconomyUnspent', {
+      souls: formatSharedNumber(m.avgUnspentSouls),
+    }))
+  }
+  if (subs.churnPenalty < -0.4 && m.itemChurnLostSouls >= 2000) {
+    parts.push(translateAnalyzer('ratings.deficitEconomyChurn', {
+      souls: formatSharedNumber(m.itemChurnLostSouls),
+    }))
+  }
   if (parts.length === 0)
     parts.push(buildSoulsPaceText())
-  return `Экономика (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+  return translateAnalyzer('ratings.deficitEconomyHeader', {
+    pts: formatDeltaPts(deltaPts),
+    parts: parts.join(', '),
+  })
 }
 
 function formatSurvivalDeficitReason(
@@ -1051,19 +1095,36 @@ function formatSurvivalDeficitReason(
 ): string {
   const m = row.metrics
   const parts: string[] = []
-  if (subs.deathsRateZ < -0.5 || subs.deadTimeZ < -0.5)
-    parts.push(`${formatCountRu(row.player.deaths, 'смерть', 'смерти', 'смертей')}, ${m.deadTimeSharePct}% матча в таверне (${formatDurationShort(m.deadTimeS)})`)
+  if (subs.deathsRateZ < -0.5 || subs.deadTimeZ < -0.5) {
+    parts.push(translateAnalyzer('ratings.deficitSurvivalDeathsTavern', {
+      deaths: translateAnalyzer('ratings.deathsCount', {
+        count: formatSharedNumber(row.player.deaths),
+      }, row.player.deaths),
+      pct: m.deadTimeSharePct,
+      time: formatDurationShort(m.deadTimeS),
+    }))
+  }
   if (subs.lateDeathsZ < -0.6 && m.lateDeaths >= 3)
-    parts.push(`${m.lateDeaths} в лейте`)
-  if (subs.goldLossZ < -0.7 && m.goldDeathLoss >= 1500 && row.player.netWorth > 0 && m.goldDeathLoss / row.player.netWorth >= 0.06)
-    parts.push(`потеряно ${m.goldDeathLoss.toLocaleString('ru-RU')} душ`)
+    parts.push(translateAnalyzer('ratings.deficitSurvivalLate', { count: m.lateDeaths }))
+  if (subs.goldLossZ < -0.7 && m.goldDeathLoss >= 1500 && row.player.netWorth > 0 && m.goldDeathLoss / row.player.netWorth >= 0.06) {
+    parts.push(translateAnalyzer('ratings.deficitSurvivalGoldLoss', {
+      souls: formatSharedNumber(m.goldDeathLoss),
+    }))
+  }
   if (subs.preObjZ < -0.7 && m.deathsBeforeEnemyObjective >= 3)
-    parts.push(`${m.deathsBeforeEnemyObjective} перед потерей объектов`)
+    parts.push(translateAnalyzer('ratings.deficitSurvivalPreObj', { count: m.deathsBeforeEnemyObjective }))
   if (subs.burstPenalty <= -0.35 && m.burstDeathsEnemyHalf >= 2)
-    parts.push(`${m.burstDeathsEnemyHalf} быстрых смертей на враж. половине`)
-  if (parts.length === 0)
-    parts.push(`${m.deadTimeSharePct}% матча в таверне (${formatDurationShort(m.deadTimeS)})`)
-  return `Выживаемость (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+    parts.push(translateAnalyzer('ratings.deficitSurvivalBurst', { count: m.burstDeathsEnemyHalf }))
+  if (parts.length === 0) {
+    parts.push(translateAnalyzer('ratings.factorSurvivalDetail', {
+      pct: m.deadTimeSharePct,
+      time: formatDurationShort(m.deadTimeS),
+    }))
+  }
+  return translateAnalyzer('ratings.deficitSurvivalHeader', {
+    pts: formatDeltaPts(deltaPts),
+    parts: parts.join(', '),
+  })
 }
 
 function formatCombatDeficitReason(
@@ -1073,15 +1134,26 @@ function formatCombatDeficitReason(
 ): string {
   const m = row.metrics
   const parts: string[] = []
-  if (subs.dmgZ < -0.5)
-    parts.push(`${m.playerDamagePerMin.toLocaleString('ru-RU')} урона/мин (${m.damageSharePct}% команды)`)
+  if (subs.dmgZ < -0.5) {
+    parts.push(translateAnalyzer('ratings.deficitCombatDpm', {
+      dpm: formatSharedNumber(m.playerDamagePerMin),
+      share: m.damageSharePct,
+    }))
+  }
   if (subs.dpsZ < -0.6)
-    parts.push(`${m.damagePerSoul} урона/душу`)
+    parts.push(translateAnalyzer('ratings.deficitCombatDps', { dps: m.damagePerSoul }))
   if (subs.kpZ < -0.5)
-    parts.push(`${m.killParticipationPct}% KP`)
-  if (parts.length === 0)
-    parts.push(`${m.playerDamagePerMin.toLocaleString('ru-RU')} урона/мин (${m.damageSharePct}% команды)`)
-  return `Боевой вклад (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+    parts.push(translateAnalyzer('ratings.deficitCombatKp', { kp: m.killParticipationPct }))
+  if (parts.length === 0) {
+    parts.push(translateAnalyzer('ratings.deficitCombatDpm', {
+      dpm: formatSharedNumber(m.playerDamagePerMin),
+      share: m.damageSharePct,
+    }))
+  }
+  return translateAnalyzer('ratings.deficitCombatHeader', {
+    pts: formatDeltaPts(deltaPts),
+    parts: parts.join(', '),
+  })
 }
 
 function formatLaningDeficitReason(
@@ -1091,17 +1163,33 @@ function formatLaningDeficitReason(
 ): string {
   const m = row.metrics
   const parts: string[] = []
-  if (subs.laneDiffZ < -0.5 && m.laneDiffAt9m !== null)
-    parts.push(`${m.laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`)
+  const earlyDeathsText = translateAnalyzer(
+    'ratings.earlyDeathsCount',
+    {
+      count: formatSharedNumber(m.earlyDeaths),
+    },
+    m.earlyDeaths,
+  )
+  if (subs.laneDiffZ < -0.5 && m.laneDiffAt9m !== null) {
+    parts.push(translateAnalyzer('ratings.deficitLaningDiff', {
+      diff: formatSharedNumber(m.laneDiffAt9m),
+    }))
+  }
   if (subs.earlyDeathsZ < -0.5 && m.earlyDeaths >= 2)
-    parts.push(`${formatCountRu(m.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`)
+    parts.push(earlyDeathsText)
   if (parts.length === 0 && m.laneDiffAt9m !== null) {
     const sign = m.laneDiffAt9m >= 0
       ? '+'
       : ''
-    parts.push(`${sign}${m.laneDiffAt9m.toLocaleString('ru-RU')} душ, ${formatCountRu(m.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`)
+    parts.push(translateAnalyzer('ratings.factorLaningDetail', {
+      diff: `${sign}${formatSharedNumber(m.laneDiffAt9m)}`,
+      deaths: earlyDeathsText,
+    }))
   }
-  return `Линия (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+  return translateAnalyzer('ratings.deficitLaningHeader', {
+    pts: formatDeltaPts(deltaPts),
+    parts: parts.join(', '),
+  })
 }
 
 function formatObjectivesDeficitReason(
@@ -1111,13 +1199,23 @@ function formatObjectivesDeficitReason(
 ): string {
   const m = row.metrics
   const parts: string[] = []
-  if (subs.bossPerMinZ < -0.5)
-    parts.push(`${m.bossDamage.toLocaleString('ru-RU')} урона по объектам`)
+  if (subs.bossPerMinZ < -0.5) {
+    parts.push(translateAnalyzer('ratings.deficitObjectivesDmg', {
+      dmg: formatSharedNumber(m.bossDamage),
+    }))
+  }
   if (subs.bossShareZ < -0.5)
-    parts.push(`${m.bossDamageSharePct}% от команды`)
-  if (parts.length === 0)
-    parts.push(`${m.bossDamage.toLocaleString('ru-RU')} урона (${m.bossDamageSharePct}% команды)`)
-  return `Объекты (${formatDeltaPts(deltaPts)}): ${parts.join(', ')}`
+    parts.push(translateAnalyzer('ratings.deficitObjectivesShare', { share: m.bossDamageSharePct }))
+  if (parts.length === 0) {
+    parts.push(translateAnalyzer('ratings.factorObjectivesDetail', {
+      dmg: formatSharedNumber(m.bossDamage),
+      share: m.bossDamageSharePct,
+    }))
+  }
+  return translateAnalyzer('ratings.deficitObjectivesHeader', {
+    pts: formatDeltaPts(deltaPts),
+    parts: parts.join(', '),
+  })
 }
 
 function formatUtilityDeficitReason(
@@ -1128,18 +1226,37 @@ function formatUtilityDeficitReason(
   const m = row.metrics
   const parts: string[] = []
   if (subs.ccZ < -0.5)
-    parts.push(`${m.hardCcSeconds} с Hard CC`)
-  if (subs.healZ < -0.5)
-    parts.push(`${m.teammateHealing.toLocaleString('ru-RU')} хила союзникам`)
-  if (subs.barrierZ < -0.5)
-    parts.push(`${m.playerBarriering.toLocaleString('ru-RU')} барьеров`)
-  if (subs.mitZ < -0.5)
-    parts.push(`${m.damageMitigated.toLocaleString('ru-RU')} урона снижено`)
-  if (subs.antiHealZ < -0.5)
-    parts.push(`${m.healPrevented.toLocaleString('ru-RU')} антихила`)
-  if (parts.length === 0)
-    parts.push(`${m.hardCcSeconds} с Hard CC, ${m.damageMitigated.toLocaleString('ru-RU')} снижено`)
-  return `Утилити (${formatDeltaPts(deltaPts)}): ${parts.slice(0, 3).join(', ')}`
+    parts.push(translateAnalyzer('ratings.deficitUtilityCc', { cc: m.hardCcSeconds }))
+  if (subs.healZ < -0.5) {
+    parts.push(translateAnalyzer('ratings.deficitUtilityHeal', {
+      heal: formatSharedNumber(m.teammateHealing),
+    }))
+  }
+  if (subs.barrierZ < -0.5) {
+    parts.push(translateAnalyzer('ratings.deficitUtilityBarrier', {
+      barrier: formatSharedNumber(m.playerBarriering),
+    }))
+  }
+  if (subs.mitZ < -0.5) {
+    parts.push(translateAnalyzer('ratings.deficitUtilityMit', {
+      mit: formatSharedNumber(m.damageMitigated),
+    }))
+  }
+  if (subs.antiHealZ < -0.5) {
+    parts.push(translateAnalyzer('ratings.deficitUtilityAntiHeal', {
+      antiHeal: formatSharedNumber(m.healPrevented),
+    }))
+  }
+  if (parts.length === 0) {
+    parts.push(translateAnalyzer('ratings.deficitUtilityFallback', {
+      cc: m.hardCcSeconds,
+      mit: formatSharedNumber(m.damageMitigated),
+    }))
+  }
+  return translateAnalyzer('ratings.deficitUtilityHeader', {
+    pts: formatDeltaPts(deltaPts),
+    parts: parts.slice(0, 3).join(', '),
+  })
 }
 
 function formatPillarDeficitReason(params: {
@@ -1274,7 +1391,11 @@ function collectTeamLowImpactCandidates(params: {
     if (abandonKind === 'leaver' && row.abandonMatchTimeS !== null) {
       r.verdicts.push('leaver', 'ruiner')
       r.isRuiner = true
-      r.ruinReasons = [`Ливнул на ${formatTimeMMSS(row.abandonMatchTimeS)} (команда играла в меньшинстве)`]
+      r.ruinReasons = [
+        translateAnalyzer('ratings.leaverReason', {
+          time: formatTimeMMSS(row.abandonMatchTimeS),
+        }),
+      ]
       ruinerAccountIds.push(r.accountId)
       continue
     }

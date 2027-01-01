@@ -380,8 +380,9 @@ User-facing copy (~604 lines across `app/` and ~476 lines across `shared/analyze
 3. **Standardized Russian Date & Number Formatting**:
    - `formatMatchDateTime` MUST format timestamps via cached `Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })` -> `05.01.2026, 04:07` in `ru-RU`.
    - `app/` UI components SHOULD use `formatNumber` / `formatSoulsExact` instead of inline `.toLocaleString('ru-RU')`.
-4. **Phased Migration for `shared/analyzer/*` (Phase 3)**:
-   - Because `shared/` MUST remain framework-agnostic (no `vue`/`nuxt` imports), migrating the ~476 analytical text lines in `shared/analyzer/*` is deferred to Phase 3 via a minimal framework-agnostic `Translator` contract backed by the same `i18n/locales/<locale>/*.json` source of truth.
+4. **Framework-Agnostic Bridge for `shared/analyzer/*` (Phase 3)**:
+   - `shared/i18n/index.ts` exposes pure TypeScript helpers (`translateAnalyzer`, `formatSharedNumber`, `registerSharedTranslator`) backed by `i18n/locales/ru/{analyzer,analyzer-match,analyzer-advice}.json` as the single source of truth (no `vue`/`nuxt` imports in `shared/`).
+   - `app/plugins/i18n-bridge.ts` connects the live `@nuxtjs/i18n` instance to `shared/i18n/index.ts` at SPA startup, while Vitest unit tests use the built-in JSON fallback with Russian 3-form plural rules.
 
 ### Alternatives Considered
 

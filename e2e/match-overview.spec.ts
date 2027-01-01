@@ -1,6 +1,7 @@
 import {
   expect,
   expectNoHorizontalOverflow,
+  expectNoRawI18nKeys,
   expectNoSvgNaN,
   expectVisibleImagesHealthy,
   test,
@@ -13,7 +14,9 @@ test.describe('Match overview (/match/[id])', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: `Матч #${MATCH_ID_NORMAL}` })).toBeVisible()
     await expect(page.getByText('Диапазон рангов')).toBeVisible()
+    await expect(page.locator('.match-bar__meta time').first()).toHaveText(/^\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}$/)
     await expect(page.getByRole('heading', { name: 'Состав и оценки матча' })).toBeVisible()
+    await expectNoRawI18nKeys(page)
 
     // 12 players visible in roster
     await expect(page.getByText('AbramsMain').first()).toBeVisible()

@@ -7,9 +7,9 @@ import type {
 } from '../types/deadlock'
 import type { CandidateItem } from './optimizer'
 import { INVESTMENT_SPIKE_4800 } from '../constants/analysis-thresholds'
-import { formatCountRu } from '../utils/pluralize'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { COUNTER_KEYS } from './optimizer'
-import { SLOT_LABELS_RU } from './player-helpers'
+import { getSlotLabel } from './player-helpers'
 
 export function classifyStageByTierOrTime(
   tier: number,
@@ -74,49 +74,69 @@ function collectShredCounterReasons(cand: CandidateItem, threat: ThreatProfile, 
       && (threat.enemyDefenses.spiritResistItems >= 2 || (threat.enemyDefenses.weightedSpiritResistPct ?? 0) >= 20)
 
   if (cand.rawTags.includes('bullet_shred') && needsBulletShred)
-    out.push(`Пробивает Bullet-броню (${threat.enemyDefenses.bulletResistItems} сл.)`)
+    out.push(translateAnalyzer('itemReasons.bulletShred', { count: threat.enemyDefenses.bulletResistItems }))
   if (cand.rawTags.includes('spirit_shred') && needsSpiritShred)
-    out.push(`Снижает Spirit-броню (${threat.enemyDefenses.spiritResistItems} сл.)`)
+    out.push(translateAnalyzer('itemReasons.spiritShred', { count: threat.enemyDefenses.spiritResistItems }))
 }
 
 function buildCounterReasons(cand: CandidateItem, threat: ThreatProfile): string[] {
   const out: string[] = []
-  if (cand.rawTags.includes('anti_heal') && threat.severities.healThreat !== 'low')
-    out.push(`Против хила (${threat.enemyHealingPerMin.toLocaleString('ru-RU')}/мин)`)
+  if (cand.rawTags.includes('anti_heal') && threat.severities.healThreat !== 'low') {
+    out.push(translateAnalyzer('itemReasons.antiHeal', {
+      hpm: formatSharedNumber(threat.enemyHealingPerMin),
+    }))
+  }
   if (cand.rawTags.includes('spirit_defense') && threat.severities.spiritThreat !== 'low')
-    out.push(`Против ${threat.incomingDamage.spiritPct}% Spirit-урона`)
+    out.push(translateAnalyzer('itemReasons.spiritDef', { pct: threat.incomingDamage.spiritPct }))
   if (cand.rawTags.includes('bullet_defense') && threat.severities.bulletThreat !== 'low')
-    out.push(`Против ${threat.incomingDamage.bulletPct}% Bullet-урона`)
+    out.push(translateAnalyzer('itemReasons.bulletDef', { pct: threat.incomingDamage.bulletPct }))
   if (cand.rawTags.includes('melee_defense') && threat.incomingDamage.meleePct >= 14)
-    out.push(`Против ${threat.incomingDamage.meleePct}% Melee-урона`)
+    out.push(translateAnalyzer('itemReasons.meleeDef', { pct: threat.incomingDamage.meleePct }))
   if (cand.rawTags.includes('anti_cc') && threat.severities.ccThreat !== 'low')
-    out.push(`Против контроля (${threat.enemyCcSeconds.hardCc} с)`)
+    out.push(translateAnalyzer('itemReasons.antiCc', { cc: threat.enemyCcSeconds.hardCc }))
   collectShredCounterReasons(cand, threat, out)
-  if (cand.rawTags.includes('anti_mobility') && threat.severities.mobilityThreat !== 'low')
-    out.push(`Контрит мобильность (${formatCountRu(threat.enemyMobilityThreats, 'цель', 'цели', 'целей')})`)
+  if (cand.rawTags.includes('anti_mobility') && threat.severities.mobilityThreat !== 'low') {
+    out.push(translateAnalyzer(
+      'itemReasons.antiMobility',
+      {
+        count: formatSharedNumber(threat.enemyMobilityThreats),
+      },
+      threat.enemyMobilityThreats,
+    ))
+  }
   return out
 }
 
 function resolveWpaStateHint(cand: CandidateItem, threat: ThreatProfile): string {
   const hasState = cand.stateWpaLow !== null && cand.stateWpaLow !== undefined && cand.stateWpaLow >= 0.4
   if (!hasState)
-    return 'чистый вклад'
+    return translateAnalyzer('itemReasons.wpaClean')
   if (threat.context.economyState === 'behind')
-    return 'при отставании'
+    return translateAnalyzer('itemReasons.wpaBehind')
   if (threat.context.economyState === 'ahead')
-    return 'при преимуществе'
-  return 'чистый вклад'
+    return translateAnalyzer('itemReasons.wpaAhead')
+  return translateAnalyzer('itemReasons.wpaClean')
 }
 
 function buildStatisticalProofReason(cand: CandidateItem, threat: ThreatProfile): string | null {
-  if (cand.topCounteredEnemy && cand.topCounteredEnemy.liftPct >= 1.4)
-    return `Сильно против ${cand.topCounteredEnemy.heroName} (+${cand.topCounteredEnemy.liftPct.toFixed(1)}% WR)`
-  if (cand.matchupWinRate !== null && cand.metaWinRate !== null && cand.matchupWinRate - cand.metaWinRate >= 1.2)
-    return `+${(cand.matchupWinRate - cand.metaWinRate).toFixed(1)}% WR против пика`
+  if (cand.topCounteredEnemy && cand.topCounteredEnemy.liftPct >= 1.4) {
+    return translateAnalyzer('itemReasons.strongVsEnemy', {
+      hero: cand.topCounteredEnemy.heroName,
+      lift: cand.topCounteredEnemy.liftPct.toFixed(1),
+    })
+  }
+  if (cand.matchupWinRate !== null && cand.metaWinRate !== null && cand.matchupWinRate - cand.metaWinRate >= 1.2) {
+    return translateAnalyzer('itemReasons.vsDraft', {
+      lift: (cand.matchupWinRate - cand.metaWinRate).toFixed(1),
+    })
+  }
   if (cand.wpaLow !== null && cand.wpaLow >= 0.4)
     return `+${cand.wpaLow.toFixed(1)}% WPA (${resolveWpaStateHint(cand, threat)})`
-  if (cand.flowDelta !== null && cand.flowDelta >= 1.0)
-    return `+${cand.flowDelta.toFixed(1)}% к винрейту`
+  if (cand.flowDelta !== null && cand.flowDelta >= 1.0) {
+    return translateAnalyzer('itemReasons.flowWrDelta', {
+      delta: cand.flowDelta.toFixed(1),
+    })
+  }
   return null
 }
 
@@ -138,7 +158,11 @@ export function buildItemReasons(
 
   if (role === 'investment') {
     const inv = recInvestments[cand.item.slotType]
-    reasons.push(`Закрывает спайк 4.8k (${SLOT_LABELS_RU[cand.item.slotType]}: +${inv.spike4800Bonus}${inv.bonusUnit})`)
+    reasons.push(translateAnalyzer('itemReasons.spike4800', {
+      slot: getSlotLabel(cand.item.slotType),
+      bonus: inv.spike4800Bonus,
+      unit: inv.bonusUnit,
+    }))
   }
 
   if (proofReason)
@@ -146,8 +170,12 @@ export function buildItemReasons(
 
   if (reasons.length === 0) {
     reasons.push(cand.pickRate >= 0.3
-      ? `Ключевой слот ветки "${SLOT_LABELS_RU[cand.item.slotType]}"`
-      : `Усиливает ветку "${SLOT_LABELS_RU[cand.item.slotType]}"`)
+      ? translateAnalyzer('itemReasons.coreBranch', {
+          slot: getSlotLabel(cand.item.slotType),
+        })
+      : translateAnalyzer('itemReasons.boostBranch', {
+          slot: getSlotLabel(cand.item.slotType),
+        }))
   }
 
   return reasons

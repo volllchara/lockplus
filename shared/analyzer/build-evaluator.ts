@@ -19,6 +19,7 @@ import {
   FALLBACK_HERO_BASE_HP,
   FALLBACK_HERO_HP_PER_LEVEL,
 } from '../constants/analysis-thresholds'
+import { translateAnalyzer } from '../i18n'
 import { clamp } from '../utils/math'
 import { isStandardShopItem } from './item-eligibility'
 import { classifyStageByTierOrTime } from './item-reasons'
@@ -76,8 +77,8 @@ function resolveFallbackItemVerdict(params: {
     return {
       status: 'keep',
       note: isOffMetaSlot
-        ? 'Сильный офф-мета слот под этот билд'
-        : 'Сильный слот под этот билд',
+        ? translateAnalyzer('buildEvaluator.strongOffMeta')
+        : translateAnalyzer('buildEvaluator.strongSlot'),
     }
   }
 
@@ -86,13 +87,26 @@ function resolveFallbackItemVerdict(params: {
       && metaWinRate >= 51
       && (marginalImpact === null || marginalImpact >= 0.08)
     return isStrongRare
-      ? { status: 'keep', note: 'Сильный офф-мета слот под этот билд' }
-      : { status: 'replace', note: `Редкий предмет на герое (${pickRatePct}% пик)` }
+      ? {
+          status: 'keep',
+          note: translateAnalyzer('buildEvaluator.strongOffMeta'),
+        }
+      : {
+          status: 'replace',
+          note: translateAnalyzer('buildEvaluator.rareItem', { pct: pickRatePct }),
+        }
   }
 
-  if (metaWinRate !== null && metaWinRate < 47.5)
-    return { status: 'replace', note: `Слабый винрейт (${metaWinRate}%)` }
-  return { status: 'replace', note: 'Лучше заменить на кор или контр' }
+  if (metaWinRate !== null && metaWinRate < 47.5) {
+    return {
+      status: 'replace',
+      note: translateAnalyzer('buildEvaluator.weakWr', { wr: metaWinRate }),
+    }
+  }
+  return {
+    status: 'replace',
+    note: translateAnalyzer('buildEvaluator.replaceCoreOrCounter'),
+  }
 }
 
 function classifyActualItemVerdict(params: {
@@ -120,16 +134,36 @@ function classifyActualItemVerdict(params: {
     offMetaArchetype = null,
   } = params
 
-  if (inRecommended)
-    return { status: 'keep', note: 'Хороший выбор под этот матч' }
-  if (upgradeTargetName)
-    return { status: 'replace', note: `Стоило догрейдить -> ${upgradeTargetName}` }
-  if (counterDrive >= 0.48 && (marginalImpact === null || marginalImpact >= 0.15))
-    return { status: 'keep', note: 'Оправданный ситуативный контр-слот' }
-  if (item.tier === 1 && durationS >= 1800 && netWorth >= 34000)
-    return { status: 'replace', note: 'T1 слот остался до лейта' }
-  if (marginalImpact !== null && marginalImpact < -0.1)
-    return { status: 'replace', note: 'Ослаблял синергию и баланс билда' }
+  if (inRecommended) {
+    return {
+      status: 'keep',
+      note: translateAnalyzer('buildEvaluator.goodChoice'),
+    }
+  }
+  if (upgradeTargetName) {
+    return {
+      status: 'replace',
+      note: translateAnalyzer('buildEvaluator.shouldUpgrade', { target: upgradeTargetName }),
+    }
+  }
+  if (counterDrive >= 0.48 && (marginalImpact === null || marginalImpact >= 0.15)) {
+    return {
+      status: 'keep',
+      note: translateAnalyzer('buildEvaluator.situationalCounter'),
+    }
+  }
+  if (item.tier === 1 && durationS >= 1800 && netWorth >= 34000) {
+    return {
+      status: 'replace',
+      note: translateAnalyzer('buildEvaluator.t1InLate'),
+    }
+  }
+  if (marginalImpact !== null && marginalImpact < -0.1) {
+    return {
+      status: 'replace',
+      note: translateAnalyzer('buildEvaluator.weakenedSynergy'),
+    }
+  }
   return resolveFallbackItemVerdict({
     item,
     marginalImpact,

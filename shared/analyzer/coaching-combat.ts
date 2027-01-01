@@ -12,6 +12,7 @@ import {
   FALLOFF_MIN_HITS,
   PARRY_MISS_WARN_COUNT,
 } from '../constants/analysis-thresholds'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { clamp } from '../utils/math'
 
 /**
@@ -223,16 +224,30 @@ function formatCombatSummary(params: {
     && teamBossDamage >= 12000
     && bossDamage < benchBossDamage * 0.55
   ) {
-    return `Низкое давление на объекты (${bossDamage.toLocaleString('ru-RU')} против нормы ${benchBossDamage.toLocaleString('ru-RU')}), при ${damageSharePct}% командного урона по героям.`
+    return translateAnalyzer('coaching.combatLowObj', {
+      boss: formatSharedNumber(bossDamage),
+      bench: formatSharedNumber(benchBossDamage),
+      share: damageSharePct,
+    })
   }
 
   if (score >= 68 && accuracyPercentile !== null && accuracyPercentile >= 75) {
-    return `Сильная боевая реализация: ${damageSharePct}% урона команды, ${killParticipationPct}% участия в киллах, точность в топ-${100 - accuracyPercentile}% ранга.`
+    return translateAnalyzer('coaching.combatStrong', {
+      share: damageSharePct,
+      kp: killParticipationPct,
+      topPct: 100 - accuracyPercentile,
+    })
   }
 
-  return `Боевой вклад: ${damageSharePct}% урона команды, ${killParticipationPct}% участия в киллах${!isBrawlMode
-    ? `, ${bossDamage.toLocaleString('ru-RU')} урона по объективам`
-    : ''}.`
+  return translateAnalyzer('coaching.combatStandard', {
+    share: damageSharePct,
+    kp: killParticipationPct,
+    objPart: !isBrawlMode
+      ? translateAnalyzer('coaching.combatObjPart', {
+          boss: formatSharedNumber(bossDamage),
+        })
+      : '',
+  })
 }
 
 export function buildCombatSection(params: {

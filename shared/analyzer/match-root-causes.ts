@@ -10,8 +10,8 @@ import type {
   TeamOverviewTotals,
 } from '../types/deadlock'
 import { RATING_SCORE_BASE } from '../constants/analysis-thresholds'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { clamp, computeMean } from '../utils/math'
-import { formatCountRu } from '../utils/pluralize'
 import { formatDurationShort } from '../utils/time'
 
 interface TeamBaselineContext {
@@ -137,7 +137,7 @@ function applyOwnershipWeight(rawCappedScore: number, share: number, roleBias = 
 }
 
 function resolveHeroLabel(catalog: DeadlockCatalog, heroId: number): string {
-  return catalog.heroes[heroId]?.name ?? 'Игрок'
+  return catalog.heroes[heroId]?.name ?? translateAnalyzer('rootCauses.playerFallback')
 }
 
 function selectTopSoulSourceDelta(
@@ -219,16 +219,20 @@ function buildFallbackCause(
     category: 'combat',
     severity: 'low',
     title: isWinner
-      ? 'Уверенный контроль по всем макро-осям'
-      : 'Матч без критического провала по одной оси',
+      ? translateAnalyzer('rootCauses.fallbackWinTitle')
+      : translateAnalyzer('rootCauses.fallbackLossTitle'),
     metricLabel: `${own.kills}/${own.deaths} K/D`,
     detail: dmgDiff > 0
-      ? `${isWinner
-        ? 'Команда обошла соперника'
-        : 'Соперник обошел'} по командному урону на ${dmgDiff.toLocaleString('ru-RU')} и точнее реализовал ключевые драки.`
+      ? (isWinner
+          ? translateAnalyzer('rootCauses.fallbackWinDmgDetail', {
+              diff: formatSharedNumber(dmgDiff),
+            })
+          : translateAnalyzer('rootCauses.fallbackLossDmgDetail', {
+              diff: formatSharedNumber(dmgDiff),
+            }))
       : (isWinner
-          ? 'Основные показатели были близки - победу принесли дисциплина позиционирования и фокус целей в решающих файтах.'
-          : 'Основные показатели были близки - исход решили тайминги позиционирования и фокус целей.'),
+          ? translateAnalyzer('rootCauses.fallbackWinCloseDetail')
+          : translateAnalyzer('rootCauses.fallbackLossCloseDetail')),
     impactScore: 10,
   }
 }
@@ -265,7 +269,9 @@ function buildWinnerTurningPointCause(
     return null
 
   const eventsPart = turningPoint.events.length > 0
-    ? ` Ключевые события: ${turningPoint.events.join(', ')}.`
+    ? translateAnalyzer('rootCauses.eventsPart', {
+        events: turningPoint.events.join(', '),
+      })
     : ''
 
   if (scenario === 'comeback' && peakLeadLoser >= 5000) {
@@ -273,9 +279,18 @@ function buildWinnerTurningPointCause(
       id: 'comeback-turning-point',
       category: 'turning_point',
       severity: 'high',
-      title: `Камбэк и перелом (${turningPoint.startMinute}-${turningPoint.endMinute} мин)`,
-      metricLabel: `+${turningPoint.swingSouls.toLocaleString('ru-RU')} душ`,
-      detail: `Команда отыграла отставание до -${peakLeadLoser.toLocaleString('ru-RU')} душ и переломила матч рывком +${turningPoint.swingSouls.toLocaleString('ru-RU')} душ.${eventsPart}`,
+      title: translateAnalyzer('rootCauses.winComebackTitle', {
+        start: turningPoint.startMinute,
+        end: turningPoint.endMinute,
+      }),
+      metricLabel: translateAnalyzer('rootCauses.winSwingMetric', {
+        souls: formatSharedNumber(turningPoint.swingSouls),
+      }),
+      detail: translateAnalyzer('rootCauses.winComebackDetail', {
+        peak: formatSharedNumber(peakLeadLoser),
+        swing: formatSharedNumber(turningPoint.swingSouls),
+        events: eventsPart,
+      }),
       impactScore: Math.min(82, Math.round(turningPoint.swingSouls / 95) + 14),
     }
   }
@@ -289,8 +304,13 @@ function buildWinnerTurningPointCause(
     severity: turningPoint.swingSouls >= 6000
       ? 'high'
       : 'medium',
-    title: `Решающий рывок (${turningPoint.startMinute}-${turningPoint.endMinute} мин)`,
-    metricLabel: `+${turningPoint.swingSouls.toLocaleString('ru-RU')} душ`,
+    title: translateAnalyzer('rootCauses.winTurningTitle', {
+      start: turningPoint.startMinute,
+      end: turningPoint.endMinute,
+    }),
+    metricLabel: translateAnalyzer('rootCauses.winSwingMetric', {
+      souls: formatSharedNumber(turningPoint.swingSouls),
+    }),
     detail: `${turningPoint.summary}${eventsPart}`,
     impactScore: Math.min(64, Math.round(turningPoint.swingSouls / 125)),
   }
@@ -311,14 +331,16 @@ function buildWinnerObjectivesCause(
     return null
 
   const impact = Math.min(76, applyOwnershipWeight(rawImpact, ownershipShare))
-  let metricLabel = `+${bossGap.toLocaleString('ru-RU')} по объектам`
+  let metricLabel = translateAnalyzer('rootCauses.winObjMetricBoss', {
+    gap: formatSharedNumber(bossGap),
+  })
   if (flexGapMin >= 1)
-    metricLabel = `+${flexGapMin} мин по слотам`
+    metricLabel = translateAnalyzer('rootCauses.winObjMetricSlots', { mins: flexGapMin })
   else if (walkerGap >= 1)
-    metricLabel = `${own.walkersDestroyed}:${enemy.walkersDestroyed} по Walker`
+    metricLabel = translateAnalyzer('rootCauses.objMetricWalkers', { own: own.walkersDestroyed, enemy: enemy.walkersDestroyed })
 
   const slotPart = flexGapMin >= 1
-    ? ` (${flexGapMin} мин в преимуществе)`
+    ? translateAnalyzer('rootCauses.winObjSlotPart', { mins: flexGapMin })
     : ''
   return {
     id: 'objectives-flex-win',
@@ -326,9 +348,15 @@ function buildWinnerObjectivesCause(
     severity: flexGapMin >= 8 || walkerGap >= 2
       ? 'high'
       : 'medium',
-    title: 'Давление на объекты и перевес по Flex-слотам',
+    title: translateAnalyzer('rootCauses.winObjTitle'),
     metricLabel,
-    detail: `Слоты: ${own.unlockedFlexSlots} против ${enemy.unlockedFlexSlots}${slotPart}. Урон по объектам: ${own.bossDamage.toLocaleString('ru-RU')} против ${enemy.bossDamage.toLocaleString('ru-RU')}.`,
+    detail: translateAnalyzer('rootCauses.objDetail', {
+      ownSlots: own.unlockedFlexSlots,
+      enemySlots: enemy.unlockedFlexSlots,
+      slotPart,
+      ownDmg: formatSharedNumber(own.bossDamage),
+      enemyDmg: formatSharedNumber(enemy.bossDamage),
+    }),
     impactScore: Math.round(impact),
   }
 }
@@ -345,7 +373,7 @@ function buildWinnerMidBossCause(
     ? 8
     : 0) + own.midBossSteals * 36)
   const stealPart = own.midBossSteals > 0
-    ? `, украдено Rejuvenator: ${own.midBossSteals}`
+    ? translateAnalyzer('rootCauses.midBossStealPart', { count: own.midBossSteals })
     : ''
   return {
     id: 'mid-boss-win',
@@ -354,10 +382,15 @@ function buildWinnerMidBossCause(
       ? 'high'
       : 'medium',
     title: own.midBossSteals > 0
-      ? 'Кража Rejuvenator и контроль Mid-Boss'
-      : 'Контроль Mid-Boss и Rejuvenator',
+      ? translateAnalyzer('rootCauses.winMidBossTitleSteal')
+      : translateAnalyzer('rootCauses.winMidBossTitleControl'),
     metricLabel: `${own.midBossClaims}:${enemy.midBossClaims} Rejuvenator`,
-    detail: `Клеймы Rejuvenator: ${own.midBossClaims} против ${enemy.midBossClaims}${stealPart}.`,
+    detail: translateAnalyzer('rootCauses.midBossDetail', {
+      own: own.midBossClaims,
+      enemy: enemy.midBossClaims,
+      stealPart,
+      deathPart: '',
+    }),
     impactScore: Math.round(impact),
   }
 }
@@ -380,7 +413,7 @@ function buildWinnerLaningCause(
   const topDiff = Math.round(topLane.netWorthDiffAt9m * sign)
   const signedTopDiff = `${topDiff >= 0
     ? '+'
-    : ''}${topDiff.toLocaleString('ru-RU')}`
+    : ''}${formatSharedNumber(topDiff)}`
   const snowballBonus = scenario === 'snowball'
     ? 10
     : 0
@@ -390,9 +423,16 @@ function buildWinnerLaningCause(
     severity: wonLanes.length >= 2 && totalLaneDiff >= 3500
       ? 'high'
       : 'medium',
-    title: 'Выигранная стадия линий (0-9 мин)',
-    metricLabel: `+${Math.round(Math.max(0, totalLaneDiff)).toLocaleString('ru-RU')} душ к 9:00`,
-    detail: `Выиграно линий: ${wonLanes.length} из ${lanes.length}. Сильнейшая - ${topLane.laneName} (${signedTopDiff} душ к 9:00).`,
+    title: translateAnalyzer('rootCauses.winLaningTitle'),
+    metricLabel: translateAnalyzer('rootCauses.winLaningMetric', {
+      souls: formatSharedNumber(Math.round(Math.max(0, totalLaneDiff))),
+    }),
+    detail: translateAnalyzer('rootCauses.winLaningDetail', {
+      won: wonLanes.length,
+      total: lanes.length,
+      lane: topLane.laneName,
+      diff: signedTopDiff,
+    }),
     impactScore: Math.min(70, Math.round(Math.max(0, totalLaneDiff) / 110 + wonLanes.length * 14 + snowballBonus + Math.max(0, laningBaseline) * 1.2)),
   }
 }
@@ -422,9 +462,17 @@ function buildWinnerEconomyCause(
     severity: topSource.teamDelta >= 7000
       ? 'high'
       : 'medium',
-    title: `Преимущество в экономике: ${topSource.label.toLowerCase()}`,
-    metricLabel: `+${topSource.teamDelta.toLocaleString('ru-RU')} душ`,
-    detail: `Крупнейший перевес по источникам душ - "${topSource.label}" (+${topSource.teamDelta.toLocaleString('ru-RU')} душ при общем перевесе +${totalNwDelta.toLocaleString('ru-RU')}).`,
+    title: translateAnalyzer('rootCauses.winEconomyTitle', {
+      label: topSource.label.toLowerCase(),
+    }),
+    metricLabel: translateAnalyzer('rootCauses.winSwingMetric', {
+      souls: formatSharedNumber(topSource.teamDelta),
+    }),
+    detail: translateAnalyzer('rootCauses.winEconomyDetail', {
+      label: topSource.label,
+      delta: formatSharedNumber(topSource.teamDelta),
+      total: formatSharedNumber(totalNwDelta),
+    }),
     impactScore: Math.min(68, applyOwnershipWeight(rawImpact, ownershipShare, 6)),
   }
 }
@@ -440,7 +488,7 @@ function buildWinnerMvpCarryCause(
   const heroName = resolveHeroLabel(catalog, mvp.heroId)
   const pctMore = Math.round(Math.max(0, dpsRatio - 1) * 100)
   const effPart = pctMore >= 8
-    ? ` при +${pctMore}% урона на душу`
+    ? translateAnalyzer('rootCauses.winMvpEffPart', { pct: pctMore })
     : ''
   return {
     id: 'combat-carry-engine',
@@ -448,9 +496,15 @@ function buildWinnerMvpCarryCause(
     severity: mvp.score >= 82 || dpsRatio >= 1.2
       ? 'high'
       : 'medium',
-    title: 'Доминация коров и КПД в тимфайтах',
+    title: translateAnalyzer('rootCauses.winMvpTitle'),
     metricLabel: `MVP ${heroName} (${mvp.grade})`,
-    detail: `Ключевой движок победы - ${heroName} (${mvp.score}/99). Команда нанесла ${own.playerDamage.toLocaleString('ru-RU')} урона по героям против ${enemy.playerDamage.toLocaleString('ru-RU')}${effPart}.`,
+    detail: translateAnalyzer('rootCauses.winMvpDetail', {
+      hero: heroName,
+      score: mvp.score,
+      ownDmg: formatSharedNumber(own.playerDamage),
+      enemyDmg: formatSharedNumber(enemy.playerDamage),
+      effPart,
+    }),
     impactScore: Math.round(impact),
   }
 }
@@ -496,11 +550,18 @@ function buildWinnerCombatEngineCause(
     severity: dpsRatio >= 1.22 || combatBaseline >= 10
       ? 'high'
       : 'medium',
-    title: 'Выше боевой КПД в тимфайтах',
+    title: translateAnalyzer('rootCauses.winCombatTitle'),
     metricLabel: pctMore >= 8
-      ? `+${pctMore}% урона на душу`
-      : `+${dmgDiff.toLocaleString('ru-RU')} урона`,
-    detail: `Команда конвертировала фарм в урон эффективнее соперника: ${own.playerDamage.toLocaleString('ru-RU')} против ${enemy.playerDamage.toLocaleString('ru-RU')} урона по героям (${ownDps.toFixed(2)} против ${enemyDps.toFixed(2)} урона/душу).`,
+      ? translateAnalyzer('rootCauses.winCombatMetricEff', { pct: pctMore })
+      : translateAnalyzer('rootCauses.winCombatMetricDmg', {
+          diff: formatSharedNumber(dmgDiff),
+        }),
+    detail: translateAnalyzer('rootCauses.winCombatDetail', {
+      ownDmg: formatSharedNumber(own.playerDamage),
+      enemyDmg: formatSharedNumber(enemy.playerDamage),
+      ownDps: ownDps.toFixed(2),
+      enemyDps: enemyDps.toFixed(2),
+    }),
     impactScore: Math.round(impact),
   }
 }
@@ -527,9 +588,11 @@ function buildWinnerHardCcCause(
     severity: ccGap >= Math.round(45 * durScale)
       ? 'high'
       : 'medium',
-    title: 'Преимущество по жесткому контролю (Hard CC)',
-    metricLabel: `${own.hardCcSeconds}с vs ${enemy.hardCcSeconds}с CC`,
-    detail: `Команда выдала на ${ccGap.toFixed(0)} с больше Hard CC (Stun/Silence/Root/Tether/Sleep), диктуя темп тимфайтов.`,
+    title: translateAnalyzer('rootCauses.winCcTitle'),
+    metricLabel: translateAnalyzer('rootCauses.ccMetric', { own: own.hardCcSeconds, enemy: enemy.hardCcSeconds }),
+    detail: translateAnalyzer('rootCauses.winCcDetail', {
+      gap: ccGap.toFixed(0),
+    }),
     impactScore: Math.min(66, applyOwnershipWeight(rawImpact, ownershipShare, 5)),
   }
 }
@@ -555,9 +618,14 @@ function buildWinnerSustainOrAntiHealCause(
       severity: ownAntiHealRatio >= 0.36
         ? 'high'
         : 'medium',
-      title: 'Эффективный антихил против сустейна врага',
-      metricLabel: `${Math.round(ownAntiHealRatio * 100)}% хила снято`,
-      detail: `Команда заблокировала ${own.healPrevented.toLocaleString('ru-RU')} HP вражеского лечения (${Math.round(ownAntiHealRatio * 100)}%), нейтрализовав сустейн соперника.`,
+      title: translateAnalyzer('rootCauses.winAntiHealTitle'),
+      metricLabel: translateAnalyzer('rootCauses.winAntiHealMetric', {
+        pct: Math.round(ownAntiHealRatio * 100),
+      }),
+      detail: translateAnalyzer('rootCauses.winAntiHealDetail', {
+        prevented: formatSharedNumber(own.healPrevented),
+        pct: Math.round(ownAntiHealRatio * 100),
+      }),
       impactScore: Math.min(68, Math.round(own.healPrevented / (450 * durScale) + ownAntiHealRatio * 35)),
     }
   }
@@ -573,9 +641,16 @@ function buildWinnerSustainOrAntiHealCause(
     severity: sustain.healGap >= Math.round(25000 * durScale)
       ? 'high'
       : 'medium',
-    title: 'Перевес по сустейну и лечению в файтах',
-    metricLabel: `+${sustain.healGap.toLocaleString('ru-RU')} HP хила`,
-    detail: `Команда восстановила ${own.playerHealing.toLocaleString('ru-RU')} HP (+${sustain.healGap.toLocaleString('ru-RU')} к хилу врага), а соперник заблокировал лишь ${enemy.healPrevented.toLocaleString('ru-RU')} (${Math.round(sustain.antiHealRatio * 100)}%).`,
+    title: translateAnalyzer('rootCauses.winSustainTitle'),
+    metricLabel: translateAnalyzer('rootCauses.winSustainMetric', {
+      gap: formatSharedNumber(sustain.healGap),
+    }),
+    detail: translateAnalyzer('rootCauses.winSustainDetail', {
+      ownHeal: formatSharedNumber(own.playerHealing),
+      gap: formatSharedNumber(sustain.healGap),
+      enemyPrevented: formatSharedNumber(enemy.healPrevented),
+      pct: Math.round(sustain.antiHealRatio * 100),
+    }),
     impactScore: sustain.impactScore,
   }
 }
@@ -596,8 +671,10 @@ function buildWinnerSurvivalCause(
     return null
 
   const metricLabel = deadGapS > 0
-    ? `-${formatDurationShort(deadGapS)} в таверне`
-    : `-${lateDeathGap} поздних смертей`
+    ? translateAnalyzer('rootCauses.winSurvivalMetricTavern', {
+        time: formatDurationShort(deadGapS),
+      })
+    : translateAnalyzer('rootCauses.winSurvivalMetricLate', { count: lateDeathGap })
   const rawImpact = Math.min(48, Math.max(0, deadGapS) / (7 * durScale) + Math.max(0, lateDeathGap) * 4)
   return {
     id: 'tavern-time-win',
@@ -605,9 +682,14 @@ function buildWinnerSurvivalCause(
     severity: deadGapS >= Math.round(240 * durScale) || lateDeathGap >= 6
       ? 'high'
       : 'medium',
-    title: 'Выше выживаемость и дисциплина в лейте',
+    title: translateAnalyzer('rootCauses.winSurvivalTitle'),
     metricLabel,
-    detail: `Команда провела в таверне ${formatDurationShort(own.totalDeadTimeS)} против ${formatDurationShort(enemy.totalDeadTimeS)} (смертей после 20:00: ${own.lateDeaths} против ${enemy.lateDeaths}).`,
+    detail: translateAnalyzer('rootCauses.survivalDetail', {
+      ownTime: formatDurationShort(own.totalDeadTimeS),
+      enemyTime: formatDurationShort(enemy.totalDeadTimeS),
+      ownLate: own.lateDeaths,
+      enemyLate: enemy.lateDeaths,
+    }),
     impactScore: Math.min(54, applyOwnershipWeight(rawImpact, ownershipShare, -10)),
   }
 }
@@ -654,18 +736,30 @@ function buildLoserUnconvertedLeadCause(
     return null
 
   const objPart = !isBrawlMode
-    ? `, но реализовала лишь ${own.walkersDestroyed} Walker и ${own.midBossClaims} Rejuvenator`
+    ? translateAnalyzer('rootCauses.lossUnconvertedObjPart', {
+        walkers: own.walkersDestroyed,
+        rejuv: own.midBossClaims,
+      })
     : ''
   const tpPart = turningPoint
-    ? `, после чего отдала перелом на ${turningPoint.startMinute}-${turningPoint.endMinute} мин`
+    ? translateAnalyzer('rootCauses.lossUnconvertedTpPart', {
+        start: turningPoint.startMinute,
+        end: turningPoint.endMinute,
+      })
     : ''
   return {
     id: 'unconverted-lead',
     category: 'turning_point',
     severity: 'high',
-    title: 'Незакрытое раннее преимущество',
-    metricLabel: `вели +${peakLeadLoser.toLocaleString('ru-RU')} душ`,
-    detail: `Команда вела до +${peakLeadLoser.toLocaleString('ru-RU')} душ${objPart}${tpPart}.`,
+    title: translateAnalyzer('rootCauses.lossUnconvertedTitle'),
+    metricLabel: translateAnalyzer('rootCauses.lossUnconvertedMetric', {
+      souls: formatSharedNumber(peakLeadLoser),
+    }),
+    detail: translateAnalyzer('rootCauses.lossUnconvertedDetail', {
+      peak: formatSharedNumber(peakLeadLoser),
+      objPart,
+      tpPart,
+    }),
     impactScore: Math.min(82, Math.round(peakLeadLoser / 180) + 28),
   }
 }
@@ -682,9 +776,14 @@ function buildLoserRosterBreakdownCause(
       id: 'roster-leaver',
       category: 'combat',
       severity: 'high',
-      title: 'Игра в меньшинстве (5v6)',
-      metricLabel: `лив на ${formatDurationShort(abandonS)}`,
-      detail: `${heroName} покинул матч на ${formatDurationShort(abandonS)}, оставив команду без полноценного состава в ключевой фазе.`,
+      title: translateAnalyzer('rootCauses.lossLeaverTitle'),
+      metricLabel: translateAnalyzer('rootCauses.lossLeaverMetric', {
+        time: formatDurationShort(abandonS),
+      }),
+      detail: translateAnalyzer('rootCauses.lossLeaverDetail', {
+        hero: heroName,
+        time: formatDurationShort(abandonS),
+      }),
       impactScore: 78,
     }
   }
@@ -703,9 +802,17 @@ function buildLoserRosterBreakdownCause(
     severity: worst.score <= 34 || ctx.ruiners.length >= 2
       ? 'high'
       : 'medium',
-    title: 'Критическая просадка в составе',
-    metricLabel: `${heroName}: ${worst.grade} (${worst.teamMedianDelta} к медиане)`,
-    detail: `${heroName} просел на ${Math.abs(worst.teamMedianDelta)} б. ниже медианы команды${reasonPart}, создав разрыв по темпу.`,
+    title: translateAnalyzer('rootCauses.lossLowImpactTitle'),
+    metricLabel: translateAnalyzer('rootCauses.lossLowImpactMetric', {
+      hero: heroName,
+      grade: worst.grade,
+      delta: worst.teamMedianDelta,
+    }),
+    detail: translateAnalyzer('rootCauses.lossLowImpactDetail', {
+      hero: heroName,
+      absDelta: Math.abs(worst.teamMedianDelta),
+      reasonPart,
+    }),
     impactScore: Math.min(64, Math.round((RATING_SCORE_BASE - worst.score) * 1.4 + Math.abs(worst.teamMedianDelta) * 0.9)),
   }
 }
@@ -718,16 +825,30 @@ function buildLoserTurningPointFallback(
     return null
 
   const eventsDetail = turningPoint.events.length > 0
-    ? `За отрезок ${turningPoint.startMinute}-${turningPoint.endMinute} мин команда потеряла контроль карты (-${turningPoint.swingSouls.toLocaleString('ru-RU')} душ): ${turningPoint.events.join(', ')}.`
-    : `За отрезок ${turningPoint.startMinute}-${turningPoint.endMinute} мин команда просела на -${turningPoint.swingSouls.toLocaleString('ru-RU')} душ и упустила инициативу.`
+    ? translateAnalyzer('rootCauses.lossTurningDetailEvents', {
+        start: turningPoint.startMinute,
+        end: turningPoint.endMinute,
+        souls: formatSharedNumber(turningPoint.swingSouls),
+        events: turningPoint.events.join(', '),
+      })
+    : translateAnalyzer('rootCauses.lossTurningDetailPlain', {
+        start: turningPoint.startMinute,
+        end: turningPoint.endMinute,
+        souls: formatSharedNumber(turningPoint.swingSouls),
+      })
   return {
     id: 'turning-point',
     category: 'turning_point',
     severity: turningPoint.swingSouls >= 6000
       ? 'high'
       : 'medium',
-    title: `Провал в ключевом отрезке (${turningPoint.startMinute}-${turningPoint.endMinute} мин)`,
-    metricLabel: `-${turningPoint.swingSouls.toLocaleString('ru-RU')} душ`,
+    title: translateAnalyzer('rootCauses.lossTurningTitle', {
+      start: turningPoint.startMinute,
+      end: turningPoint.endMinute,
+    }),
+    metricLabel: translateAnalyzer('rootCauses.lossTurningMetric', {
+      souls: formatSharedNumber(turningPoint.swingSouls),
+    }),
     detail: eventsDetail,
     impactScore: Math.min(48, Math.round(turningPoint.swingSouls / 180)),
   }
@@ -748,14 +869,16 @@ function buildLoserObjectivesCause(
     return null
 
   const impact = Math.min(76, applyOwnershipWeight(rawImpact, ownershipShare, 4))
-  let metricLabel = `-${bossGap.toLocaleString('ru-RU')} по объектам`
+  let metricLabel = translateAnalyzer('rootCauses.lossObjMetricBoss', {
+    gap: formatSharedNumber(bossGap),
+  })
   if (flexGapMin >= 1)
-    metricLabel = `${flexGapMin} мин меньше слотов`
+    metricLabel = translateAnalyzer('rootCauses.lossObjMetricSlots', { mins: flexGapMin })
   else if (walkerGap >= 1)
-    metricLabel = `${own.walkersDestroyed}:${enemy.walkersDestroyed} по Walker`
+    metricLabel = translateAnalyzer('rootCauses.objMetricWalkers', { own: own.walkersDestroyed, enemy: enemy.walkersDestroyed })
 
   const slotPart = flexGapMin >= 1
-    ? ` (${flexGapMin} мин в отставании)`
+    ? translateAnalyzer('rootCauses.lossObjSlotPart', { mins: flexGapMin })
     : ''
   return {
     id: 'objectives-flex',
@@ -763,9 +886,15 @@ function buildLoserObjectivesCause(
     severity: flexGapMin >= 8 || walkerGap >= 2
       ? 'high'
       : 'medium',
-    title: 'Дефицит Flex-слотов и слабое давление на объекты',
+    title: translateAnalyzer('rootCauses.lossObjTitle'),
     metricLabel,
-    detail: `Слоты: ${own.unlockedFlexSlots} против ${enemy.unlockedFlexSlots}${slotPart}. Урон по объектам: ${own.bossDamage.toLocaleString('ru-RU')} против ${enemy.bossDamage.toLocaleString('ru-RU')}.`,
+    detail: translateAnalyzer('rootCauses.objDetail', {
+      ownSlots: own.unlockedFlexSlots,
+      enemySlots: enemy.unlockedFlexSlots,
+      slotPart,
+      ownDmg: formatSharedNumber(own.bossDamage),
+      enemyDmg: formatSharedNumber(enemy.bossDamage),
+    }),
     impactScore: Math.round(impact),
   }
 }
@@ -780,10 +909,16 @@ function buildLoserMidBossCause(
 
   const impact = Math.min(80, Math.max(0, mbClaimGap) * 34 + enemy.midBossSteals * 36 + own.deathsBeforeEnemyMidBoss * 10)
   const stealPart = enemy.midBossSteals > 0
-    ? `, украдено Rejuvenator: ${enemy.midBossSteals}`
+    ? translateAnalyzer('rootCauses.midBossStealPart', { count: enemy.midBossSteals })
     : ''
   const deathPart = own.deathsBeforeEnemyMidBoss > 0
-    ? `; ${formatCountRu(own.deathsBeforeEnemyMidBoss, 'смерть', 'смерти', 'смертей')} в окне вражеского Mid-Boss`
+    ? translateAnalyzer(
+        'rootCauses.lossMidBossDeathPart',
+        {
+          count: formatSharedNumber(own.deathsBeforeEnemyMidBoss),
+        },
+        own.deathsBeforeEnemyMidBoss,
+      )
     : ''
   return {
     id: 'mid-boss',
@@ -791,9 +926,14 @@ function buildLoserMidBossCause(
     severity: enemy.midBossSteals > 0 || mbClaimGap >= 2
       ? 'high'
       : 'medium',
-    title: 'Потеря контроля Mid-Boss и Rejuvenator',
+    title: translateAnalyzer('rootCauses.lossMidBossTitle'),
     metricLabel: `${own.midBossClaims}:${enemy.midBossClaims} Rejuvenator`,
-    detail: `Клеймы Rejuvenator: ${own.midBossClaims} против ${enemy.midBossClaims}${stealPart}${deathPart}.`,
+    detail: translateAnalyzer('rootCauses.midBossDetail', {
+      own: own.midBossClaims,
+      enemy: enemy.midBossClaims,
+      stealPart,
+      deathPart,
+    }),
     impactScore: Math.round(impact),
   }
 }
@@ -820,11 +960,18 @@ function buildLoserLaningCause(
     severity: lostLanes.length >= 2 && deficit >= 3500
       ? 'high'
       : 'medium',
-    title: 'Проигранная стадия линий (0-9 мин)',
-    metricLabel: `${totalLaneDiff >= 0
-      ? '+'
-      : ''}${Math.round(totalLaneDiff).toLocaleString('ru-RU')} душ к 9:00`,
-    detail: `Проиграно линий: ${lostLanes.length} из ${lanes.length}. Самая тяжелая - ${worstLane.laneName} (${worstDiff.toLocaleString('ru-RU')} душ к 9:00).`,
+    title: translateAnalyzer('rootCauses.lossLaningTitle'),
+    metricLabel: translateAnalyzer('rootCauses.lossLaningMetric', {
+      diff: `${totalLaneDiff >= 0
+        ? '+'
+        : ''}${formatSharedNumber(Math.round(totalLaneDiff))}`,
+    }),
+    detail: translateAnalyzer('rootCauses.lossLaningDetail', {
+      lost: lostLanes.length,
+      total: lanes.length,
+      lane: worstLane.laneName,
+      diff: formatSharedNumber(worstDiff),
+    }),
     impactScore: Math.min(70, Math.round(Math.max(0, deficit) / 110 + lostLanes.length * 14 + Math.max(0, laningDeficit) * 1.2)),
   }
 }
@@ -854,9 +1001,14 @@ function buildLoserDeathGoldLeakCause(
     severity: deathLossGap >= Math.round(5000 * durScale)
       ? 'high'
       : 'medium',
-    title: 'Потери душ на смертях',
-    metricLabel: `-${ownDeathLoss.toLocaleString('ru-RU')} душ`,
-    detail: `Команда потеряла ${ownDeathLoss.toLocaleString('ru-RU')} незащищенных душ на смертях (на ${deathLossGap.toLocaleString('ru-RU')} больше соперника).`,
+    title: translateAnalyzer('rootCauses.lossDeathGoldTitle'),
+    metricLabel: translateAnalyzer('rootCauses.lossDeathGoldMetric', {
+      souls: formatSharedNumber(ownDeathLoss),
+    }),
+    detail: translateAnalyzer('rootCauses.lossDeathGoldDetail', {
+      own: formatSharedNumber(ownDeathLoss),
+      gap: formatSharedNumber(deathLossGap),
+    }),
     impactScore: Math.min(70, Math.round(deathLossGap / (110 * durScale) + Math.max(0, economyDeficit) * 1.2)),
   }
 }
@@ -893,9 +1045,17 @@ function buildLoserEconomyLeakCause(
     severity: topSource.magnitude >= 7000
       ? 'high'
       : 'medium',
-    title: `Утечка экономики: ${topSource.label.toLowerCase()}`,
-    metricLabel: `${topSource.teamDelta.toLocaleString('ru-RU')} душ`,
-    detail: `Крупнейший разрыв по источникам душ - "${topSource.label}" (${topSource.magnitude.toLocaleString('ru-RU')} душ отставания при общей разнице ${totalNwDeficit.toLocaleString('ru-RU')}).`,
+    title: translateAnalyzer('rootCauses.lossEconomyTitle', {
+      label: topSource.label.toLowerCase(),
+    }),
+    metricLabel: translateAnalyzer('rootCauses.lossEconomyMetric', {
+      delta: formatSharedNumber(topSource.teamDelta),
+    }),
+    detail: translateAnalyzer('rootCauses.lossEconomyDetail', {
+      label: topSource.label,
+      mag: formatSharedNumber(topSource.magnitude),
+      total: formatSharedNumber(totalNwDeficit),
+    }),
     impactScore: Math.min(62, applyOwnershipWeight(rawImpact, ownershipShare, -4)),
   }
 }
@@ -917,8 +1077,10 @@ function buildLoserTavernCause(
     return null
 
   const metricLabel = deadGapS > 0
-    ? `+${formatDurationShort(deadGapS)} в таверне`
-    : `+${lateDeathGap} поздних смертей`
+    ? translateAnalyzer('rootCauses.lossTavernMetricTime', {
+        time: formatDurationShort(deadGapS),
+      })
+    : translateAnalyzer('rootCauses.lossTavernMetricLate', { count: lateDeathGap })
   const rawImpact = Math.min(58, Math.max(0, deadGapS) / (5.5 * durScale) + Math.max(0, lateDeathGap) * 5.5)
   return {
     id: 'tavern-time',
@@ -926,9 +1088,14 @@ function buildLoserTavernCause(
     severity: deadGapS >= Math.round(240 * durScale) || lateDeathGap >= 6
       ? 'high'
       : 'medium',
-    title: 'Критичное время в таверне и поздние смерти',
+    title: translateAnalyzer('rootCauses.lossTavernTitle'),
     metricLabel,
-    detail: `Команда провела в таверне ${formatDurationShort(own.totalDeadTimeS)} против ${formatDurationShort(enemy.totalDeadTimeS)} (смертей после 20:00: ${own.lateDeaths} против ${enemy.lateDeaths}).`,
+    detail: translateAnalyzer('rootCauses.survivalDetail', {
+      ownTime: formatDurationShort(own.totalDeadTimeS),
+      enemyTime: formatDurationShort(enemy.totalDeadTimeS),
+      ownLate: own.lateDeaths,
+      enemyLate: enemy.lateDeaths,
+    }),
     impactScore: Math.min(72, applyOwnershipWeight(rawImpact, ownershipShare, 6)),
   }
 }
@@ -955,9 +1122,11 @@ function buildLoserHardCcCause(
     severity: ccGap >= Math.round(45 * durScale)
       ? 'high'
       : 'medium',
-    title: 'Нехватка жесткого контроля (Hard CC)',
-    metricLabel: `${own.hardCcSeconds}с vs ${enemy.hardCcSeconds}с CC`,
-    detail: `Соперник выдал на ${ccGap.toFixed(0)} с больше Hard CC (Stun/Silence/Root/Tether/Sleep), удерживая инициативу в тимфайтах.`,
+    title: translateAnalyzer('rootCauses.lossCcTitle'),
+    metricLabel: translateAnalyzer('rootCauses.ccMetric', { own: own.hardCcSeconds, enemy: enemy.hardCcSeconds }),
+    detail: translateAnalyzer('rootCauses.lossCcDetail', {
+      gap: ccGap.toFixed(0),
+    }),
     impactScore: Math.min(60, applyOwnershipWeight(rawImpact, ownershipShare, -4)),
   }
 }
@@ -977,9 +1146,16 @@ function buildLoserAntiHealCause(
     severity: sustain.healGap >= Math.round(25000 * durScale)
       ? 'high'
       : 'medium',
-    title: 'Дефицит антихила против сустейна врага',
-    metricLabel: `${own.healPrevented.toLocaleString('ru-RU')} антихила`,
-    detail: `Соперник восстановил ${enemy.playerHealing.toLocaleString('ru-RU')} HP (+${sustain.healGap.toLocaleString('ru-RU')} к вашему хилу), при этом заблокировано только ${own.healPrevented.toLocaleString('ru-RU')} (${Math.round(sustain.antiHealRatio * 100)}%).`,
+    title: translateAnalyzer('rootCauses.lossAntiHealTitle'),
+    metricLabel: translateAnalyzer('rootCauses.lossAntiHealMetric', {
+      prevented: formatSharedNumber(own.healPrevented),
+    }),
+    detail: translateAnalyzer('rootCauses.lossAntiHealDetail', {
+      enemyHeal: formatSharedNumber(enemy.playerHealing),
+      gap: formatSharedNumber(sustain.healGap),
+      ownPrevented: formatSharedNumber(own.healPrevented),
+      pct: Math.round(sustain.antiHealRatio * 100),
+    }),
     impactScore: sustain.impactScore,
   }
 }

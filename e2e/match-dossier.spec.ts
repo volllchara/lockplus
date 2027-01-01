@@ -1,6 +1,7 @@
 import {
   expect,
   expectNoHorizontalOverflow,
+  expectNoRawI18nKeys,
   expectNoSvgNaN,
   selectUiOption,
   test,
@@ -53,17 +54,20 @@ test.describe('Match player dossier (/match/[id]?player=...)', () => {
     // 1. Coaching tab
     await expect(page.locator('#match-analysis-panel-coaching')).toBeVisible()
     await expectNoSvgNaN(page)
+    await expectNoRawI18nKeys(page)
     await expectNoHorizontalOverflow(page, 'dossier coaching desktop')
 
     // 2. Threats tab
     await page.getByRole('tab', { name: /Угрозы и враги/ }).click()
     await expect(page.locator('#match-analysis-panel-threats')).toBeVisible()
+    await expectNoRawI18nKeys(page)
     await expectNoHorizontalOverflow(page, 'dossier threats desktop')
 
     // 3. Build tab
     await page.getByRole('tab', { name: /Билд и закупка/ }).click()
     const buildPanel = page.locator('#match-analysis-panel-build')
     await expect(buildPanel).toBeVisible()
+    await expectNoRawI18nKeys(page)
     await expectNoHorizontalOverflow(page, 'dossier build desktop')
 
     // Toggle purchase order grouping if available

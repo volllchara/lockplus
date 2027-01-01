@@ -1,6 +1,7 @@
 import {
   expect,
   expectNoHorizontalOverflow,
+  expectNoRawI18nKeys,
   expectVisibleImagesHealthy,
   selectUiOption,
   test,
@@ -19,7 +20,9 @@ test.describe('Player profile (/player/[id])', () => {
     await expect(page.getByRole('heading', { level: 1, name: /AbramsMain/ })).toBeVisible()
     await expect(page.getByText('Archon III')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Последние матчи' })).toBeVisible()
+    await expect(page.locator('.player-match-row__sub time').first()).toHaveText(/^\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}$/)
     await expect(page.getByRole('link', { name: /BebopHook/ })).toBeVisible()
+    await expectNoRawI18nKeys(page)
 
     await expectVisibleImagesHealthy(page)
     await expectNoHorizontalOverflow(page, 'player profile desktop')

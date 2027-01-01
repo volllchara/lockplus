@@ -11,6 +11,7 @@ import type {
   ThreatProfile,
 } from '../types/deadlock'
 import type { UpgradeGraph } from './upgrade-chains'
+import { translateAnalyzer } from '../i18n'
 import { isStandardShopItem } from './item-eligibility'
 import { getItemTags, getWeightedCounterTags } from './item-tags'
 
@@ -99,31 +100,31 @@ function scoreLaneBridgeItem(
   const lt = threat.context.laneThreat
 
   let contextBonus = 0
-  let reason = 'Сильный 800-слот на старт линии (продать позже)'
+  let reason = translateAnalyzer('purchaseOrder.tempDefault')
 
   if (lt.hasHighSustain && tags.includes('anti_heal')) {
     contextBonus += 0.9
-    reason = 'Ранний антихил против сустейна на линии'
+    reason = translateAnalyzer('purchaseOrder.tempAntiHeal')
   }
   else if (lt.spiritPct >= 52 && tags.includes('spirit_defense')) {
     contextBonus += 0.75
-    reason = `Защита на линии против ${lt.spiritPct}% Spirit-хараса`
+    reason = translateAnalyzer('purchaseOrder.tempSpiritDef', { pct: lt.spiritPct })
   }
   else if (lt.bulletPct >= 52 && tags.includes('bullet_defense')) {
     contextBonus += 0.75
-    reason = `Защита на линии против ${lt.bulletPct}% Bullet-давления`
+    reason = translateAnalyzer('purchaseOrder.tempBulletDef', { pct: lt.bulletPct })
   }
   else if (lt.meleePct >= 20 && tags.includes('melee_defense')) {
     contextBonus += 0.8
-    reason = 'Против агрессивного ближнего боя на линии'
+    reason = translateAnalyzer('purchaseOrder.tempMeleeDef')
   }
   else if (tags.includes('sustain_source')) {
     contextBonus += 0.45
-    reason = 'Сустейн на линии в первые 8 минут (продать позже)'
+    reason = translateAnalyzer('purchaseOrder.tempSustain')
   }
   else if (weighted.length > 0 && lt.hasHighCc && tags.includes('anti_cc')) {
     contextBonus += 0.7
-    reason = 'Снижает контроль врагов на линии'
+    reason = translateAnalyzer('purchaseOrder.tempAntiCc')
   }
 
   const pickScore = col0Reached > 0
@@ -225,7 +226,10 @@ function registerComponentDrafts(params: {
       laneUrgency: link.item.tier === 1
         ? 1
         : 0,
-      reason: `Старт за ${link.item.cost} -> апгрейд в ${link.child.name}`,
+      reason: translateAnalyzer('purchaseOrder.bridgeReason', {
+        cost: link.item.cost,
+        target: link.child.name,
+      }),
     })
   }
 }
@@ -248,12 +252,12 @@ function linkChainedPrerequisites(
 
 function formatFinalStepReason(rec: RecommendedItem, directPrereqs: CatalogItem[]): string {
   if (directPrereqs.length === 0)
-    return rec.reasons[0] ?? 'Ключевой слот билда'
+    return rec.reasons[0] ?? translateAnalyzer('purchaseOrder.coreFallback')
   const names = directPrereqs.map(p => p.name).join(' + ')
   const suffix = rec.reasons[0]
     ? ` · ${rec.reasons[0]}`
     : ''
-  return `Апгрейд из ${names}${suffix}`
+  return translateAnalyzer('purchaseOrder.upgradeFrom', { names, suffix })
 }
 
 function buildRecommendedDrafts(params: {
@@ -621,7 +625,11 @@ function materializePurchaseSteps(
       wasBought: boughtAtS !== null,
       boughtAtS,
       reason: replacedTemp
-        ? `${d.reason} (вместо ${replacedTemp.name}, возврат ${sellRefund})`
+        ? translateAnalyzer('purchaseOrder.replaceTemp', {
+            reason: d.reason,
+            temp: replacedTemp.name,
+            refund: sellRefund,
+          })
         : d.reason,
     })
   }

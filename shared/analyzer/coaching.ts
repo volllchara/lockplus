@@ -39,9 +39,9 @@ import {
   MIN_IMBUE_MATCHES,
   UNSPENT_AP_WARN,
 } from '../constants/analysis-thresholds'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
 import { clamp, computeMedian } from '../utils/math'
-import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { buildCoachingActionPlan } from './advice'
 import { wilsonLowerBound } from './candidate-pool'
 import { buildCombatSection } from './coaching-combat'
@@ -334,7 +334,7 @@ function buildEconomySourceDiagnoses(
   if (benchLane >= 2000) {
     rows.push({
       source: 'lane',
-      label: 'Волны крипов',
+      label: translateAnalyzer('coaching.sourceLane'),
       playerValue: goldSources.laneCreeps,
       benchValue: benchLane,
       diff: goldSources.laneCreeps - benchLane,
@@ -343,7 +343,7 @@ function buildEconomySourceDiagnoses(
   if (benchNeutrals >= 1200) {
     rows.push({
       source: 'neutrals',
-      label: 'Нейтралы',
+      label: translateAnalyzer('coaching.sourceNeutrals'),
       playerValue: goldSources.neutrals,
       benchValue: benchNeutrals,
       diff: goldSources.neutrals - benchNeutrals,
@@ -352,7 +352,7 @@ function buildEconomySourceDiagnoses(
   if (benchObjectives >= 800) {
     rows.push({
       source: 'objectives',
-      label: 'Объективы',
+      label: translateAnalyzer('coaching.sourceObjectives'),
       playerValue: goldSources.objectives,
       benchValue: benchObjectives,
       diff: goldSources.objectives - benchObjectives,
@@ -361,7 +361,7 @@ function buildEconomySourceDiagnoses(
   if (benchBreakables >= 600) {
     rows.push({
       source: 'breakables',
-      label: 'Ящики и урна',
+      label: translateAnalyzer('coaching.sourceBreakables'),
       playerValue: goldSources.breakablesAndUrn,
       benchValue: benchBreakables,
       diff: goldSources.breakablesAndUrn - benchBreakables,
@@ -370,7 +370,7 @@ function buildEconomySourceDiagnoses(
   if (benchDeathLoss >= 300) {
     rows.push({
       source: 'deathLoss',
-      label: 'Потери на смертях',
+      label: translateAnalyzer('coaching.sourceDeathLoss'),
       playerValue: goldSources.deathLoss,
       benchValue: benchDeathLoss,
       diff: benchDeathLoss - goldSources.deathLoss, // negative = lost more than benchmark
@@ -469,14 +469,27 @@ export function computeItemChurn(
 }
 
 function formatEconomySummary(soulsPerMin: number, benchSoulsPerMin: number | null): string {
-  if (benchSoulsPerMin === null)
-    return `Средний темп экономики: ${soulsPerMin.toLocaleString('ru-RU')} душ/мин.`
+  if (benchSoulsPerMin === null) {
+    return translateAnalyzer('coaching.econAvg', {
+      spm: formatSharedNumber(soulsPerMin),
+    })
+  }
   const delta = soulsPerMin - benchSoulsPerMin
-  if (delta >= 60)
-    return `Сильный темп фарма: ${soulsPerMin.toLocaleString('ru-RU')} душ/мин (+${delta} к среднему на ранге).`
-  if (delta <= -60)
-    return `Темп фарма отстаёт на ${Math.abs(delta)} душ/мин от среднего на ранге (${benchSoulsPerMin.toLocaleString('ru-RU')}/мин).`
-  return `Темп фарма на уровне ранга (${soulsPerMin.toLocaleString('ru-RU')} душ/мин).`
+  if (delta >= 60) {
+    return translateAnalyzer('coaching.econStrong', {
+      spm: formatSharedNumber(soulsPerMin),
+      delta,
+    })
+  }
+  if (delta <= -60) {
+    return translateAnalyzer('coaching.econBehind', {
+      delta: Math.abs(delta),
+      bench: formatSharedNumber(benchSoulsPerMin),
+    })
+  }
+  return translateAnalyzer('coaching.econOnPar', {
+    spm: formatSharedNumber(soulsPerMin),
+  })
 }
 
 function resolveBuffBenchmarks(
@@ -652,7 +665,7 @@ function parsePlayerAbilityOrder(
       seenUnlock.add(step.abilityId)
       unlockOrder.push({
         abilityId: step.abilityId,
-        name: ab?.name ?? `Способность #${step.abilityId}`,
+        name: ab?.name ?? translateAnalyzer('interactions.abilityFallback', { id: step.abilityId }),
         image: ab?.image ?? '',
         gameTimeS: step.gameTimeS,
       })
@@ -700,7 +713,7 @@ function resolveRecommendedUnlockOrder(
     const ab = catalog.abilities?.[id]
     return {
       abilityId: id,
-      name: ab?.name ?? `Способность #${id}`,
+      name: ab?.name ?? translateAnalyzer('interactions.abilityFallback', { id }),
       image: ab?.image ?? '',
     }
   })
@@ -753,10 +766,10 @@ function evaluateSingleItemImbue(
     itemId: item.id,
     itemName: item.name,
     playerAbilityId,
-    playerAbilityName: catalog.abilities?.[playerAbilityId]?.name ?? `Способность #${playerAbilityId}`,
+    playerAbilityName: catalog.abilities?.[playerAbilityId]?.name ?? translateAnalyzer('interactions.abilityFallback', { id: playerAbilityId }),
     playerWinRatePct: playerWr,
     bestAbilityId: best.abilityId,
-    bestAbilityName: catalog.abilities?.[best.abilityId]?.name ?? `Способность #${best.abilityId}`,
+    bestAbilityName: catalog.abilities?.[best.abilityId]?.name ?? translateAnalyzer('interactions.abilityFallback', { id: best.abilityId }),
     bestWinRatePct: best.winRatePct,
     bestPickPct: best.pickPct,
     wrGapPct,
@@ -816,22 +829,35 @@ function formatAbilitiesSummary(params: {
   } = params
 
   if (isBrawlMode)
-    return 'В режиме Street Brawl очки способностей выдаются блоками - оцениваем только Imbue и трату AP.'
+    return translateAnalyzer('coaching.abilitiesBrawl')
   if (!maxedFirstName) {
     return unlockCount > 0
-      ? 'Ни одна способность не доведена до T3 за матч; порядок открытия зафиксирован.'
-      : 'Нет данных о порядке прокачки способностей в этом матче.'
+      ? translateAnalyzer('coaching.abilitiesNoT3')
+      : translateAnalyzer('coaching.abilitiesNoData')
   }
   if (!metaBestMaxFirst)
-    return `Первой до T3 прокачана "${maxedFirstName}".`
-  if (maxedFirstAbilityId === metaBestMaxFirst.abilityId)
-    return `Оптимальный первый макс: ${maxedFirstName} (${metaBestMaxFirst.winRatePct}% WR на ранге).`
-  if (playerChoiceRow && playerChoiceRow.winRatePct >= metaBestMaxFirst.winRatePct - 0.5)
-    return `Рабочий первый макс: "${maxedFirstName}" (${playerChoiceRow.winRatePct}% WR на уровне меты).`
+    return translateAnalyzer('coaching.abilitiesMaxedPlain', { name: maxedFirstName })
+  if (maxedFirstAbilityId === metaBestMaxFirst.abilityId) {
+    return translateAnalyzer('coaching.abilitiesMaxedOptimal', {
+      name: maxedFirstName,
+      wr: metaBestMaxFirst.winRatePct,
+    })
+  }
+  if (playerChoiceRow && playerChoiceRow.winRatePct >= metaBestMaxFirst.winRatePct - 0.5) {
+    return translateAnalyzer('coaching.abilitiesMaxedViable', {
+      name: maxedFirstName,
+      wr: playerChoiceRow.winRatePct,
+    })
+  }
   const choiceWr = playerChoiceRow
     ? ` (${playerChoiceRow.winRatePct}% WR)`
     : ''
-  return `Первой замакшена "${maxedFirstName}"${choiceWr}, тогда как "${metaBestMaxFirst.name}" показывает ${metaBestMaxFirst.winRatePct}% WR.`
+  return translateAnalyzer('coaching.abilitiesMaxedSuboptimal', {
+    name: maxedFirstName,
+    choiceWr,
+    best: metaBestMaxFirst.name,
+    bestWr: metaBestMaxFirst.winRatePct,
+  })
 }
 
 function computeAbilitiesScore(params: {
@@ -910,7 +936,7 @@ function buildAbilitiesSection(params: {
       const ab = catalog.abilities?.[entry.abilityId]
       return {
         abilityId: entry.abilityId,
-        name: ab?.name ?? `Способность #${entry.abilityId}`,
+        name: ab?.name ?? translateAnalyzer('interactions.abilityFallback', { id: entry.abilityId }),
         image: ab?.image ?? '',
         winRatePct: Number(((entry.wins / Math.max(1, entry.matches)) * 100).toFixed(1)),
         pickPct: totalMaxedMatches > 0
@@ -931,7 +957,7 @@ function buildAbilitiesSection(params: {
     : null
   const playerChoiceRow = maxFirstRankings.find(r => r.isPlayerChoice) ?? null
   const maxedFirstName = maxedFirstAbilityId !== null
-    ? (catalog.abilities?.[maxedFirstAbilityId]?.name ?? `Способность #${maxedFirstAbilityId}`)
+    ? (catalog.abilities?.[maxedFirstAbilityId]?.name ?? translateAnalyzer('interactions.abilityFallback', { id: maxedFirstAbilityId }))
     : null
 
   const recommendedUnlockOrder = !isBrawlMode
@@ -1095,23 +1121,40 @@ function formatPositioningSummary(params: {
     deathsBeforeEnemyMidBoss,
   } = params
 
-  if (deathsBeforeEnemyMidBoss > 0)
-    return `${formatCountRu(deathsBeforeEnemyMidBoss, 'смерть', 'смерти', 'смертей')} пришлась на окно вражеского Mid Boss (${totalDeaths} всего, ${deadTimeSharePct}% матча в таверне).`
+  if (deathsBeforeEnemyMidBoss > 0) {
+    return translateAnalyzer('coaching.posMidBossDeaths', {
+      count: formatSharedNumber(deathsBeforeEnemyMidBoss),
+      total: totalDeaths,
+      pct: deadTimeSharePct,
+    }, deathsBeforeEnemyMidBoss)
+  }
 
-  if (burstDeaths >= burstWarnThreshold)
-    return `${burstDeaths} из ${totalDeaths} ${pluralizeRu(totalDeaths, 'смерти', 'смертей', 'смертей')} быстрее ${BURST_DEATH_TTK_S} с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.`
+  if (burstDeaths >= burstWarnThreshold) {
+    return translateAnalyzer('coaching.posBurstDeaths', {
+      burst: burstDeaths,
+      total: totalDeaths,
+      ttk: BURST_DEATH_TTK_S,
+    }, totalDeaths)
+  }
 
   if (totalDeaths <= (benchDeaths ?? 5)) {
     const ttkPart = avgTimeToKillS !== null
-      ? `, средний TTK ${avgTimeToKillS} с`
+      ? translateAnalyzer('coaching.posTtkPart', { ttk: avgTimeToKillS })
       : ''
-    return `Хорошая выживаемость: ${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')}${ttkPart}.`
+    return translateAnalyzer('coaching.posGoodSurvival', {
+      count: formatSharedNumber(totalDeaths),
+      ttkPart,
+    }, totalDeaths)
   }
 
   const enemyHalfPart = deathsOnEnemyHalf >= 3
-    ? `, из них ${deathsOnEnemyHalf} на вражеской половине`
+    ? translateAnalyzer('coaching.posEnemyHalfPart', { count: deathsOnEnemyHalf })
     : ''
-  return `${formatCountRu(totalDeaths, 'смерть', 'смерти', 'смертей')} (${deadTimeSharePct}% матча в таверне${enemyHalfPart}).`
+  return translateAnalyzer('coaching.posStandardSurvival', {
+    count: formatSharedNumber(totalDeaths),
+    pct: deadTimeSharePct,
+    enemyHalfPart,
+  }, totalDeaths)
 }
 
 function buildDeathMapPoint(params: {
@@ -1131,7 +1174,7 @@ function buildDeathMapPoint(params: {
   const killer = playerBySlot.get(death.killerSlot)
   const killerName = killer
     ? (catalog.heroes[killer.heroId]?.name ?? killer.personaName)
-    : 'Противник'
+    : translateAnalyzer('coaching.opponentFallback')
   const { xNorm, yNorm } = projectWorldToMinimapNorm(death.deathPos, mapRadius, 4)
   const zone = classifyDeathZone(yNorm, playerTeam, catalog.map?.teamCoreYNorm)
 

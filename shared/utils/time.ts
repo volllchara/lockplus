@@ -1,10 +1,15 @@
+import { translateAnalyzer } from '../i18n'
+
 export function formatDurationShort(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds))
   const mins = Math.floor(safe / 60)
   const secs = safe % 60
   return mins > 0
-    ? `${mins}м ${String(secs).padStart(2, '0')}с`
-    : `${secs}с`
+    ? translateAnalyzer('time.durationMinSec', {
+        mins,
+        secs: String(secs).padStart(2, '0'),
+      })
+    : translateAnalyzer('time.durationSec', { secs })
 }
 
 export function formatMinSec(seconds: number): string {

@@ -17,6 +17,7 @@ import {
   HARD_CC_NAMES,
   SOFT_CC_NAMES,
 } from '../constants/analysis-thresholds'
+import { translateAnalyzer } from '../i18n'
 import { clamp, computeMedian } from '../utils/math'
 import { computeEffectiveLaneMap } from './coaching-laning'
 import { sumOwnedStandardShopSoulsBySlot } from './item-eligibility'
@@ -163,11 +164,11 @@ function resolveSourceLabel(
   if (item?.name)
     return item.name
   if (/^citadel_weapon_.*_crit$/i.test(sourceName))
-    return 'Критические выстрелы'
+    return translateAnalyzer('threatProfile.critShots')
   if (/^citadel_weapon_/i.test(sourceName))
-    return 'Основное оружие'
+    return translateAnalyzer('threatProfile.primaryWeapon')
   if (/melee/i.test(sourceName))
-    return 'Ближний бой'
+    return translateAnalyzer('threatProfile.melee')
   return sourceName
     .replace(/^(?:citadel_)?(?:ability|upgrade)_/i, '')
     .replace(/_/g, ' ')
@@ -772,7 +773,7 @@ function buildTopDamageSources(
         label: resolveSourceLabel(s.sourceName, catalog, itemByClass),
         dealerSlot: s.dealerSlot,
         heroId: dealer?.heroId ?? null,
-        heroName: hero?.name ?? dealer?.personaName ?? `Слот #${s.dealerSlot}`,
+        heroName: hero?.name ?? dealer?.personaName ?? translateAnalyzer('threatProfile.slotFallback', { slot: s.dealerSlot }),
         damageType: classifyDamageSourceType(s.sourceName),
         damage: Math.round(s.damage),
         lethalDamage: Math.round(s.lethalDamage),

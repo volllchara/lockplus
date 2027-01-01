@@ -9,6 +9,7 @@ import type {
   MatchReplayPlayerState,
   NormalizedMatch,
 } from '../types/deadlock'
+import { translateAnalyzer } from '../i18n'
 import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
 import { clamp, lerp } from '../utils/math'
 import { isCorruptedReplacementPair, isEventOrBrokerItem } from './item-eligibility'
@@ -109,10 +110,10 @@ function collectPlayerItemAndAbilityEvents(
       itemName: item.name,
       itemImage: item.shopImage || item.image,
       label: entry.isCorrupted
-        ? `Осквернил ${item.name}`
+        ? translateAnalyzer('interactions.corruptedItem', { name: item.name })
         : isEvent
-          ? `Получил ${item.name}`
-          : `Купил ${item.name}`,
+          ? translateAnalyzer('interactions.receivedItem', { name: item.name })
+          : translateAnalyzer('interactions.boughtItem', { name: item.name }),
     })
     if (entry.soldTimeS > 0 && !entry.isUpgraded && !entry.isCorrupted && !replacedByCorruption) {
       out.push({
@@ -122,14 +123,14 @@ function collectPlayerItemAndAbilityEvents(
         actorAccountId: player.accountId,
         itemName: item.name,
         itemImage: item.shopImage || item.image,
-        label: `Продал ${item.name}`,
+        label: translateAnalyzer('interactions.soldItem', { name: item.name }),
       })
     }
   }
 
   for (const step of player.abilityOrder ?? []) {
     const ab = catalog.abilities?.[step.abilityId]
-    const abName = ab?.name ?? `Способность #${step.abilityId}`
+    const abName = ab?.name ?? translateAnalyzer('interactions.abilityFallback', { id: step.abilityId })
     out.push({
       timeS: step.gameTimeS,
       kind: 'ability',
@@ -139,8 +140,8 @@ function collectPlayerItemAndAbilityEvents(
       abilityImage: ab?.image || '',
       abilityLevel: step.level,
       label: step.level === 1
-        ? `Открыл ${abName}`
-        : `Улучшил ${abName} (ур. ${step.level})`,
+        ? translateAnalyzer('interactions.unlockedAbility', { name: abName })
+        : translateAnalyzer('interactions.upgradedAbility', { name: abName, level: step.level }),
     })
   }
 }
@@ -167,7 +168,7 @@ function collectKillEvents(
         team: killer?.team ?? fallbackTeam,
         actorAccountId: killer?.accountId ?? null,
         targetAccountId: victim.accountId,
-        label: `Убил ${victimHero}`,
+        label: translateAnalyzer('interactions.killedHero', { hero: victimHero }),
         xNorm: pos?.xNorm ?? null,
         yNorm: pos?.yNorm ?? null,
       })
@@ -197,7 +198,7 @@ function collectObjectiveAndMidBossEvents(
       kind: 'objective',
       team: attacker,
       actorAccountId: null,
-      label: `Уничтожен ${labelName}`,
+      label: translateAnalyzer('interactions.destroyedObjective', { name: labelName }),
     })
   }
 
@@ -210,8 +211,8 @@ function collectObjectiveAndMidBossEvents(
       team: beneficiary,
       actorAccountId: null,
       label: isSteal
-        ? 'Украден Rejuvenator (Mid-Boss)'
-        : 'Забран Mid-Boss и Rejuvenator',
+        ? translateAnalyzer('interactions.stolenRejuvenator')
+        : translateAnalyzer('interactions.claimedMidBoss'),
     })
   }
 }

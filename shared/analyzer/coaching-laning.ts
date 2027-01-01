@@ -8,8 +8,8 @@ import type {
   PerformanceCurvePoint,
 } from '../types/deadlock'
 import { LANE_PHASE_CUTOFF_S, SUMMARY_DAMAGE_SOURCE_NAMES } from '../constants/analysis-thresholds'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { clamp, computeMedian, lerp } from '../utils/math'
-import { formatCountRu } from '../utils/pluralize'
 import { findBracketingSnapshots } from './player-helpers'
 
 function ensureSortedSnapshots(snapshots: MatchPlayerStatSnapshot[]): MatchPlayerStatSnapshot[] {
@@ -263,7 +263,7 @@ function formatSignedSouls(diff: number): string {
   const sign = diff >= 0
     ? '+'
     : ''
-  return `${sign}${diff.toLocaleString('ru-RU')}`
+  return `${sign}${formatSharedNumber(diff)}`
 }
 
 function formatLaningSummary(params: {
@@ -284,31 +284,52 @@ function formatLaningSummary(params: {
     benchLaneGoldAt9m,
     laneSwapped,
   } = params
-  const swapSuffix = laneSwapped ? ' (учтён свап линии)' : ''
+  const swapSuffix = laneSwapped
+    ? translateAnalyzer('coaching.laningSwapSuffix')
+    : ''
   const matchupNote = expectedMatchupDiff !== null && Math.abs(expectedMatchupDiff) >= 300
-    ? ` (ожидание 2v2 матчапа ${formatSignedSouls(Math.round(expectedMatchupDiff / 2))})`
+    ? translateAnalyzer('coaching.laningMatchupNote', {
+        diff: formatSignedSouls(Math.round(expectedMatchupDiff / 2)),
+      })
     : ''
 
   if (verdict === 'won') {
     const diffText = laneDiffAt9m !== null
-      ? ` (${formatSignedSouls(laneDiffAt9m)} душ к 9:00)`
+      ? translateAnalyzer('coaching.laningDiffText', {
+          diff: formatSignedSouls(laneDiffAt9m),
+        })
       : ''
-    return `Уверенная линия${diffText}${matchupNote}${swapSuffix}. Темп позволяет диктовать ранние ротации.`
+    return translateAnalyzer('coaching.laningWon', {
+      diff: diffText,
+      matchup: matchupNote,
+      swap: swapSuffix,
+    })
   }
   if (verdict === 'lost') {
     const diffText = laneDiffAt9m !== null
-      ? ` (${formatSignedSouls(laneDiffAt9m)} душ к 9:00)`
+      ? translateAnalyzer('coaching.laningDiffText', {
+          diff: formatSignedSouls(laneDiffAt9m),
+        })
       : ''
     const deathsText = earlyDeaths >= 2
-      ? `, ${formatCountRu(earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
+      ? translateAnalyzer('advice.actions.earlyDeathsPrefix', {
+          count: formatSharedNumber(earlyDeaths),
+        }, earlyDeaths)
       : ''
-    return `Сложная стадия линии${diffText}${deathsText}${swapSuffix}. Важно снизить риск на волнах и защитить Guardian.`
+    return translateAnalyzer('coaching.laningLost', {
+      diff: diffText,
+      deaths: deathsText,
+      swap: swapSuffix,
+    })
   }
   if (laneGoldAt9m !== null && benchLaneGoldAt9m !== null && benchLaneGoldAt9m > 0) {
     const goldRatioPct = Math.round((laneGoldAt9m / benchLaneGoldAt9m) * 100)
-    return `Ровная линия к 9:00 (${goldRatioPct}% от нормы душ с волн на ранге)${swapSuffix}.`
+    return translateAnalyzer('coaching.laningEvenPct', {
+      pct: goldRatioPct,
+      swap: swapSuffix,
+    })
   }
-  return `Ровная линия к 9:00${swapSuffix}.`
+  return translateAnalyzer('coaching.laningEven', { swap: swapSuffix })
 }
 
 function computeLaningScore(params: {
@@ -509,7 +530,9 @@ export function buildLaningSection(params: {
   if (isBrawlMode || match.durationS < LANE_PHASE_CUTOFF_S) {
     return {
       section: {
-        laneName: isBrawlMode ? 'Street Brawl' : 'Линия',
+        laneName: isBrawlMode
+          ? 'Street Brawl'
+          : translateAnalyzer('coaching.laneGeneric'),
         laneOpponents: [],
         laneSwapped: false,
         netWorthAt9m: null,
@@ -528,8 +551,8 @@ export function buildLaningSection(params: {
         guardianEventTimeS: null,
         verdict: 'even',
         summary: isBrawlMode
-          ? 'В Street Brawl нет классической лайн-фазы.'
-          : 'Матч завершился раньше 9-й минуты - оценка лайн-фазы не применяется.',
+          ? translateAnalyzer('coaching.laningBrawlSummary')
+          : translateAnalyzer('coaching.laningShortMatchSummary'),
       },
       score: 68,
     }
@@ -540,8 +563,8 @@ export function buildLaningSection(params: {
   const laneSwapped = effectiveLane !== player.assignedLane
   const laneName = catalog.lanes?.[effectiveLane]?.name
     ?? (effectiveLane > 0
-      ? `Линия #${effectiveLane}`
-      : 'Линия')
+      ? translateAnalyzer('matchOverview.laneFallback', { lane: effectiveLane })
+      : translateAnalyzer('coaching.laneGeneric'))
 
   const laneEnemies = effectiveLane > 0
     ? match.players.filter((p) => {

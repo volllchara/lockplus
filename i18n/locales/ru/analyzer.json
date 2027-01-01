@@ -1,0 +1,132 @@
+{
+  "analyzer": {
+    "time": {
+      "durationMinSec": "{mins}м {secs}с",
+      "durationSec": "{secs}с"
+    },
+    "slots": {
+      "weapon": "Оружие",
+      "vitality": "Живучесть",
+      "spirit": "Мистика"
+    },
+    "playerPerformance": {
+      "economy": "Экономика",
+      "combat": "Бой",
+      "objectives": "Объективы",
+      "survival": "Выживаемость"
+    },
+    "threatProfile": {
+      "critShots": "Критические выстрелы",
+      "primaryWeapon": "Основное оружие",
+      "melee": "Ближний бой",
+      "slotFallback": "Слот #{slot}"
+    },
+    "buildEvaluator": {
+      "strongOffMeta": "Сильный офф-мета слот под этот билд",
+      "strongSlot": "Сильный слот под этот билд",
+      "rareItem": "Редкий предмет на герое ({pct}% пик)",
+      "weakWr": "Слабый винрейт ({wr}%)",
+      "replaceCoreOrCounter": "Лучше заменить на кор или контр",
+      "goodChoice": "Хороший выбор под этот матч",
+      "shouldUpgrade": "Стоило догрейдить -> {target}",
+      "situationalCounter": "Оправданный ситуативный контр-слот",
+      "t1InLate": "T1 слот остался до лейта",
+      "weakenedSynergy": "Ослаблял синергию и баланс билда"
+    },
+    "interactions": {
+      "corruptedItem": "Осквернил {name}",
+      "receivedItem": "Получил {name}",
+      "boughtItem": "Купил {name}",
+      "soldItem": "Продал {name}",
+      "abilityFallback": "Способность #{id}",
+      "unlockedAbility": "Открыл {name}",
+      "upgradedAbility": "Улучшил {name} (ур. {level})",
+      "killedHero": "Убил {hero}",
+      "destroyedObjective": "Уничтожен {name}",
+      "stolenRejuvenator": "Украден Rejuvenator (Mid-Boss)",
+      "claimedMidBoss": "Забран Mid-Boss и Rejuvenator"
+    },
+    "offMeta": {
+      "meleeDetailShare": "Ближний бой на {hero} ({pct}% урона с руки)",
+      "meleeDetailCount": "Ближний бой на {hero} ({count} melee-слот) | Ближний бой на {hero} ({count} melee-слота) | Ближний бой на {hero} ({count} melee-слотов)",
+      "metaSuffix": " при мете {pct}%",
+      "slotDetail": "{label} на {hero} ({pct}% душ в {slot}{metaSuffix})",
+      "gunLabel": "Ган-билд",
+      "spiritLabel": "Спирит-билд",
+      "tankLabel": "Танк-билд",
+      "chefLabel": "Шеф-повар",
+      "experimentLabel": "Эксперимент"
+    },
+    "purchaseOrder": {
+      "tempDefault": "Сильный 800-слот на старт линии (продать позже)",
+      "tempAntiHeal": "Ранний антихил против сустейна на линии",
+      "tempSpiritDef": "Защита на линии против {pct}% Spirit-хараса",
+      "tempBulletDef": "Защита на линии против {pct}% Bullet-давления",
+      "tempMeleeDef": "Против агрессивного ближнего боя на линии",
+      "tempSustain": "Сустейн на линии в первые 8 минут (продать позже)",
+      "tempAntiCc": "Снижает контроль врагов на линии",
+      "bridgeReason": "Старт за {cost} -> апгрейд в {target}",
+      "coreFallback": "Ключевой слот билда",
+      "upgradeFrom": "Апгрейд из {names}{suffix}",
+      "replaceTemp": "{reason} (вместо {temp}, возврат {refund})"
+    },
+    "itemReasons": {
+      "bulletShred": "Пробивает Bullet-броню ({count} сл.)",
+      "spiritShred": "Снижает Spirit-броню ({count} сл.)",
+      "antiHeal": "Против хила ({hpm}/мин)",
+      "spiritDef": "Против {pct}% Spirit-урона",
+      "bulletDef": "Против {pct}% Bullet-урона",
+      "meleeDef": "Против {pct}% Melee-урона",
+      "antiCc": "Против контроля ({cc} с)",
+      "antiMobility": "Контрит мобильность ({count} цель) | Контрит мобильность ({count} цели) | Контрит мобильность ({count} целей)",
+      "wpaClean": "чистый вклад",
+      "wpaBehind": "при отставании",
+      "wpaAhead": "при преимуществе",
+      "strongVsEnemy": "Сильно против {hero} (+{lift}% WR)",
+      "vsDraft": "+{lift}% WR против пика",
+      "flowWrDelta": "+{delta}% к винрейту",
+      "spike4800": "Закрывает спайк 4.8k ({slot}: +{bonus}{unit})",
+      "coreBranch": "Ключевой слот ветки \"{slot}\"",
+      "boostBranch": "Усиливает ветку \"{slot}\""
+    },
+    "coaching": {
+      "opponentFallback": "Противник",
+      "sourceLane": "Волны крипов",
+      "sourceNeutrals": "Нейтралы",
+      "sourceObjectives": "Объективы",
+      "sourceBreakables": "Ящики и урна",
+      "sourceDeathLoss": "Потери на смертях",
+      "econAvg": "Средний темп экономики: {spm} душ/мин.",
+      "econStrong": "Сильный темп фарма: {spm} душ/мин (+{delta} к среднему на ранге).",
+      "econBehind": "Темп фарма отстаёт на {delta} душ/мин от среднего на ранге ({bench}/мин).",
+      "econOnPar": "Темп фарма на уровне ранга ({spm} душ/мин).",
+      "abilitiesBrawl": "В режиме Street Brawl очки способностей выдаются блоками - оцениваем только Imbue и трату AP.",
+      "abilitiesNoT3": "Ни одна способность не доведена до T3 за матч; порядок открытия зафиксирован.",
+      "abilitiesNoData": "Нет данных о порядке прокачки способностей в этом матче.",
+      "abilitiesMaxedPlain": "Первой до T3 прокачана \"{name}\".",
+      "abilitiesMaxedOptimal": "Оптимальный первый макс: {name} ({wr}% WR на ранге).",
+      "abilitiesMaxedViable": "Рабочий первый макс: \"{name}\" ({wr}% WR на уровне меты).",
+      "abilitiesMaxedSuboptimal": "Первой замакшена \"{name}\"{choiceWr}, тогда как \"{best}\" показывает {bestWr}% WR.",
+      "posMidBossDeaths": "{count} смерть пришлась на окно вражеского Mid Boss ({total} всего, {pct}% матча в таверне). | {count} смерти пришлись на окно вражеского Mid Boss ({total} всего, {pct}% матча в таверне). | {count} смертей пришлось на окно вражеского Mid Boss ({total} всего, {pct}% матча в таверне).",
+      "posBurstDeaths": "{burst} из {total} смерти быстрее {ttk} с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость. | {burst} из {total} смертей быстрее {ttk} с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость. | {burst} из {total} смертей быстрее {ttk} с (мгновенный фокус). Позиционирование и защитный слот критически повысят выживаемость.",
+      "posTtkPart": ", средний TTK {ttk} с",
+      "posGoodSurvival": "Хорошая выживаемость: {count} смерть{ttkPart}. | Хорошая выживаемость: {count} смерти{ttkPart}. | Хорошая выживаемость: {count} смертей{ttkPart}.",
+      "posEnemyHalfPart": ", из них {count} на вражеской половине",
+      "posStandardSurvival": "{count} смерть ({pct}% матча в таверне{enemyHalfPart}). | {count} смерти ({pct}% матча в таверне{enemyHalfPart}). | {count} смертей ({pct}% матча в таверне{enemyHalfPart}).",
+      "combatLowObj": "Низкое давление на объекты ({boss} против нормы {bench}), при {share}% командного урона по героям.",
+      "combatStrong": "Сильная боевая реализация: {share}% урона команды, {kp}% участия в киллах, точность в топ-{topPct}% ранга.",
+      "combatObjPart": ", {boss} урона по объективам",
+      "combatStandard": "Боевой вклад: {share}% урона команды, {kp}% участия в киллах{objPart}.",
+      "laningSwapSuffix": " (учтён свап линии)",
+      "laningMatchupNote": " (ожидание 2v2 матчапа {diff})",
+      "laningDiffText": " ({diff} душ к 9:00)",
+      "laningWon": "Уверенная линия{diff}{matchup}{swap}. Темп позволяет диктовать ранние ротации.",
+      "laningLost": "Сложная стадия линии{diff}{deaths}{swap}. Важно снизить риск на волнах и защитить Guardian.",
+      "laningEvenPct": "Ровная линия к 9:00 ({pct}% от нормы душ с волн на ранге){swap}.",
+      "laningEven": "Ровная линия к 9:00{swap}.",
+      "laneGeneric": "Линия",
+      "laningBrawlSummary": "В Street Brawl нет классической лайн-фазы.",
+      "laningShortMatchSummary": "Матч завершился раньше 9-й минуты - оценка лайн-фазы не применяется."
+    }
+  }
+}

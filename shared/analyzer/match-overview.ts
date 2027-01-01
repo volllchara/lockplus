@@ -14,8 +14,8 @@ import type {
   TeamOverviewTotals,
 } from '../types/deadlock'
 import { LANE_PHASE_CUTOFF_S, MID_PHASE_CUTOFF_S } from '../constants/analysis-thresholds'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { projectWorldToMinimapNorm, resolveMapRadius } from '../utils/map'
-import { formatCountRu } from '../utils/pluralize'
 import { extractPlayerGoldSources, overlapsEnemyMidBossKill } from './coaching'
 import { computeEffectiveLaneMap, interpolateSnapshotAtTime, resolveGuardianOutcome } from './coaching-laning'
 import { computeMatchPlayerRatings, computePlayerHardCcSecondsMap } from './match-ratings'
@@ -149,7 +149,9 @@ function buildTimelineEvents(match: NormalizedMatch, isBrawlMode: boolean): Matc
       team: beneficiary,
       kind: isSteal ? 'rejuvenator_steal' : 'mid_boss',
       label: isSteal
-        ? `Кража Rejuvenator (${formatTeamLabel(beneficiary)})`
+        ? translateAnalyzer('matchOverview.rejuvenatorSteal', {
+            team: formatTeamLabel(beneficiary),
+          })
         : `Mid-Boss (${formatTeamLabel(beneficiary)})`,
     })
   }
@@ -233,8 +235,11 @@ function classifyMatchScenario(
   if ((losingPeak >= 5000 && losingPeakShare >= 0.045) || losingPeak >= 12000) {
     return {
       scenario: 'comeback',
-      scenarioLabel: 'Камбэк / упущенное преимущество',
-      scenarioDetail: `${formatTeamLabel(losingTeam)} вела до +${losingPeak.toLocaleString('ru-RU')} душ, но упустила контроль карты.`,
+      scenarioLabel: translateAnalyzer('matchOverview.scenarioComebackLabel'),
+      scenarioDetail: translateAnalyzer('matchOverview.scenarioComebackDetail', {
+        team: formatTeamLabel(losingTeam),
+        souls: formatSharedNumber(losingPeak),
+      }),
       peakLeadTeam0,
       peakLeadTeam1,
     }
@@ -242,8 +247,8 @@ function classifyMatchScenario(
   if (maxAbsBefore20m <= 5000 && (timeline.at(-1)?.timeS ?? 0) >= MID_PHASE_CUTOFF_S) {
     return {
       scenario: 'close_late',
-      scenarioLabel: 'Равная игра до лейта',
-      scenarioDetail: 'Разрыв держался в пределах 5 000 душ до 20-й минуты - исход решили поздние тимфайты и объекты.',
+      scenarioLabel: translateAnalyzer('matchOverview.scenarioCloseLabel'),
+      scenarioDetail: translateAnalyzer('matchOverview.scenarioCloseDetail'),
       peakLeadTeam0,
       peakLeadTeam1,
     }
@@ -251,16 +256,21 @@ function classifyMatchScenario(
   if (winnerLeadAt9m >= 2200) {
     return {
       scenario: 'snowball',
-      scenarioLabel: 'Сноуболл с ранней игры',
-      scenarioDetail: `${formatTeamLabel(winningTeam)} захватила темп уже к 9:00 (+${Math.round(winnerLeadAt9m).toLocaleString('ru-RU')} душ) и довела преимущество до победы.`,
+      scenarioLabel: translateAnalyzer('matchOverview.scenarioSnowballLabel'),
+      scenarioDetail: translateAnalyzer('matchOverview.scenarioSnowballDetail', {
+        team: formatTeamLabel(winningTeam),
+        souls: formatSharedNumber(Math.round(winnerLeadAt9m)),
+      }),
       peakLeadTeam0,
       peakLeadTeam1,
     }
   }
   return {
     scenario: 'close_late',
-    scenarioLabel: 'Постепенный перехват темпа',
-    scenarioDetail: `${formatTeamLabel(winningTeam)} нарастила перевес в мидгейме и закрепила его за счет макро-контроля.`,
+    scenarioLabel: translateAnalyzer('matchOverview.scenarioMidgameLabel'),
+    scenarioDetail: translateAnalyzer('matchOverview.scenarioMidgameDetail', {
+      team: formatTeamLabel(winningTeam),
+    }),
     peakLeadTeam0,
     peakLeadTeam1,
   }
@@ -353,14 +363,24 @@ function findTurningPoint(
 
   const windowEvents = events
     .filter(e => e.timeS >= bestStart.timeS - 15 && e.timeS <= bestEnd.timeS + 15)
-    .map(e => `${e.label} (${e.minute}м)`)
+    .map(e => translateAnalyzer('matchOverview.eventAtMin', { label: e.label, minute: e.minute }))
 
   const losingTeam: 0 | 1 = match.winningTeam === 0
     ? 1
     : 0
   const losingDeathsInWindow = countTeamDeathsInWindow(match.players, losingTeam, bestStart.timeS, bestEnd.timeS)
-  if (losingDeathsInWindow >= 3)
-    windowEvents.unshift(`${formatCountRu(losingDeathsInWindow, 'смерть', 'смерти', 'смертей')} у ${formatTeamLabel(losingTeam)}`)
+  if (losingDeathsInWindow >= 3) {
+    windowEvents.unshift(
+      translateAnalyzer(
+        'matchOverview.deathsInWindow',
+        {
+          count: formatSharedNumber(losingDeathsInWindow),
+          team: formatTeamLabel(losingTeam),
+        },
+        losingDeathsInWindow,
+      ),
+    )
+  }
 
   return {
     startMinute: bestStart.minute,
@@ -369,7 +389,12 @@ function findTurningPoint(
     endTimeS: bestEnd.timeS,
     swingSouls: Math.round(bestSwing),
     winningTeam: match.winningTeam,
-    summary: `Перелом на ${bestStart.minute}-${bestEnd.minute} мин: рывок +${Math.round(bestSwing).toLocaleString('ru-RU')} душ в пользу ${formatTeamLabel(match.winningTeam)}.`,
+    summary: translateAnalyzer('matchOverview.turningPointSummary', {
+      start: bestStart.minute,
+      end: bestEnd.minute,
+      souls: formatSharedNumber(Math.round(bestSwing)),
+      team: formatTeamLabel(match.winningTeam),
+    }),
     events: windowEvents.slice(0, 4),
   }
 }
@@ -486,7 +511,7 @@ function buildSingleLaneSummary(
 
   return {
     laneIndex,
-    laneName: catalog.lanes?.[laneIndex]?.name ?? `Линия #${laneIndex}`,
+    laneName: catalog.lanes?.[laneIndex]?.name ?? translateAnalyzer('matchOverview.laneFallback', { lane: laneIndex }),
     team0Heroes: group.team0.map(mapHero),
     team1Heroes: group.team1.map(mapHero),
     team0NetWorthAt9m: s0.netWorth,
@@ -567,7 +592,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
   const rows: TeamGoldSourceRow[] = [
     {
       key: 'lane',
-      label: 'Волны крипов и орбы',
+      label: translateAnalyzer('matchOverview.goldLaneCreeps'),
       team0Value: t0.lane,
       team1Value: t1.lane,
       diff: t0.lane - t1.lane,
@@ -575,7 +600,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
     },
     {
       key: 'neutrals',
-      label: 'Нейтральные лагеря',
+      label: translateAnalyzer('matchOverview.goldNeutrals'),
       team0Value: t0.neutrals,
       team1Value: t1.neutrals,
       diff: t0.neutrals - t1.neutrals,
@@ -583,7 +608,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
     },
     {
       key: 'kills',
-      label: 'Киллы и ассисты',
+      label: translateAnalyzer('matchOverview.goldKillsAssists'),
       team0Value: t0.kills,
       team1Value: t1.kills,
       diff: t0.kills - t1.kills,
@@ -591,7 +616,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
     },
     {
       key: 'objectives',
-      label: 'Объективы',
+      label: translateAnalyzer('matchOverview.goldObjectives'),
       team0Value: t0.objectives,
       team1Value: t1.objectives,
       diff: t0.objectives - t1.objectives,
@@ -599,7 +624,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
     },
     {
       key: 'breakables',
-      label: 'Ящики и урна',
+      label: translateAnalyzer('matchOverview.goldBreakablesUrn'),
       team0Value: t0.breakables,
       team1Value: t1.breakables,
       diff: t0.breakables - t1.breakables,
@@ -607,7 +632,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
     },
     {
       key: 'deathLoss',
-      label: 'Потери душ на смертях',
+      label: translateAnalyzer('matchOverview.goldDeathLoss'),
       team0Value: t0.deathLoss,
       team1Value: t1.deathLoss,
       diff: t1.deathLoss - t0.deathLoss,
@@ -615,7 +640,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
     },
     {
       key: 'denies',
-      label: 'Денаи орбов',
+      label: translateAnalyzer('matchOverview.goldDenies'),
       team0Value: t0.denies,
       team1Value: t1.denies,
       diff: t0.denies - t1.denies,
@@ -625,7 +650,7 @@ function buildGoldSourcesComparison(match: NormalizedMatch, isBrawlMode: boolean
   if (!isBrawlMode) {
     rows.push({
       key: 'buffs',
-      label: 'Баффы со статуй',
+      label: translateAnalyzer('matchOverview.goldStatueBuffs'),
       team0Value: t0.buffs,
       team1Value: t1.buffs,
       diff: t0.buffs - t1.buffs,

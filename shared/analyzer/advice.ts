@@ -27,12 +27,12 @@ import {
   PARRY_MISS_WARN_COUNT,
   UNSPENT_AP_WARN,
 } from '../constants/analysis-thresholds'
+import { formatSharedNumber, translateAnalyzer } from '../i18n'
 import { clamp } from '../utils/math'
-import { formatCountRu, pluralizeRu } from '../utils/pluralize'
 import { formatMinSec } from '../utils/time'
 import { getItemTags } from './item-tags'
 import { COUNTER_INDEX, SLOT_TYPES } from './optimizer'
-import { SLOT_LABELS_RU as SLOT_LABEL_RU } from './player-helpers'
+import { getSlotLabel } from './player-helpers'
 
 interface RankedAdviceCandidate extends CoachingActionItem {
   rankScore: number
@@ -126,8 +126,17 @@ function buildSpike4800Insight(ctx: BuildInsightContext): BuildInsight | null {
       severity: 'high',
       category: 'investment',
       iconKey: first,
-      title: `Не хватило ${missing.toLocaleString('ru-RU')} до спайка 4.8k (${SLOT_LABEL_RU[first]})`,
-      detail: `У тебя ${act.souls.toLocaleString('ru-RU')} (+${act.bonusValue}${act.bonusUnit}). Спайк 4 800 дал бы +${act.spike4800Bonus}${act.bonusUnit} (+${gain}${act.bonusUnit}).`,
+      title: translateAnalyzer('advice.insights.spikeSingleTitle', {
+        missing: formatSharedNumber(missing),
+        slot: getSlotLabel(first),
+      }),
+      detail: translateAnalyzer('advice.insights.spikeSingleDetail', {
+        souls: formatSharedNumber(act.souls),
+        bonus: act.bonusValue,
+        unit: act.bonusUnit,
+        spike: act.spike4800Bonus,
+        gain,
+      }),
       suggestedItems: ctx.recommendedBuild
         .filter(r => r.item.slotType === first && !r.wasBought)
         .map(r => r.item)
@@ -135,12 +144,17 @@ function buildSpike4800Insight(ctx: BuildInsightContext): BuildInsight | null {
     }
   }
 
-  const slotNames = missedSlots.map(s => SLOT_LABEL_RU[s]).join(' и ')
+  const slotNames = missedSlots.map(s => getSlotLabel(s)).join(translateAnalyzer('advice.insights.spikeJoiner'))
   const details = missedSlots.map((slot) => {
     const act = ctx.investments.actual[slot]
     const missing = INVESTMENT_SPIKE_4800 - act.souls
     const gain = Math.max(0, act.spike4800Bonus - act.bonusValue)
-    return `${SLOT_LABEL_RU[slot]}: не хватило ${missing.toLocaleString('ru-RU')} (+${gain}${act.bonusUnit})`
+    return translateAnalyzer('advice.insights.spikeMultiPart', {
+      slot: getSlotLabel(slot),
+      missing: formatSharedNumber(missing),
+      gain,
+      unit: act.bonusUnit,
+    })
   })
   const missedSet = new Set(missedSlots)
   return {
@@ -148,8 +162,10 @@ function buildSpike4800Insight(ctx: BuildInsightContext): BuildInsight | null {
     severity: 'high',
     category: 'investment',
     iconKey: first,
-    title: `Не закрыты спайки 4.8k: ${slotNames}`,
-    detail: `${details.join('; ')}. Добрав 1-2 недорогих слота до 4 800, ты получил бы резкий скачок статов.`,
+    title: translateAnalyzer('advice.insights.spikeMultiTitle', { slots: slotNames }),
+    detail: translateAnalyzer('advice.insights.spikeMultiDetail', {
+      details: details.join('; '),
+    }),
     suggestedItems: ctx.recommendedBuild
       .filter(r => missedSet.has(r.item.slotType) && !r.wasBought)
       .map(r => r.item)
@@ -175,8 +191,11 @@ function buildFocusBehindInsight(ctx: BuildInsightContext): BuildInsight | null 
     iconKey: dominantTag === 'spirit_defense'
       ? 'spiritResist'
       : 'bulletResist',
-    title: `Под фокусом (${threat.context.focusPressure}x) при отставании ${threat.context.netWorthDiffPct}%`,
-    detail: 'Враги фокусили тебя чаще команды. В такой экономике дешёвый защитный слот даёт больше ценности, чем жадный T4.',
+    title: translateAnalyzer('advice.insights.focusBehindTitle', {
+      pressure: threat.context.focusPressure,
+      diff: threat.context.netWorthDiffPct,
+    }),
+    detail: translateAnalyzer('advice.insights.focusBehindDetail'),
     suggestedItems: pickSuggestedItemsForTag(ctx, dominantTag),
   }
 }
@@ -199,8 +218,18 @@ function buildPrimaryInvestmentGapInsight(ctx: BuildInsightContext): BuildInsigh
     severity: 'medium',
     category: 'investment',
     iconKey: dominantSlot,
-    title: `Мало вложено в "${SLOT_LABEL_RU[dominantSlot]}" на ${ctx.heroName}`,
-    detail: `У тебя ${actPrimary.souls.toLocaleString('ru-RU')} (+${actPrimary.bonusValue}${actPrimary.bonusUnit}) против ${recPrimary.souls.toLocaleString('ru-RU')} (+${recPrimary.bonusValue}${recPrimary.bonusUnit}).`,
+    title: translateAnalyzer('advice.insights.primaryGapTitle', {
+      slot: getSlotLabel(dominantSlot),
+      hero: ctx.heroName,
+    }),
+    detail: translateAnalyzer('advice.insights.primaryGapDetail', {
+      actSouls: formatSharedNumber(actPrimary.souls),
+      actBonus: actPrimary.bonusValue,
+      actUnit: actPrimary.bonusUnit,
+      recSouls: formatSharedNumber(recPrimary.souls),
+      recBonus: recPrimary.bonusValue,
+      recUnit: recPrimary.bonusUnit,
+    }),
     suggestedItems: ctx.recommendedBuild
       .filter(r => r.item.slotType === dominantSlot && !r.wasBought)
       .map(r => r.item)
@@ -214,18 +243,18 @@ const DEFENSE_INSIGHT_SPECS = {
     tag: 'spirit_defense' as TacticalTag,
     iconKey: 'spiritResist' as keyof DeadlockSemanticIcons,
     label: 'Spirit',
-    coveredTitle: 'Spirit-защита на месте',
-    coveredDamageLabel: 'Урон от способностей',
-    uncoveredDamageSuffix: 'Spirit-урона без профильного резиста',
+    coveredTitleKey: 'advice.insights.spiritCoveredTitle',
+    coveredDamageLabelKey: 'advice.insights.spiritCoveredLabel',
+    uncoveredDamageSuffixKey: 'advice.insights.spiritUncoveredSuffix',
   },
   bullet: {
     id: 'bullet-defense',
     tag: 'bullet_defense' as TacticalTag,
     iconKey: 'bulletResist' as keyof DeadlockSemanticIcons,
     label: 'Bullet',
-    coveredTitle: 'Пулевая защита на месте',
-    coveredDamageLabel: 'Пулевой урон',
-    uncoveredDamageSuffix: 'пулевого урона без брони',
+    coveredTitleKey: 'advice.insights.bulletCoveredTitle',
+    coveredDamageLabelKey: 'advice.insights.bulletCoveredLabel',
+    uncoveredDamageSuffixKey: 'advice.insights.bulletUncoveredSuffix',
   },
 } as const
 
@@ -254,11 +283,17 @@ function buildSingleDefenseInsight(
     category: 'defense',
     iconKey: spec.iconKey,
     title: covered
-      ? spec.coveredTitle
-      : `${pct}% входящего урона - ${spec.label}`,
+      ? translateAnalyzer(spec.coveredTitleKey)
+      : translateAnalyzer('advice.insights.defenseUncoveredTitle', { pct, label: spec.label }),
     detail: covered
-      ? `${spec.coveredDamageLabel} (${pct}%) закрыт защитным слотом.`
-      : `Получено ${dmg.toLocaleString('ru-RU')} ${spec.uncoveredDamageSuffix}.`,
+      ? translateAnalyzer('advice.insights.defenseCoveredDetail', {
+          label: translateAnalyzer(spec.coveredDamageLabelKey),
+          pct,
+        })
+      : translateAnalyzer('advice.insights.defenseUncoveredDetail', {
+          dmg: formatSharedNumber(dmg),
+          suffix: translateAnalyzer(spec.uncoveredDamageSuffixKey),
+        }),
     suggestedItems: covered
       ? []
       : pickSuggestedItemsForTag(ctx, spec.tag),
@@ -279,8 +314,10 @@ function buildIncomingDefenseInsight(ctx: BuildInsightContext): BuildInsight | n
         severity: 'medium',
         category: 'defense',
         iconKey: 'vitality',
-        title: `Смешанный урон (${bulletPct}% Bullet / ${spiritPct}% Spirit) без резистов`,
-        detail: `Получено ${total.toLocaleString('ru-RU')} урона без профильного защитного слота. Универсальный резист или барьер заметно поднимет эффективное HP (EHP).`,
+        title: translateAnalyzer('advice.insights.hybridDefenseTitle', { bullet: bulletPct, spirit: spiritPct }),
+        detail: translateAnalyzer('advice.insights.hybridDefenseDetail', {
+          total: formatSharedNumber(total),
+        }),
         suggestedItems: pickSuggestedItemsForTag(ctx, targetTag),
       }
     }
@@ -309,8 +346,12 @@ function buildAntiHealInsight(ctx: BuildInsightContext): BuildInsight | null {
       severity: 'medium',
       category: 'counter',
       iconKey: 'antiHeal',
-      title: `Антихил куплен поздно (${formatMinSec(earliestBuyS)})`,
-      detail: `Враги хилили ${threat.enemyHealingPerMin.toLocaleString('ru-RU')} HP/мин весь мидгейм. Против такого пика антихил стоит забирать до 16-18 мин.`,
+      title: translateAnalyzer('advice.insights.antiHealLateTitle', {
+        time: formatMinSec(earliestBuyS),
+      }),
+      detail: translateAnalyzer('advice.insights.antiHealLateDetail', {
+        hpm: formatSharedNumber(threat.enemyHealingPerMin),
+      }),
       suggestedItems: [],
     }
   }
@@ -323,15 +364,23 @@ function buildAntiHealInsight(ctx: BuildInsightContext): BuildInsight | null {
     category: 'counter',
     iconKey: 'antiHeal',
     title: covered
-      ? 'Антихил на месте'
+      ? translateAnalyzer('advice.insights.antiHealCoveredTitle')
       : hadEarlier
-        ? 'Антихил был в мидгейме, но продан к лейту'
-        : `Нужен антихил (${threat.enemyHealingPerMin.toLocaleString('ru-RU')} HP/мин)`,
+        ? translateAnalyzer('advice.insights.antiHealSoldTitle')
+        : translateAnalyzer('advice.insights.antiHealNeedTitle', {
+            hpm: formatSharedNumber(threat.enemyHealingPerMin),
+          }),
     detail: covered
-      ? `Враги хилили ~${threat.enemyHealingPerMin.toLocaleString('ru-RU')} HP/мин - антихил окупился.`
+      ? translateAnalyzer('advice.insights.antiHealCoveredDetail', {
+          hpm: formatSharedNumber(threat.enemyHealingPerMin),
+        })
       : hadEarlier
-        ? `Ты брал антихил по ходу матча, но против ${threat.enemyHealingPerMin.toLocaleString('ru-RU')} HP/мин его стоило оставить в финальном слоте.`
-        : `Вражеская команда нахилила ${threat.enemyHealingTotal.toLocaleString('ru-RU')} HP.`,
+        ? translateAnalyzer('advice.insights.antiHealSoldDetail', {
+            hpm: formatSharedNumber(threat.enemyHealingPerMin),
+          })
+        : translateAnalyzer('advice.insights.antiHealNeedDetail', {
+            total: formatSharedNumber(threat.enemyHealingTotal),
+          }),
     suggestedItems: covered
       ? []
       : pickSuggestedItemsForTag(ctx, 'anti_heal'),
@@ -348,7 +397,7 @@ function buildAntiCcInsight(ctx: BuildInsightContext): BuildInsight | null {
   const boughtVeryLate = covered && threat.severities.ccThreat === 'high' && durationS >= 1500 && earliestBuyS >= 1500
   const topCcText = threat.enemyCcSeconds.topTypes
     .slice(0, 2)
-    .map(t => `${t.label}: ${t.seconds} с`)
+    .map(t => translateAnalyzer('advice.insights.ccTypeItem', { label: t.label, seconds: t.seconds }))
     .join(', ')
 
   if (boughtVeryLate) {
@@ -357,8 +406,13 @@ function buildAntiCcInsight(ctx: BuildInsightContext): BuildInsight | null {
       severity: 'medium',
       category: 'counter',
       iconKey: 'stun',
-      title: `Защита от контроля куплена поздно (${formatMinSec(earliestBuyS)})`,
-      detail: `Накоплено ${threat.enemyCcSeconds.hardCc} с жёсткого контроля (${topCcText || 'CC'}). Стоило закрывать анти-CC слот раньше в мидгейме.`,
+      title: translateAnalyzer('advice.insights.antiCcLateTitle', {
+        time: formatMinSec(earliestBuyS),
+      }),
+      detail: translateAnalyzer('advice.insights.antiCcLateDetail', {
+        cc: threat.enemyCcSeconds.hardCc,
+        types: topCcText || 'CC',
+      }),
       suggestedItems: [],
     }
   }
@@ -369,11 +423,15 @@ function buildAntiCcInsight(ctx: BuildInsightContext): BuildInsight | null {
     category: 'counter',
     iconKey: 'stun',
     title: covered
-      ? 'Защита от контроля на месте'
-      : `${threat.enemyCcSeconds.hardCc} с в жёстком контроле`,
+      ? translateAnalyzer('advice.insights.antiCcCoveredTitle')
+      : translateAnalyzer('advice.insights.antiCcNeedTitle', { cc: threat.enemyCcSeconds.hardCc }),
     detail: covered
-      ? `Контроль (${topCcText || `${threat.enemyCcSeconds.hardCc} с`}) закрыт защитным слотом.`
-      : `Основной контроль: ${topCcText || 'оглушения и сайленс'}. Нужно снятие или иммунитет к CC.`,
+      ? translateAnalyzer('advice.insights.antiCcCoveredDetail', {
+          types: topCcText || translateAnalyzer('advice.insights.antiCcSecondsFallback', { cc: threat.enemyCcSeconds.hardCc }),
+        })
+      : translateAnalyzer('advice.insights.antiCcNeedDetail', {
+          types: topCcText || translateAnalyzer('advice.insights.antiCcFallbackTypes'),
+        }),
     suggestedItems: covered
       ? []
       : pickSuggestedItemsForTag(ctx, 'anti_cc'),
@@ -396,8 +454,14 @@ function buildAntiMobilityInsight(ctx: BuildInsightContext): BuildInsight | null
     severity: 'medium',
     category: 'counter',
     iconKey: 'knockdown',
-    title: `Нет анти-мобильности против ${formatCountRu(threat.enemyMobilityThreats, 'мобильной цели', 'мобильных целей', 'мобильных целей')}`,
-    detail: 'У врагов много мобильных/летающих или ченнелинг-героев. Слот с Knockdown / Slowing Hex срывает ключевые ульты и ротации.',
+    title: translateAnalyzer(
+      'advice.insights.antiMobilityTitle',
+      {
+        count: formatSharedNumber(threat.enemyMobilityThreats),
+      },
+      threat.enemyMobilityThreats,
+    ),
+    detail: translateAnalyzer('advice.insights.antiMobilityDetail'),
     suggestedItems: suggested,
   }
 }
@@ -416,8 +480,10 @@ function buildMeleeDefenseInsight(ctx: BuildInsightContext): BuildInsight | null
       : 'medium',
     category: 'defense',
     iconKey: 'meleeDamage',
-    title: `Высокий входящий Melee-урон (${threat.incomingDamage.meleePct}%)`,
-    detail: `Получено ${threat.incomingDamage.melee.toLocaleString('ru-RU')} урона ближнего боя. Профильный анти-мили слот и тайминг парирования сильно снижают давление.`,
+    title: translateAnalyzer('advice.insights.meleeDefenseTitle', { pct: threat.incomingDamage.meleePct }),
+    detail: translateAnalyzer('advice.insights.meleeDefenseDetail', {
+      dmg: formatSharedNumber(threat.incomingDamage.melee),
+    }),
     suggestedItems: pickSuggestedItemsForTag(ctx, 'melee_defense'),
   }
 }
@@ -452,7 +518,7 @@ function buildArmorShredInsight(ctx: BuildInsightContext): BuildInsight | null {
     = (shredTag === 'bullet_shred' && threat.context.allyDamageSplit.skewedType === 'bullet')
       || (shredTag === 'spirit_shred' && threat.context.allyDamageSplit.skewedType === 'spirit')
   const allySkewNote = isAllySkewed
-    ? ' Союзники тоже бьют этим типом урона, поэтому враги массово собрали резисты.'
+    ? translateAnalyzer('advice.insights.armorShredAllyNote')
     : ''
 
   return {
@@ -463,11 +529,13 @@ function buildArmorShredInsight(ctx: BuildInsightContext): BuildInsight | null {
       ? 'spiritDamage'
       : 'bulletDamage',
     title: covered
-      ? 'Пробитие брони на месте'
-      : `У врагов ${formatCountRu(count, 'слот', 'слота', 'слотов')} защиты от твоего урона`,
+      ? translateAnalyzer('advice.insights.armorShredCoveredTitle')
+      : translateAnalyzer('advice.insights.armorShredNeedTitle', {
+          count: formatSharedNumber(count),
+        }, count),
     detail: covered
-      ? `Пробитие сохранило урон против ${count} ${pluralizeRu(count, 'слота', 'слотов', 'слотов')} брони.`
-      : `Стоило добавить слот пробития резистов.${allySkewNote}`,
+      ? translateAnalyzer('advice.insights.armorShredCoveredDetail', { count }, count)
+      : translateAnalyzer('advice.insights.armorShredNeedDetail', { allyNote: allySkewNote }),
     suggestedItems: covered
       ? []
       : pickSuggestedItemsForTag(ctx, shredTag),
@@ -503,8 +571,8 @@ export function buildMatchInsights(params: BuildInsightContext): BuildInsight[] 
       severity: 'low',
       category: 'summary',
       iconKey: 'weapon',
-      title: 'Ровный матч без перекосов',
-      detail: 'Оптимально держаться кор-билда и закрывать пороги инвестов 4.8k / 16k+.',
+      title: translateAnalyzer('advice.insights.balancedTitle'),
+      detail: translateAnalyzer('advice.insights.balancedDetail'),
       suggestedItems: params.recommendedBuild
         .filter(r => !r.wasBought)
         .map(r => r.item)
@@ -520,30 +588,36 @@ export function buildMatchInsights(params: BuildInsightContext): BuildInsight[] 
 
 function makeHabitBadge(isRecurring: boolean, matchesPlayed: number): CoachingHabitContext {
   return isRecurring
-    ? { kind: 'recurring', label: `Системно (${matchesPlayed} игр)` }
-    : { kind: 'isolated', label: 'Разовый сбой' }
+    ? {
+        kind: 'recurring',
+        label: translateAnalyzer('advice.actions.habitRecurring', { matches: matchesPlayed }),
+      }
+    : {
+        kind: 'isolated',
+        label: translateAnalyzer('advice.actions.habitIsolated'),
+      }
 }
 
 function formatSignedLaneDiff(laneDiffAt9m: number | null): string {
   if (laneDiffAt9m === null)
-    return 'Просадка по темпу'
+    return translateAnalyzer('advice.actions.laneDiffFallback')
   const sign = laneDiffAt9m >= 0
     ? '+'
     : ''
-  return `${sign}${laneDiffAt9m.toLocaleString('ru-RU')} душ к 9:00`
+  return translateAnalyzer('advice.actions.laneDiffSigned', { diff: `${sign}${formatSharedNumber(laneDiffAt9m)}` })
 }
 
 function describeLanePressure(threat: ThreatProfile): string {
   const lt = threat.context.laneThreat
   if (lt.hasHighSustain)
-    return 'сустейн врага (ранний антихил окупается до 8:00)'
+    return translateAnalyzer('advice.actions.lanePressureSustain')
   if (lt.meleePct >= 22)
-    return `ближний бой (${lt.meleePct}% Melee - дистанция и парирование)`
+    return translateAnalyzer('advice.actions.lanePressureMelee', { pct: lt.meleePct })
   if (lt.spiritPct >= 52)
-    return `${lt.spiritPct}% Spirit-хараса (ранний Spirit-резист или барьер)`
+    return translateAnalyzer('advice.actions.lanePressureSpirit', { pct: lt.spiritPct })
   if (lt.bulletPct >= 52)
-    return `${lt.bulletPct}% пулевого давления (игра от укрытий и ранний Bullet-резист)`
-  return 'размены под кулдауны и контроль волн'
+    return translateAnalyzer('advice.actions.lanePressureBullet', { pct: lt.bulletPct })
+  return translateAnalyzer('advice.actions.lanePressureDefault')
 }
 
 function collectLaningActions(
@@ -559,27 +633,29 @@ function collectLaningActions(
   if (laning.verdict === 'lost' || (laning.verdict !== 'won' && laning.earlyDeaths >= 2)) {
     const signedDiff = formatSignedLaneDiff(laning.laneDiffAt9m)
     const deathsText = laning.earlyDeaths > 0
-      ? `, ${formatCountRu(laning.earlyDeaths, 'ранняя смерть', 'ранние смерти', 'ранних смертей')}`
+      ? translateAnalyzer('advice.actions.earlyDeathsPrefix', {
+          count: formatSharedNumber(laning.earlyDeaths),
+        }, laning.earlyDeaths)
       : ''
     const oppNames = laning.laneOpponents.slice(0, 2).join(' + ')
     const oppPrefix = oppNames
-      ? `Против ${oppNames}: `
+      ? translateAnalyzer('advice.actions.laneOppPrefix', { opps: oppNames })
       : ''
     const pressureNote = describeLanePressure(threatProfile)
     const rec = boughtEarlyDefensiveT1
-      ? `Ранний защитный слот уже был куплен - против этой пары держи позицию у укрытий, учитывая ${pressureNote}.`
-      : `На этой линии ключевой фактор - ${pressureNote}. Возьми профильный защитный/сустейн T1 слот за 800 и фокусируйся на сферах.`
+      ? translateAnalyzer('advice.actions.laneRecWithT1', { pressure: pressureNote })
+      : translateAnalyzer('advice.actions.laneRecNoT1', { pressure: pressureNote })
 
     out.push({
       id: 'action-laning',
       dimension: 'laning',
       priority: 'high',
       title: oppNames
-        ? `Стабилизировать линию против ${oppNames}`
-        : 'Стабилизировать первые 9 минут на линии',
+        ? translateAnalyzer('advice.actions.laneTitleOpp', { opps: oppNames })
+        : translateAnalyzer('advice.actions.laneTitleGeneric'),
       evidence: `${oppPrefix}${signedDiff}${deathsText}.`,
       recommendation: rec,
-      impactLabel: 'Темп мидгейма',
+      impactLabel: translateAnalyzer('advice.actions.laneImpact'),
       rankScore: 86 + laning.earlyDeaths * 8,
     })
   }
@@ -601,10 +677,15 @@ function collectLaningActions(
       priority: deficit >= 1800
         ? 'high'
         : 'medium',
-      title: `Недобор душ с волн на линии (${pct}% от нормы)`,
-      evidence: `Получено ${laning.laneGoldAt9m.toLocaleString('ru-RU')} душ с крипов и сфер к 9:00 против нормы ${laning.benchLaneGoldAt9m.toLocaleString('ru-RU')}.`,
-      recommendation: 'Не пропускать волны ради неокупаемых ротаций, добивать ближней атакой под защитой и сразу подтверждать свои сферы.',
-      impactLabel: `+${deficit.toLocaleString('ru-RU')} душ к 9:00`,
+      title: translateAnalyzer('advice.actions.laneGoldTitle', { pct }),
+      evidence: translateAnalyzer('advice.actions.laneGoldEvidence', {
+        actual: formatSharedNumber(laning.laneGoldAt9m),
+        bench: formatSharedNumber(laning.benchLaneGoldAt9m),
+      }),
+      recommendation: translateAnalyzer('advice.actions.laneGoldRec'),
+      impactLabel: translateAnalyzer('advice.actions.laneGoldImpact', {
+        deficit: formatSharedNumber(deficit),
+      }),
       rankScore: 70 + clamp(deficit / 110, 0, 18),
     })
   }
@@ -612,25 +693,29 @@ function collectLaningActions(
 
 function buildFarmPaceRecommendation(economy: EconomyCoachingSection): { evidence: string, recommendation: string } {
   const severityText = economy.netWorthZScore !== null && economy.netWorthZScore <= -1.2
-    ? 'Сильное отставание'
-    : 'Заметное отставание'
+    ? translateAnalyzer('advice.actions.farmSeveritySevere')
+    : translateAnalyzer('advice.actions.farmSeverityNotable')
   const worst = economy.sourceDiagnoses?.find(d => d.diff <= -1000)
   if (!worst) {
     return {
-      evidence: `${severityText} по экономике от среднего по герою на этом ранге.`,
-      recommendation: 'Добавлять зачистку нейтралов и урны между волнами, не застревать в пустых стычках без объективов.',
+      evidence: translateAnalyzer('advice.actions.farmNoWorstEvidence', { severity: severityText }),
+      recommendation: translateAnalyzer('advice.actions.farmNoWorstRec'),
     }
   }
-  const sourceAdvice: Record<string, string> = {
-    lane: 'Просадка именно по волнам крипов - зачищать боковые линии перед ротациями и не бросать пачки под вышками.',
-    neutrals: 'Основная потеря темпа - нейтральные лагеря. Забирать ближайшие споты и синнеры в паузах между волнами.',
-    objectives: 'Отставание по душам с объективов - подключаться к сносу Walker и Guardian после выигранных разменов.',
-    breakables: 'Просадка по ящикам и урне - ломать золотые статуи по маршрутам и помогать доставлять урну.',
-    deathLoss: 'Слишком много незащищённых душ потеряно на смертях - тратить накопленные души до рискованных выходов.',
+  const sourceAdviceKeys: Record<string, string> = {
+    lane: 'advice.actions.farmSourceLane',
+    neutrals: 'advice.actions.farmSourceNeutrals',
+    objectives: 'advice.actions.farmSourceObjectives',
+    breakables: 'advice.actions.farmSourceBreakables',
+    deathLoss: 'advice.actions.farmSourceDeathLoss',
   }
   return {
-    evidence: `${severityText} по экономике; главный дефицит - "${worst.label}" (${worst.diff.toLocaleString('ru-RU')} душ к норме героя).`,
-    recommendation: sourceAdvice[worst.source] ?? 'Ускорить ротацию между волнами и нейтральными лагерями.',
+    evidence: translateAnalyzer('advice.actions.farmWorstEvidence', {
+      severity: severityText,
+      label: worst.label,
+      diff: formatSharedNumber(worst.diff),
+    }),
+    recommendation: translateAnalyzer(sourceAdviceKeys[worst.source] ?? 'advice.actions.farmSourceDefault'),
   }
 }
 
@@ -648,7 +733,9 @@ function collectUnspentGoldAction(
     return
 
   const lobbyNote = economy.lobbyAvgUnspentSouls !== null
-    ? ` при медиане лобби ${economy.lobbyAvgUnspentSouls.toLocaleString('ru-RU')}`
+    ? translateAnalyzer('advice.actions.unspentLobbyNote', {
+        median: formatSharedNumber(economy.lobbyAvgUnspentSouls),
+      })
     : ''
   out.push({
     id: 'action-unspent-gold',
@@ -656,10 +743,15 @@ function collectUnspentGoldAction(
     priority: economy.avgUnspentSouls >= 3300
       ? 'high'
       : 'medium',
-    title: `Снизить средний запас душ в кармане (${economy.avgUnspentSouls.toLocaleString('ru-RU')})`,
-    evidence: `По ходу матча в кармане в среднем лежало ${economy.avgUnspentSouls.toLocaleString('ru-RU')} душ${lobbyNote}. Такой запас задерживает пауэрспайки.`,
-    recommendation: 'Забегать в магазин перед ключевыми объективами и файтами, не держа > 2 000-2 400 душ без прямой цели на T4.',
-    impactLabel: 'Ранние пауэрспайки',
+    title: translateAnalyzer('advice.actions.unspentTitle', {
+      avg: formatSharedNumber(economy.avgUnspentSouls),
+    }),
+    evidence: translateAnalyzer('advice.actions.unspentEvidence', {
+      avg: formatSharedNumber(economy.avgUnspentSouls),
+      lobbyNote,
+    }),
+    recommendation: translateAnalyzer('advice.actions.unspentRec'),
+    impactLabel: translateAnalyzer('advice.actions.unspentImpact'),
     rankScore: 68 + clamp((economy.avgUnspentSouls - lobbyThreshold) / 60, 0, 20),
   })
 }
@@ -676,8 +768,13 @@ function collectFarmAndPhaseActions(
       ? makeHabitBadge(playerBaseline.avgNetworthPerMin < economy.benchSoulsPerMin * 0.92, playerBaseline.matchesPlayed)
       : undefined
     const farmTitle = economy.benchSoulsPerMin !== null
-      ? `Ускорить фарм (${economy.soulsPerMin.toLocaleString('ru-RU')} против ${economy.benchSoulsPerMin.toLocaleString('ru-RU')}/мин)`
-      : `Ускорить фарм (${economy.soulsPerMin.toLocaleString('ru-RU')} душ/мин)`
+      ? translateAnalyzer('advice.actions.farmTitleBench', {
+          spm: formatSharedNumber(economy.soulsPerMin),
+          bench: formatSharedNumber(economy.benchSoulsPerMin),
+        })
+      : translateAnalyzer('advice.actions.farmTitlePlain', {
+          spm: formatSharedNumber(economy.soulsPerMin),
+        })
     out.push({
       id: 'action-farm-pace',
       dimension: 'economy',
@@ -685,7 +782,7 @@ function collectFarmAndPhaseActions(
       title: farmTitle,
       evidence,
       recommendation,
-      impactLabel: '+1 слот к 20:00',
+      impactLabel: translateAnalyzer('advice.actions.farmImpact'),
       habitContext,
       rankScore: 84 + Math.abs(economy.netWorthZScore) * 10,
     })
@@ -696,10 +793,12 @@ function collectFarmAndPhaseActions(
       id: 'action-phase-dropoff',
       dimension: 'economy',
       priority: 'medium',
-      title: `Просадка темпа после линии (${economy.laneToMidDelta.toLocaleString('ru-RU')} душ к 20:00)`,
-      evidence: 'Хороший старт на линии не конвертировался в преимущество мидгейма (9-20 мин).',
-      recommendation: 'После сноса/потери Guardian сразу переходить на цикл "волна -> нейтралы -> объектив", избегая затяжных перестрелок на миде.',
-      impactLabel: 'Конверсия преимущества',
+      title: translateAnalyzer('advice.actions.phaseDropoffTitle', {
+        delta: formatSharedNumber(economy.laneToMidDelta),
+      }),
+      evidence: translateAnalyzer('advice.actions.phaseDropoffEvidence'),
+      recommendation: translateAnalyzer('advice.actions.phaseDropoffRec'),
+      impactLabel: translateAnalyzer('advice.actions.phaseDropoffImpact'),
       rankScore: 76,
     })
   }
@@ -722,10 +821,13 @@ function collectBuffAndChurnActions(
       id: 'action-permanent-buffs',
       dimension: 'economy',
       priority: 'medium',
-      title: `Собирать больше статуй и ящиков (${economy.permanentBuffsCount} против ${economy.benchPermanentBuffs})`,
-      evidence: `На твоём ранге на этом герое собирают в среднем ${economy.benchPermanentBuffs} постоянных баффов за такой матч.`,
-      recommendation: 'Ломать золотые статуи и ящики по пути между линиями и лагерями - это бесплатные статы без занятия слота.',
-      impactLabel: 'Бесплатные статы',
+      title: translateAnalyzer('advice.actions.buffsTitle', {
+        actual: economy.permanentBuffsCount,
+        bench: economy.benchPermanentBuffs,
+      }),
+      evidence: translateAnalyzer('advice.actions.buffsEvidence', { bench: economy.benchPermanentBuffs }),
+      recommendation: translateAnalyzer('advice.actions.buffsRec'),
+      impactLabel: translateAnalyzer('advice.actions.buffsImpact'),
       habitContext,
       rankScore: 65 + clamp((economy.benchPermanentBuffs - economy.permanentBuffsCount) * 2.2, 0, 14),
     })
@@ -743,10 +845,17 @@ function collectBuffAndChurnActions(
       priority: lost >= 3200
         ? 'high'
         : 'medium',
-      title: `Потеряно ${lost.toLocaleString('ru-RU')} душ на перекупке предметов`,
-      evidence: `Продано ${formatCountRu(sold, 'неапгрейднутый слот', 'неапгрейднутых слота', 'неапгрейднутых слотов')}${soldNamesNote} с возвратом 50% стоимости.`,
-      recommendation: 'Планировать ранние слоты так, чтобы они апгрейдились в мид/лейтгейм-предметы, не сжигая половину стоимости в магазине.',
-      impactLabel: `+${lost.toLocaleString('ru-RU')} душ темпа`,
+      title: translateAnalyzer('advice.actions.churnTitle', {
+        lost: formatSharedNumber(lost),
+      }),
+      evidence: translateAnalyzer('advice.actions.churnEvidence', {
+        count: formatSharedNumber(sold),
+        names: soldNamesNote,
+      }, sold),
+      recommendation: translateAnalyzer('advice.actions.churnRec'),
+      impactLabel: translateAnalyzer('advice.actions.churnImpact', {
+        lost: formatSharedNumber(lost),
+      }),
       rankScore: 71 + clamp(lost / 350, 0, 14),
     })
   }
@@ -793,10 +902,16 @@ function collectCombatActions(
       priority: combat.bossDamage < combat.benchBossDamage * 0.35
         ? 'high'
         : 'medium',
-      title: `Усилить давление на объективы (${combat.bossDamage.toLocaleString('ru-RU')} против ${combat.benchBossDamage.toLocaleString('ru-RU')})`,
-      evidence: `Доля урона по вышкам и боссам - ${combat.bossDamageSharePct}% от команды при норме героя ${combat.benchBossDamage.toLocaleString('ru-RU')}.`,
-      recommendation: 'После каждого выигранного размена сразу переключаться на Walker/Guardian, чтобы раньше открывать Flex-слоты команды.',
-      impactLabel: 'Ранние Flex-слоты',
+      title: translateAnalyzer('advice.actions.objDamageTitle', {
+        actual: formatSharedNumber(combat.bossDamage),
+        bench: formatSharedNumber(combat.benchBossDamage),
+      }),
+      evidence: translateAnalyzer('advice.actions.objDamageEvidence', {
+        share: combat.bossDamageSharePct,
+        bench: formatSharedNumber(combat.benchBossDamage),
+      }),
+      recommendation: translateAnalyzer('advice.actions.objDamageRec'),
+      impactLabel: translateAnalyzer('advice.actions.objDamageImpact'),
       habitContext,
       rankScore: 77 + clamp((1 - combat.bossDamage / combat.benchBossDamage) * 14, 0, 12),
     })
@@ -809,10 +924,13 @@ function collectCombatActions(
       id: 'action-low-combat-impact',
       dimension: 'combat',
       priority: 'medium',
-      title: `Низкое участие в файтах (${combat.killParticipationPct}% KP)`,
-      evidence: `Участие в ${combat.killParticipationPct}% убийств команды и ${combat.damageSharePct}% командного урона без компенсации пушем объектов.`,
-      recommendation: 'Следить за таймингами урны, Bridge Buffs и стягиваться по зиплайну к ключевым файтам за Walker/Mid Boss.',
-      impactLabel: 'Вклад в тимфайты',
+      title: translateAnalyzer('advice.actions.lowCombatTitle', { kp: combat.killParticipationPct }),
+      evidence: translateAnalyzer('advice.actions.lowCombatEvidence', {
+        kp: combat.killParticipationPct,
+        share: combat.damageSharePct,
+      }),
+      recommendation: translateAnalyzer('advice.actions.lowCombatRec'),
+      impactLabel: translateAnalyzer('advice.actions.lowCombatImpact'),
       rankScore: 73,
     })
   }
@@ -822,10 +940,10 @@ function collectCombatActions(
       id: 'action-gun-falloff',
       dimension: 'combat',
       priority: 'medium',
-      title: `Слишком дальняя дистанция стрельбы (${combat.maxFalloffPct}% на Max Falloff)`,
-      evidence: `${combat.maxFalloffPct}% попаданий по героям пришлись на максимальное падение урона оружия.`,
-      recommendation: 'Сокращать дистанцию до эффективной дальности оружия перед открытием огня, используя углы и зиплайн/дэш-джамп.',
-      impactLabel: '+20-35% реального DPS',
+      title: translateAnalyzer('advice.actions.falloffTitle', { pct: combat.maxFalloffPct }),
+      evidence: translateAnalyzer('advice.actions.falloffEvidence', { pct: combat.maxFalloffPct }),
+      recommendation: translateAnalyzer('advice.actions.falloffRec'),
+      impactLabel: translateAnalyzer('advice.actions.falloffImpact'),
       rankScore: 72,
     })
   }
@@ -836,10 +954,13 @@ function collectCombatActions(
       id: 'action-parry-miss',
       dimension: 'combat',
       priority: 'medium',
-      title: `Частые промахи парированием (${combat.parrySuccess} усп. / ${combat.parryMiss} пром.)`,
-      evidence: 'Неудачное парирование даёт врагу окно на бесплатный хэви-мили или фулл-комбо.',
-      recommendation: 'Нажимать парирование строго по звуку/анимации тяжёлой атаки (Heavy Melee), не байтясь на фейки и лайт-мили.',
-      impactLabel: 'Выживаемость в ближнем бою',
+      title: translateAnalyzer('advice.actions.parryMissTitle', {
+        success: combat.parrySuccess,
+        miss: combat.parryMiss,
+      }),
+      evidence: translateAnalyzer('advice.actions.parryMissEvidence'),
+      recommendation: translateAnalyzer('advice.actions.parryMissRec'),
+      impactLabel: translateAnalyzer('advice.actions.parryMissImpact'),
       rankScore: 68,
     })
   }
@@ -848,10 +969,12 @@ function collectCombatActions(
       id: 'action-parry-unused',
       dimension: 'combat',
       priority: 'medium',
-      title: `Нет парирований против ${threatProfile.incomingDamage.meleePct}% Melee-урона`,
-      evidence: `Получено ${threatProfile.incomingDamage.melee.toLocaleString('ru-RU')} урона ближнего боя при 0 попытках парирования.`,
-      recommendation: 'Против мили-героев держать кнопку парирования (F) наготове под анимацию Heavy Melee - один удачный пари даёт оглушение и разворот файта.',
-      impactLabel: 'Контроль мили-угроз',
+      title: translateAnalyzer('advice.actions.parryUnusedTitle', { pct: threatProfile.incomingDamage.meleePct }),
+      evidence: translateAnalyzer('advice.actions.parryUnusedEvidence', {
+        dmg: formatSharedNumber(threatProfile.incomingDamage.melee),
+      }),
+      recommendation: translateAnalyzer('advice.actions.parryUnusedRec'),
+      impactLabel: translateAnalyzer('advice.actions.parryUnusedImpact'),
       rankScore: 70,
     })
   }
@@ -878,10 +1001,18 @@ function collectAbilityMaxAction(
     priority: gap >= 4.0
       ? 'high'
       : 'medium',
-    title: `Максить первой "${abilities.metaBestMaxFirst.name}" (+${gap}% WR)`,
-    evidence: `"${playerChoice.name}" даёт ${playerChoice.winRatePct}% WR, а "${abilities.metaBestMaxFirst.name}" - ${abilities.metaBestMaxFirst.winRatePct}% WR.`,
-    recommendation: `Вкладывать первые очки AP в T3 "${abilities.metaBestMaxFirst.name}" для более сильного мидгейм-спайка.`,
-    impactLabel: `+${gap}% винрейт`,
+    title: translateAnalyzer('advice.actions.abilityMaxTitle', {
+      best: abilities.metaBestMaxFirst.name,
+      gap,
+    }),
+    evidence: translateAnalyzer('advice.actions.abilityMaxEvidence', {
+      player: playerChoice.name,
+      playerWr: playerChoice.winRatePct,
+      best: abilities.metaBestMaxFirst.name,
+      bestWr: abilities.metaBestMaxFirst.winRatePct,
+    }),
+    recommendation: translateAnalyzer('advice.actions.abilityMaxRec', { best: abilities.metaBestMaxFirst.name }),
+    impactLabel: translateAnalyzer('advice.actions.abilityMaxImpact', { gap }),
     rankScore: 72 + gap * 4,
   })
 }
@@ -897,10 +1028,22 @@ function collectImbueAction(abilities: AbilitiesCoachingSection, out: RankedAdvi
     priority: topImbue.wrGapPct >= 5.0
       ? 'high'
       : 'medium',
-    title: `Переложить Imbue "${topImbue.itemName}" на "${topImbue.bestAbilityName}"`,
-    evidence: `На "${topImbue.playerAbilityName}" этот предмет даёт ${topImbue.playerWinRatePct}% WR, а на "${topImbue.bestAbilityName}" - ${topImbue.bestWinRatePct}% WR (${topImbue.bestPickPct}% пик).`,
-    recommendation: `В похожем билде накладывать "${topImbue.itemName}" на "${topImbue.bestAbilityName}" для максимальной синергии.`,
-    impactLabel: `+${topImbue.wrGapPct}% WR Imbue`,
+    title: translateAnalyzer('advice.actions.imbueTitle', {
+      item: topImbue.itemName,
+      best: topImbue.bestAbilityName,
+    }),
+    evidence: translateAnalyzer('advice.actions.imbueEvidence', {
+      player: topImbue.playerAbilityName,
+      playerWr: topImbue.playerWinRatePct ?? '',
+      best: topImbue.bestAbilityName,
+      bestWr: topImbue.bestWinRatePct,
+      bestPick: topImbue.bestPickPct,
+    }),
+    recommendation: translateAnalyzer('advice.actions.imbueRec', {
+      item: topImbue.itemName,
+      best: topImbue.bestAbilityName,
+    }),
+    impactLabel: translateAnalyzer('advice.actions.imbueImpact', { gap: topImbue.wrGapPct }),
     rankScore: 71 + topImbue.wrGapPct * 2.5,
   })
 }
@@ -914,7 +1057,7 @@ function collectUnspentApAction(abilities: AbilitiesCoachingSection, out: Ranked
     return
 
   const lobbyNote = abilities.lobbyAvgUnspentAp !== null
-    ? ` при медиане лобби ${abilities.lobbyAvgUnspentAp} AP`
+    ? translateAnalyzer('advice.actions.unspentApLobby', { median: abilities.lobbyAvgUnspentAp })
     : ''
   out.push({
     id: 'action-unspent-ap',
@@ -922,10 +1065,13 @@ function collectUnspentApAction(abilities: AbilitiesCoachingSection, out: Ranked
     priority: abilities.avgUnspentAp >= 3.5
       ? 'high'
       : 'medium',
-    title: `Тратить очки способностей быстрее (~${abilities.avgUnspentAp} AP в запасе)`,
-    evidence: `В среднем в запасе оставалось ${abilities.avgUnspentAp} AP${lobbyNote}.`,
-    recommendation: 'Сразу вкладывать очки AP в ключевые тиры способностей перед стычками, не откладывая пауэрспайки.',
-    impactLabel: 'Темп прокачки',
+    title: translateAnalyzer('advice.actions.unspentApTitle', { ap: abilities.avgUnspentAp }),
+    evidence: translateAnalyzer('advice.actions.unspentApEvidence', {
+      ap: abilities.avgUnspentAp,
+      lobbyNote,
+    }),
+    recommendation: translateAnalyzer('advice.actions.unspentApRec'),
+    impactLabel: translateAnalyzer('advice.actions.unspentApImpact'),
     rankScore: 67 + clamp((abilities.avgUnspentAp - apBaseline) * 6, 0, 18),
   })
 }
@@ -943,12 +1089,14 @@ function collectAbilityActions(
       id: 'action-ability-no-t3',
       dimension: 'abilities',
       priority: 'medium',
-      title: 'Ни одна способность не доведена до T3',
-      evidence: `За ${Math.round(durationS / 60)} мин очки AP распределились без выхода в сильный T3-спайк (5 AP).`,
+      title: translateAnalyzer('advice.actions.noT3Title'),
+      evidence: translateAnalyzer('advice.actions.noT3Evidence', {
+        mins: Math.round(durationS / 60),
+      }),
       recommendation: targetName
-        ? `Концентрировать очки AP на первом T3 "${targetName}" вместо равномерного размазывания по всем скиллам.`
-        : 'Доводить ключевую способность до T3 в мидгейме - T3-апгрейд даёт главный скачок силы героя.',
-      impactLabel: 'Мидгейм-спайк T3',
+        ? translateAnalyzer('advice.actions.noT3RecTarget', { target: targetName })
+        : translateAnalyzer('advice.actions.noT3RecGeneric'),
+      impactLabel: translateAnalyzer('advice.actions.noT3Impact'),
       rankScore: 71,
     })
   }
@@ -957,9 +1105,10 @@ function collectAbilityActions(
 }
 
 function summarizeTopKillers(points: PositioningCoachingSection['deathPoints']): string {
+  const unknownKiller = translateAnalyzer('coaching.opponentFallback')
   const counts = new Map<string, number>()
   for (const pt of points) {
-    if (pt.killerName && pt.killerName !== 'Противник')
+    if (pt.killerName && pt.killerName !== unknownKiller)
       counts.set(pt.killerName, (counts.get(pt.killerName) ?? 0) + 1)
   }
   const top = [
@@ -975,7 +1124,7 @@ function summarizeTopKillers(points: PositioningCoachingSection['deathPoints']):
 function resolveDeathsRecommendation(positioning: PositioningCoachingSection): string {
   const pts = positioning.deathPoints
   if (pts.length === 0)
-    return 'Выходить из размена сразу после взятия объектива и не задерживаться без вижна на карте.'
+    return translateAnalyzer('advice.actions.deathsRecNoPoints')
 
   let allyCount = 0
   let enemyCount = 0
@@ -990,14 +1139,14 @@ function resolveDeathsRecommendation(positioning: PositioningCoachingSection): s
   const lateHeavy = late >= Math.max(3, lane + mid)
   if (enemyCount >= Math.max(3, allyCount + 1)) {
     return lateHeavy
-      ? 'Большинство смертей на вражеской половине в лейте - не затягивать глубокий пуш без инфы о всех 6 врагах на миникарте.'
-      : 'Слишком глубокие выходы на вражескую половину без информации о ротациях - отходить сразу после сноса волны или вышки.'
+      ? translateAnalyzer('advice.actions.deathsRecEnemyLate')
+      : translateAnalyzer('advice.actions.deathsRecEnemyEarly')
   }
   if (allyCount >= Math.max(3, enemyCount + 1))
-    return 'Большинство смертей на своей половине - держать дистанцию под дайвами врага, не защищать падающий Walker в одиночку и отходить за Shrine.'
+    return translateAnalyzer('advice.actions.deathsRecAlly')
   return lateHeavy
-    ? 'Основные потери пришлись на лейт-тимфайты - входить во вторую волну драки и сохранять мобильность/сейв до фокуса врага.'
-    : 'Сокращать необязательные размены в центре карты без преимущества по числу игроков или кулдаунам.'
+    ? translateAnalyzer('advice.actions.deathsRecMidLate')
+    : translateAnalyzer('advice.actions.deathsRecMidGeneric')
 }
 
 function collectMidBossDeathAction(
@@ -1010,16 +1159,22 @@ function collectMidBossDeathAction(
   const count = positioning.deathsBeforeEnemyMidBoss!
   const mbPoints = positioning.deathPoints.filter(p => p.beforeEnemyMidBoss)
   const mbDetail = mbPoints.length > 0
-    ? ` (${mbPoints.slice(0, 2).map(p => `${formatMinSec(p.gameTimeS)} от ${p.killerName}`).join(', ')})`
+    ? ` (${mbPoints.slice(0, 2).map(p => translateAnalyzer('advice.actions.midBossDeathPoint', {
+      time: formatMinSec(p.gameTimeS),
+      killer: p.killerName,
+    })).join(', ')})`
     : ''
   out.push({
     id: 'action-midboss-death',
     dimension: 'positioning',
     priority: 'high',
-    title: 'Не отдавать смерть перед окном Mid Boss',
-    evidence: `${formatCountRu(count, 'смерть', 'смерти', 'смертей')}${mbDetail} пришлась перед вражеским Mid Boss, оставив команду 5v6.`,
-    recommendation: 'В лейте (20+ мин) при живом Mid Boss играть строго рядом с командой и не подставляться на боковых волнах без инфы о врагах.',
-    impactLabel: 'Контроль Rejuvenator',
+    title: translateAnalyzer('advice.actions.midBossDeathTitle'),
+    evidence: translateAnalyzer('advice.actions.midBossDeathEvidence', {
+      count: formatSharedNumber(count),
+      detail: mbDetail,
+    }, count),
+    recommendation: translateAnalyzer('advice.actions.midBossDeathRec'),
+    impactLabel: translateAnalyzer('advice.actions.midBossDeathImpact'),
     rankScore: 94 + Math.min(8, count * 4),
   })
 }
@@ -1043,21 +1198,29 @@ function collectBurstDeathsAction(
     ? Math.round((topSource.damage / threatProfile.incomingDamage.total) * 100)
     : 0
   const killerPart = killersText
-    ? ` Чаще всего убивали: ${killersText}.`
+    ? translateAnalyzer('advice.actions.burstKillerPart', { killers: killersText })
     : ''
   const sourcePart = topSource && topSourceSharePct >= 10
-    ? ` Главный источник урона - ${topSource.label} (${topSourceSharePct}%).`
+    ? translateAnalyzer('advice.actions.burstSourcePart', {
+        source: topSource.label,
+        pct: topSourceSharePct,
+      })
     : ''
   out.push({
     id: 'action-burst-deaths',
     dimension: 'positioning',
     priority: 'high',
-    title: `Сократить мгновенные смерти (${positioning.burstDeaths} быстрее 3.5 с)`,
-    evidence: `Средний TTK ${positioning.avgTimeToKillS ?? 0} с, в таверне ${positioning.deadTimeSharePct}% матча.${killerPart}${sourcePart}`,
+    title: translateAnalyzer('advice.actions.burstTitle', { count: positioning.burstDeaths }),
+    evidence: translateAnalyzer('advice.actions.burstEvidence', {
+      ttk: positioning.avgTimeToKillS ?? 0,
+      pct: positioning.deadTimeSharePct,
+      killerPart,
+      sourcePart,
+    }),
     recommendation: killersText
-      ? `Держать дистанцию от ${killersText}, входить в файт после ключевых CC врага и раньше закрывать профильный защитный слот.`
-      : 'Держать дистанцию до инициаторов, выходить в драку после ключевых CC врага и раньше закрывать защитный слот.',
-    impactLabel: 'Выживаемость в файтах',
+      ? translateAnalyzer('advice.actions.burstRecKillers', { killers: killersText })
+      : translateAnalyzer('advice.actions.burstRecGeneric'),
+    impactLabel: translateAnalyzer('advice.actions.burstImpact'),
     rankScore: 86 + Math.min(10, positioning.burstDeaths * 2.5),
   })
 }
@@ -1075,7 +1238,7 @@ function collectExcessDeathsAction(
     ? makeHabitBadge(playerBaseline.avgDeathsPerMin > benchDeathsPerMin * 1.15, playerBaseline.matchesPlayed)
     : undefined
   const enemyHalfNote = (positioning.deathsOnEnemyHalf ?? 0) >= 3
-    ? ` (${positioning.deathsOnEnemyHalf} на вражеской половине)`
+    ? translateAnalyzer('advice.actions.excessDeathsEnemyHalf', { count: positioning.deathsOnEnemyHalf! })
     : ''
   out.push({
     id: 'action-deaths',
@@ -1083,10 +1246,17 @@ function collectExcessDeathsAction(
     priority: positioning.totalDeaths >= positioning.benchDeaths + 4.5
       ? 'high'
       : 'medium',
-    title: `Снизить число смертей (${positioning.totalDeaths} против ${positioning.benchDeaths})`,
-    evidence: `Потеряно ${Math.round(positioning.totalDeadTimeS / 60)} мин времени в таверне (${positioning.deadTimeSharePct}% матча)${enemyHalfNote}.`,
+    title: translateAnalyzer('advice.actions.excessDeathsTitle', {
+      actual: positioning.totalDeaths,
+      bench: positioning.benchDeaths,
+    }),
+    evidence: translateAnalyzer('advice.actions.excessDeathsEvidence', {
+      mins: Math.round(positioning.totalDeadTimeS / 60),
+      pct: positioning.deadTimeSharePct,
+      enemyHalf: enemyHalfNote,
+    }),
     recommendation: resolveDeathsRecommendation(positioning),
-    impactLabel: 'Сохранение темпа',
+    impactLabel: translateAnalyzer('advice.actions.excessDeathsImpact'),
     habitContext,
     rankScore: 78 + (positioning.totalDeaths - positioning.benchDeaths) * 4,
   })
@@ -1112,7 +1282,7 @@ function scoreBuildInsightForAction(ins: BuildInsight): { rankScore: number, imp
       rankScore: ins.severity === 'high'
         ? 94
         : 77,
-      impactLabel: 'Прямой контр-слот',
+      impactLabel: translateAnalyzer('advice.actions.buildImpactCounter'),
     }
   }
   if (ins.category === 'defense') {
@@ -1120,7 +1290,7 @@ function scoreBuildInsightForAction(ins: BuildInsight): { rankScore: number, imp
       rankScore: ins.severity === 'high'
         ? 91
         : 75,
-      impactLabel: 'Выживаемость билда',
+      impactLabel: translateAnalyzer('advice.actions.buildImpactDefense'),
     }
   }
   if (ins.category === 'offense') {
@@ -1128,7 +1298,7 @@ function scoreBuildInsightForAction(ins: BuildInsight): { rankScore: number, imp
       rankScore: ins.severity === 'high'
         ? 88
         : 74,
-      impactLabel: 'Урон по броне',
+      impactLabel: translateAnalyzer('advice.actions.buildImpactOffense'),
     }
   }
   if (ins.category === 'investment') {
@@ -1137,27 +1307,30 @@ function scoreBuildInsightForAction(ins: BuildInsight): { rankScore: number, imp
         ? 84
         : 70,
       impactLabel: ins.id === 'primary-invest-gap'
-        ? 'Баланс слотов'
-        : 'Спайк 4.8k',
+        ? translateAnalyzer('advice.actions.buildImpactBalance')
+        : translateAnalyzer('advice.actions.buildImpactSpike'),
     }
   }
-  return { rankScore: 50, impactLabel: 'Коррекция билда' }
+  return {
+    rankScore: 50,
+    impactLabel: translateAnalyzer('advice.actions.buildImpactFallback'),
+  }
 }
 
 function formatBuildActionRecommendation(ins: BuildInsight): string {
   const names = ins.suggestedItems.slice(0, 2).map(i => i.name).join(' / ')
   if (!names)
-    return 'Скорректировать тайминг или ситуативный слот под профиль угроз вражеского пика.'
+    return translateAnalyzer('advice.actions.buildRecNoItems')
 
   if (ins.category === 'investment')
-    return `Добрать ${names}, чтобы закрыть спайк 4 800 и забрать бесплатный скачок статов ветки.`
+    return translateAnalyzer('advice.actions.buildRecInvestment', { names })
   if (ins.category === 'defense')
-    return `Закрыть ${names} до основных тимфайтов, чтобы резко поднять эффективное HP против этого пика.`
+    return translateAnalyzer('advice.actions.buildRecDefense', { names })
   if (ins.category === 'counter')
-    return `Планировать ${names} в ранний мидгейм (до 16-18 мин), пока угроза врага не перевернула игру.`
+    return translateAnalyzer('advice.actions.buildRecCounter', { names })
   if (ins.category === 'offense')
-    return `Добавить ${names} после кор-слотов, чтобы пробивать накопленные резисты врагов.`
-  return `В похожем матче заложить ${names} под профиль угроз вражеского пика.`
+    return translateAnalyzer('advice.actions.buildRecOffense', { names })
+  return translateAnalyzer('advice.actions.buildRecDefault', { names })
 }
 
 function collectBuildActions(
@@ -1206,12 +1379,23 @@ function collectBuildActions(
       id: 'action-build-ehp',
       dimension: 'build',
       priority: 'medium',
-      title: `Недобор выживаемости (-${ehpGap.toLocaleString('ru-RU')} эфф. HP)`,
-      evidence: `Твоё эффективное HP (с учётом резистов) - ${efficiency.actualEhp.toLocaleString('ru-RU')} против ${efficiency.recommendedEhp.toLocaleString('ru-RU')} у оптимального билда (${threat.incomingDamage.bulletPct}% Bullet / ${threat.incomingDamage.spiritPct}% Spirit).`,
+      title: translateAnalyzer('advice.actions.ehpTitle', {
+        gap: formatSharedNumber(ehpGap),
+      }),
+      evidence: translateAnalyzer('advice.actions.ehpEvidence', {
+        actual: formatSharedNumber(efficiency.actualEhp),
+        rec: formatSharedNumber(efficiency.recommendedEhp),
+        bullet: threat.incomingDamage.bulletPct,
+        spirit: threat.incomingDamage.spiritPct,
+      }),
       recommendation: ehpSuggestions.length > 0
-        ? `Добавить ${ehpSuggestions.map(i => i.name).join(' / ')} вместо наименее эффективного слота под этот тип урона.`
-        : 'Добавить один профильный защитный слот под доминирующий тип урона вместо наименее эффективного слота.',
-      impactLabel: `+${ehpGap.toLocaleString('ru-RU')} эфф. HP`,
+        ? translateAnalyzer('advice.actions.ehpRecItems', {
+            names: ehpSuggestions.map(i => i.name).join(' / '),
+          })
+        : translateAnalyzer('advice.actions.ehpRecGeneric'),
+      impactLabel: translateAnalyzer('advice.actions.ehpImpact', {
+        gap: formatSharedNumber(ehpGap),
+      }),
       iconKey,
       suggestedItems: ehpSuggestions.length > 0
         ? ehpSuggestions
@@ -1293,10 +1477,13 @@ export function buildCoachingActionPlan(params: {
       id: 'action-solid-game',
       dimension: 'build',
       priority: 'low',
-      title: 'Ровный матч без критических провалов',
-      evidence: `Эффективность билда ${params.buildAlignmentScore}%, темп ${params.economy.soulsPerMin.toLocaleString('ru-RU')} душ/мин.`,
-      recommendation: 'Продолжать закреплять спайки 4.8k и ускорять переходы на объективы после выигранных разменов.',
-      impactLabel: 'Закрепление стабильности',
+      title: translateAnalyzer('advice.actions.solidGameTitle'),
+      evidence: translateAnalyzer('advice.actions.solidGameEvidence', {
+        score: params.buildAlignmentScore,
+        spm: formatSharedNumber(params.economy.soulsPerMin),
+      }),
+      recommendation: translateAnalyzer('advice.actions.solidGameRec'),
+      impactLabel: translateAnalyzer('advice.actions.solidGameImpact'),
     })
   }
 

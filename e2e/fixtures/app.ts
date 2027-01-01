@@ -162,6 +162,15 @@ export async function getRecordedCls(page: Page): Promise<number> {
   })
 }
 
+export async function expectNoRawI18nKeys(page: Page) {
+  const leaks = await page.evaluate(() => {
+    const rawKeyRe = /\b(?:app|actions|states|ui|units|stages|phases|severity|roles|pillars|verdicts|ranks|rating|http|api|search|match|player|build|threats|coaching|analyzer)\.[a-z]\w*\.\w+(?:\.\w+)*/g
+    const text = document.querySelector('main')?.textContent ?? ''
+    return Array.from(new Set(text.match(rawKeyRe) ?? []))
+  })
+  expect(leaks, `Untranslated i18n key(s) found in DOM: ${leaks.join(', ')}`).toEqual([])
+}
+
 export async function expectNoAxeViolations(page: Page, options?: { exclude?: string[] }) {
   let builder = new AxeBuilder({ page })
     .withTags([

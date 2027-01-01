@@ -12,6 +12,7 @@ import {
   RATING_SCORE_BASE,
   RATING_SCORE_SPREAD,
 } from '../constants/analysis-thresholds'
+import { translateAnalyzer } from '../i18n'
 import { clamp, computeHeroBenchmarkZ } from '../utils/math'
 import { mapScoreToGrade } from './match-ratings'
 
@@ -42,11 +43,8 @@ const PILLAR_WEIGHTS: Record<PlayerPerformancePillarKey, number> = {
   survival: 0.25,
 }
 
-const PILLAR_LABELS: Record<PlayerPerformancePillarKey, string> = {
-  economy: 'Экономика',
-  combat: 'Бой',
-  objectives: 'Объективы',
-  survival: 'Выживаемость',
+function getPillarLabel(key: PlayerPerformancePillarKey): string {
+  return translateAnalyzer(`playerPerformance.${key}`)
 }
 
 const MIN_BENCH_SCALES = {
@@ -243,7 +241,7 @@ function buildCalibratedPillars(
     const z = pillarSum[key] / pillarWeight[key]
     pillars.push({
       key,
-      label: PILLAR_LABELS[key],
+      label: getPillarLabel(key),
       score: zToPillarScore(z),
       zScore: Number(z.toFixed(2)),
     })

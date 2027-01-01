@@ -3,11 +3,10 @@ import type {
   MatchPlayer,
   MatchPlayerStatSnapshot,
 } from '../types/deadlock'
+import { translateAnalyzer } from '../i18n'
 
-export const SLOT_LABELS_RU: Record<ItemSlotType, string> = {
-  weapon: 'Оружие',
-  vitality: 'Живучесть',
-  spirit: 'Мистика',
+export function getSlotLabel(slot: ItemSlotType): string {
+  return translateAnalyzer(`slots.${slot}`)
 }
 
 /**
