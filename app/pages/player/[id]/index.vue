@@ -9,6 +9,7 @@ import { loadPlayerProfile } from '~/services/deadlock/orchestrator'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const { record: recordRecentPlayer } = useRecentPlayers()
 
 const accountIdParam = computed(() => String(route.params.id ?? '').trim())
@@ -24,7 +25,7 @@ const {
 function fetchProfileNow(rawId: string) {
   if (!rawId) {
     profileReq.reset()
-    profileError.value = 'Не указан ID игрока.'
+    profileError.value = t('player.page.missingIdError')
     profileErrorRetryable.value = false
     return
   }
@@ -32,7 +33,7 @@ function fetchProfileNow(rawId: string) {
   void profileReq.run(
     signal => loadPlayerProfile(rawId, signal),
     {
-      fallbackError: 'Не удалось загрузить профиль игрока.',
+      fallbackError: t('player.page.loadErrorFallback'),
       clearDataOnError: true,
       onSuccess: (data) => {
         recordRecentPlayer({
@@ -45,7 +46,7 @@ function fetchProfileNow(rawId: string) {
         if (err instanceof DeadlockClientError && (err.statusCode === 404 || err.statusCode === 400)) {
           showError(createError({
             statusCode: 404,
-            statusMessage: 'Игрок не найден',
+            statusMessage: t('player.page.notFoundStatus'),
             fatal: true,
           }))
         }
@@ -145,8 +146,8 @@ function resetMatchFilters() {
 
 useHead(() => ({
   title: profile.value
-    ? `${profile.value.personaName} - LOCK+`
-    : 'Профиль игрока - LOCK+',
+    ? t('player.page.titleWithName', { name: profile.value.personaName })
+    : t('player.page.defaultTitle'),
 }))
 </script>
 
@@ -156,14 +157,14 @@ useHead(() => ({
       v-if="profileLoading"
       kind="loading"
       skeleton-variant="player"
-      title="Загружаем карточку игрока, ранг и историю матчей..."
+      :title="t('player.page.loadingTitle')"
     />
 
     <UiState
       v-else-if="profileError"
       kind="error"
       heading-tag="h1"
-      title="Не удалось загрузить профиль игрока"
+      :title="t('player.page.errorTitle')"
       :description="profileError"
     >
       <template #actions>
@@ -174,10 +175,10 @@ useHead(() => ({
           @click="fetchProfileNow(accountIdParam)"
         >
           <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
-          Повторить
+          {{ t('actions.retry') }}
         </UiButton>
         <UiButton to="/" variant="ghost" size="sm">
-          Вернуться к поиску
+          {{ t('actions.backToSearch') }}
         </UiButton>
       </template>
     </UiState>
@@ -207,8 +208,8 @@ useHead(() => ({
       <UiState
         v-if="profile.hadPartialFailure"
         kind="info"
-        title="Часть данных временно недоступна"
-        description="Deadlock API ответил не на все запросы. Показаны доступные сведения - вы можете обновить страницу чуть позже."
+        :title="t('player.page.partialFailureTitle')"
+        :description="t('player.page.partialFailureDesc')"
       >
         <template #icon>
           <AlertCircle :size="18" :stroke-width="2" />

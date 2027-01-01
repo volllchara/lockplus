@@ -28,27 +28,28 @@ const emit = defineEmits<{
   resetFilters: []
 }>()
 
+const { t } = useI18n()
+
 const modeFilter = defineModel<PlayerMatchModeFilter>('mode', { default: 'all' })
 const heroFilter = defineModel<string>('hero', { default: '' })
 const currentPage = defineModel<number>('page', { default: 1 })
 
 const panelAnchor = ref<HTMLElement | null>(null)
 
-const MODE_LABELS: Record<PlayerMatchModeFilter, string> = {
-  all: 'Все',
-  ranked: 'Ranked',
-  normal: 'Normal',
-  brawl: 'Street Brawl',
-}
-
 const modeOptions = computed(() => {
   if (props.availableModes.length <= 1)
     return []
+  const labels: Record<PlayerMatchModeFilter, string> = {
+    all: t('player.recentMatches.modeAll'),
+    ranked: 'Ranked',
+    normal: 'Normal',
+    brawl: 'Street Brawl',
+  }
   return [
-    { value: 'all', label: MODE_LABELS.all },
+    { value: 'all', label: labels.all },
     ...props.availableModes.map(mode => ({
       value: mode,
-      label: MODE_LABELS[mode],
+      label: labels[mode],
     })),
   ]
 })
@@ -65,7 +66,10 @@ const heroOptions = computed(() => {
   const sorted = Array.from(counts.entries())
     .sort((a, b) => (b[1].count - a[1].count) || a[1].name.localeCompare(b[1].name))
   return [
-    { value: '', label: `Все герои (${props.matches.length})` },
+    {
+      value: '',
+      label: t('player.recentMatches.allHeroesOption', { count: props.matches.length }),
+    },
     ...sorted.map(([id, info]) => ({
       value: String(id),
       label: `${info.name} (${info.count})`,
@@ -105,10 +109,10 @@ const pageMatches = computed(() =>
 const rangeLabel = computed(() => {
   const total = filteredMatches.value.length
   if (total === 0)
-    return '0'
+    return t('player.recentMatches.showingZero')
   const from = pageStartIndex.value + 1
   const to = Math.min(total, pageStartIndex.value + pageMatches.value.length)
-  return `${from}-${to} из ${total}`
+  return t('player.recentMatches.showingRange', { from, to, total })
 })
 
 type PageToken = number | 'ellipsis-left' | 'ellipsis-right'
@@ -149,9 +153,9 @@ function resetFilters() {
 <template>
   <div ref="panelAnchor">
     <UiPanel
-      caption="ИСТОРИЯ"
-      title="Последние матчи"
-      subtitle="Кликните по матчу, чтобы открыть обзор матча, составы и хронологию"
+      :caption="t('player.recentMatches.caption')"
+      :title="t('player.recentMatches.title')"
+      :subtitle="t('player.recentMatches.subtitle')"
       heading-id="player-matches-heading"
     >
       <template #actions>
@@ -160,14 +164,14 @@ function resetFilters() {
             v-if="modeOptions.length > 0"
             v-model="modeFilter"
             :options="modeOptions"
-            legend="Фильтр по режиму матча"
+            :legend="t('player.recentMatches.modeFilterLegend')"
             size="sm"
           />
           <UiSelect
             v-if="heroOptions.length > 2"
             v-model="heroFilter"
             class="matches-toolbar__hero-select"
-            label="Герой"
+            :label="t('player.recentMatches.heroFilterLabel')"
             hide-label
             size="sm"
             :options="heroOptions"
@@ -178,19 +182,19 @@ function resetFilters() {
       <UiState
         v-if="matches.length === 0"
         kind="empty"
-        title="История матчей пуста"
-        description="Для этого аккаунта пока нет проиндексированных матчей в Deadlock API."
+        :title="t('player.recentMatches.emptyTitle')"
+        :description="t('player.recentMatches.emptyDesc')"
       />
 
       <UiState
         v-else-if="filteredMatches.length === 0"
         kind="empty"
-        title="Нет матчей по выбранным фильтрам"
-        description="Сбросьте фильтр по режиму или герою, чтобы увидеть полную историю."
+        :title="t('player.recentMatches.filteredEmptyTitle')"
+        :description="t('player.recentMatches.filteredEmptyDesc')"
       >
         <template #actions>
           <UiButton variant="secondary" size="sm" @click="resetFilters">
-            Сбросить фильтры
+            {{ t('actions.resetFilters') }}
           </UiButton>
         </template>
       </UiState>
@@ -230,7 +234,7 @@ function resetFilters() {
                     tone="danger"
                     size="sm"
                   >
-                    Ливер
+                    {{ t('verdicts.leaver') }}
                   </UiBadge>
                 </span>
                 <span class="player-match-row__sub">
@@ -253,7 +257,7 @@ function resetFilters() {
                   :tone="match.won ? 'good' : 'danger'"
                   size="sm"
                 >
-                  {{ match.won ? 'Победа' : 'Поражение' }}
+                  {{ match.won ? t('player.performance.win') : t('player.performance.loss') }}
                 </UiBadge>
               </span>
 
@@ -275,10 +279,10 @@ function resetFilters() {
         <nav
           v-if="totalPages > 1"
           class="matches-pagination"
-          aria-label="Страницы истории матчей"
+          :aria-label="t('player.recentMatches.paginationAria')"
         >
           <span class="matches-pagination__range">
-            Показано {{ rangeLabel }}
+            {{ rangeLabel }}
           </span>
 
           <div class="matches-pagination__controls">
@@ -286,15 +290,15 @@ function resetFilters() {
               variant="secondary"
               size="sm"
               :disabled="safePage <= 1"
-              aria-label="Предыдущая страница"
+              :aria-label="t('player.recentMatches.prevPageAria')"
               @click="goToPage(safePage - 1)"
             >
               <ChevronLeft :size="14" :stroke-width="2.1" aria-hidden="true" />
-              <span class="matches-pagination__btn-text">Назад</span>
+              <span class="matches-pagination__btn-text">{{ t('player.recentMatches.prevPage') }}</span>
             </UiButton>
 
             <span class="matches-pagination__mobile-status">
-              Стр. {{ safePage }} / {{ totalPages }}
+              {{ t('player.recentMatches.mobilePageStatus', { current: safePage, total: totalPages }) }}
             </span>
 
             <ol class="matches-pagination__pages">
@@ -323,10 +327,10 @@ function resetFilters() {
               variant="secondary"
               size="sm"
               :disabled="safePage >= totalPages"
-              aria-label="Следующая страница"
+              :aria-label="t('player.recentMatches.nextPageAria')"
               @click="goToPage(safePage + 1)"
             >
-              <span class="matches-pagination__btn-text">Вперёд</span>
+              <span class="matches-pagination__btn-text">{{ t('player.recentMatches.nextPage') }}</span>
               <ChevronRight :size="14" :stroke-width="2.1" aria-hidden="true" />
             </UiButton>
           </div>

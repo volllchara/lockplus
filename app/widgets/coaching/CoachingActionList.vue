@@ -5,10 +5,14 @@ defineProps<{
   actions: CoachingActionItem[]
 }>()
 
-const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
-  high: 'Высокий приоритет',
-  medium: 'Средний приоритет',
-  low: 'Низкий приоритет',
+const { t } = useI18n()
+
+function priorityLabel(priority: CoachingActionItem['priority']): string {
+  if (priority === 'high')
+    return t('coaching.actions.priorityHigh')
+  if (priority === 'medium')
+    return t('coaching.actions.priorityMedium')
+  return t('coaching.actions.priorityLow')
 }
 </script>
 
@@ -38,7 +42,7 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
           </div>
         </div>
         <h3 class="coaching-action-card__title">
-          <span class="sr-only">{{ PRIORITY_LABELS[action.priority] }}: </span>
+          <span class="sr-only">{{ priorityLabel(action.priority) }}: </span>
           {{ action.title }}
         </h3>
       </div>
@@ -50,7 +54,7 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
       <ul
         v-if="action.suggestedItems && action.suggestedItems.length > 0"
         class="coaching-action-card__items"
-        aria-label="Рекомендуемые предметы"
+        :aria-label="t('coaching.actions.recommendedItemsAria')"
       >
         <li v-for="item in action.suggestedItems" :key="item.id">
           <ItemChip :item="item" show-cost />
@@ -63,7 +67,7 @@ const PRIORITY_LABELS: Record<CoachingActionItem['priority'], string> = {
     </li>
   </ol>
   <p v-else class="coaching-action-empty">
-    Критических просадок по итогам матча не выявлено.
+    {{ t('coaching.actions.empty') }}
   </p>
 </template>
 

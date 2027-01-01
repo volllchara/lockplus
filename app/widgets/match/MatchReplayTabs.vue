@@ -20,22 +20,48 @@ const emit = defineEmits<{
   clearFocusHero: []
 }>()
 
+const { t } = useI18n()
+
 const activeTab = ref<string>('events')
 const eventFilter = ref<string>('all')
 
-const tabOptions = [
-  { value: 'events', label: 'События' },
-  { value: 'stats', label: 'Показатели' },
-  { value: 'networth', label: 'Души' },
-]
+const tabOptions = computed(() => [
+  {
+    value: 'events',
+    label: t('match.replay.tabEvents'),
+  },
+  {
+    value: 'stats',
+    label: t('match.replay.tabStats'),
+  },
+  {
+    value: 'networth',
+    label: t('match.replay.tabNetworth'),
+  },
+])
 
-const eventFilterOptions = [
-  { value: 'all', label: 'Все' },
-  { value: 'items', label: 'Предметы' },
-  { value: 'ability', label: 'Скиллы' },
-  { value: 'kill', label: 'Убийства' },
-  { value: 'objective', label: 'Объекты' },
-]
+const eventFilterOptions = computed(() => [
+  {
+    value: 'all',
+    label: t('match.replay.filterAll'),
+  },
+  {
+    value: 'items',
+    label: t('match.replay.filterItems'),
+  },
+  {
+    value: 'ability',
+    label: t('match.replay.filterAbilities'),
+  },
+  {
+    value: 'kill',
+    label: t('match.replay.filterKills'),
+  },
+  {
+    value: 'objective',
+    label: t('match.replay.filterObjectives'),
+  },
+])
 
 function matchesEventFilter(ev: MatchReplayEvent): boolean {
   if (props.focusedHeroId && ev.actorAccountId !== props.focusedHeroId && ev.targetAccountId !== props.focusedHeroId)
@@ -51,13 +77,13 @@ function matchesEventFilter(ev: MatchReplayEvent): boolean {
 
 function eventVerb(kind: MatchReplayEvent['kind']): string {
   if (kind === 'purchase')
-    return 'купил'
+    return t('match.replay.verbPurchase')
   if (kind === 'sell')
-    return 'продал'
+    return t('match.replay.verbSell')
   if (kind === 'ability')
-    return 'прокачал'
+    return t('match.replay.verbAbility')
   if (kind === 'kill')
-    return 'убил'
+    return t('match.replay.verbKill')
   return ''
 }
 
@@ -191,7 +217,7 @@ const liveTeamTotals = computed(() => {
       v-model="activeTab"
       :options="tabOptions"
       id-prefix="match-replay"
-      legend="Вкладки реплея"
+      :legend="t('match.replay.tabsLegend')"
       variant="tabs"
       size="sm"
     />
@@ -208,7 +234,7 @@ const liveTeamTotals = computed(() => {
         <UiSegmented
           v-model="eventFilter"
           :options="eventFilterOptions"
-          legend="Фильтр типов событий"
+          :legend="t('match.replay.filterLegend')"
           size="sm"
         />
         <UiButton
@@ -217,7 +243,7 @@ const liveTeamTotals = computed(() => {
           size="sm"
           @click="emit('clearFocusHero')"
         >
-          Сбросить героя
+          {{ t('match.replay.resetHero') }}
         </UiButton>
       </div>
 
@@ -314,7 +340,7 @@ const liveTeamTotals = computed(() => {
       </ul>
 
       <p v-else class="replay-empty">
-        На отметке {{ formatDuration(currentTimeS) }} подходящих событий нет - сдвиньте ползунок вперед.
+        {{ t('match.replay.emptyAtTime', { time: formatDuration(currentTimeS) }) }}
       </p>
     </div>
 
@@ -331,19 +357,19 @@ const liveTeamTotals = computed(() => {
         <thead>
           <tr>
             <th scope="col">
-              Герой
+              {{ t('match.replay.thHero') }}
             </th>
             <th scope="col" class="replay-stats-table__num">
               K / D / A
             </th>
             <th scope="col" class="replay-stats-table__num">
-              Души
+              {{ t('match.replay.thSouls') }}
             </th>
             <th scope="col" class="replay-stats-table__num">
-              CS / Ден.
+              {{ t('match.replay.thCsDenies') }}
             </th>
             <th scope="col" class="replay-stats-table__num">
-              Урон
+              {{ t('match.replay.thDamage') }}
             </th>
           </tr>
         </thead>
@@ -432,7 +458,7 @@ const liveTeamTotals = computed(() => {
             :tone="row.player.team === 0 ? 'weapon' : 'sapphire'"
             height="sm"
             striped
-            :aria-label="`${row.player.hero.name}: ${formatSoulsExact(row.snap.netWorth)} душ`"
+            :aria-label="t('match.replay.networthRowAria', { hero: row.player.hero.name, souls: formatSoulsExact(row.snap.netWorth) })"
           />
           <span class="nw-bar-row__val">{{ formatSoulsExact(row.snap.netWorth) }}</span>
         </li>

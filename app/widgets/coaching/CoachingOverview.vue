@@ -6,12 +6,14 @@ import {
   FALLOFF_MAX_WARN_PCT,
   UNSPENT_AP_WARN,
 } from '~~/shared/constants/analysis-thresholds'
-import { formatDuration, formatSoulsExact } from '~/utils/formatters'
+import { formatDuration, formatNumber, formatSoulsExact } from '~/utils/formatters'
 
 const props = defineProps<{
   coaching: MatchCoachingReport
   heroName: string
 }>()
+
+const { t } = useI18n()
 
 type CoachingSectionKey = 'laning' | 'abilities' | 'combat' | 'economy' | 'positioning'
 
@@ -82,11 +84,22 @@ function toggleSection(key: CoachingSectionKey) {
 
 const laningVerdictMeta = computed(() => {
   const v = props.coaching.laning.verdict
-  if (v === 'won')
-    return { label: 'Линия выиграна', tone: 'good' as const }
-  if (v === 'lost')
-    return { label: 'Линия проиграна', tone: 'danger' as const }
-  return { label: 'Ровная линия', tone: 'warn' as const }
+  if (v === 'won') {
+    return {
+      label: t('coaching.overview.laning.won'),
+      tone: 'good' as const,
+    }
+  }
+  if (v === 'lost') {
+    return {
+      label: t('coaching.overview.laning.lost'),
+      tone: 'danger' as const,
+    }
+  }
+  return {
+    label: t('coaching.overview.laning.even'),
+    tone: 'warn' as const,
+  }
 })
 
 const guardianOutcomeText = computed(() => {
@@ -95,11 +108,11 @@ const guardianOutcomeText = computed(() => {
     ? ` (${formatDuration(guardianEventTimeS)})`
     : ''
   if (guardianOutcome === 'destroyed_first')
-    return `Снесён первым${timePart}`
+    return t('coaching.overview.laning.guardianDestroyedFirst', { time: timePart })
   if (guardianOutcome === 'lost_first')
-    return `Потерян первым${timePart}`
+    return t('coaching.overview.laning.guardianLostFirst', { time: timePart })
   if (guardianOutcome === 'intact')
-    return 'Устоял до 12:00'
+    return t('coaching.overview.laning.guardianIntact')
   return null
 })
 
@@ -116,23 +129,23 @@ const accuracyMeta = computed(() => {
   if (p >= 75) {
     const topPct = Math.max(1, 100 - p)
     return {
-      label: `Точность: топ-${topPct}%`,
+      label: t('coaching.overview.combat.accuracyTop', { pct: topPct }),
       tone: 'good' as const,
-      hint: `Твоя точность попаданий по героям выше, чем у ${p}% игроков на этом герое и ранге (перцентиль P${p}).`,
+      hint: t('coaching.overview.combat.accuracyHintHigher', { pct: p }),
     }
   }
   if (p >= 40) {
     return {
-      label: `Точность: лучше ${p}% ранга`,
+      label: t('coaching.overview.combat.accuracyBetter', { pct: p }),
       tone: 'neutral' as const,
-      hint: `Твоя точность попаданий по героям выше, чем у ${p}% игроков на этом герое и ранге (перцентиль P${p}).`,
+      hint: t('coaching.overview.combat.accuracyHintHigher', { pct: p }),
     }
   }
   const belowPct = Math.max(1, 100 - p)
   return {
-    label: `Точность: ниже ${belowPct}% ранга`,
+    label: t('coaching.overview.combat.accuracyBelow', { pct: belowPct }),
     tone: 'warn' as const,
-    hint: `Твоя точность попаданий по героям уступает ${belowPct}% игроков на этом герое и ранге (перцентиль P${p} из 100).`,
+    hint: t('coaching.overview.combat.accuracyHintLower', { belowPct, pct: p }),
   }
 })
 
@@ -144,16 +157,40 @@ const economyPaceMeta = computed(() => {
     ? '+'
     : ''
   const signedZ = `${sign}${z}σ`
-  const hint = `Сравнение итогового нетворса со средним по герою на этом ранге (отклонение ${signedZ}, где 0 - средний уровень ранга).`
-  if (z >= 1)
-    return { label: 'Фарм сильно выше нормы', tone: 'good' as const, hint }
-  if (z >= 0.35)
-    return { label: 'Фарм выше нормы', tone: 'good' as const, hint }
-  if (z > -0.35)
-    return { label: 'Фарм в норме ранга', tone: 'neutral' as const, hint }
-  if (z > -1)
-    return { label: 'Фарм ниже нормы', tone: 'warn' as const, hint }
-  return { label: 'Сильное отставание по фарму', tone: 'danger' as const, hint }
+  const hint = t('coaching.overview.economy.paceHint', { z: signedZ })
+  if (z >= 1) {
+    return {
+      label: t('coaching.overview.economy.paceWayAbove'),
+      tone: 'good' as const,
+      hint,
+    }
+  }
+  if (z >= 0.35) {
+    return {
+      label: t('coaching.overview.economy.paceAbove'),
+      tone: 'good' as const,
+      hint,
+    }
+  }
+  if (z > -0.35) {
+    return {
+      label: t('coaching.overview.economy.paceNormal'),
+      tone: 'neutral' as const,
+      hint,
+    }
+  }
+  if (z > -1) {
+    return {
+      label: t('coaching.overview.economy.paceBelow'),
+      tone: 'warn' as const,
+      hint,
+    }
+  }
+  return {
+    label: t('coaching.overview.economy.paceWayBelow'),
+    tone: 'danger' as const,
+    hint,
+  }
 })
 </script>
 
@@ -161,21 +198,21 @@ const economyPaceMeta = computed(() => {
   <div class="coaching-overview">
     <!-- Top-3 Prioritized Action Plan -->
     <UiPanel
-      title="Что сделать лучше в следующем матче"
-      subtitle="Главные точки роста по итогам матча"
-      caption="ПЛАН РОСТА"
+      :title="t('coaching.overview.planTitle')"
+      :subtitle="t('coaching.overview.planSubtitle')"
+      :caption="t('coaching.overview.planCaption')"
       heading-id="coaching-actions-heading"
       tone="accent"
     >
       <template #actions>
         <UiBadge variant="tag" :tone="scoreBadgeTone(coaching.scores.overall)">
-          Индекс игры: {{ coaching.scores.overall }}/100
+          {{ t('coaching.overview.gameIndex', { score: coaching.scores.overall }) }}
         </UiBadge>
         <UiBadge v-if="coaching.isBrawlMode" variant="tag" tone="neutral">
           Street Brawl
         </UiBadge>
         <UiBadge v-if="coaching.playerBaseline" variant="tag" tone="neutral">
-          Профиль: {{ coaching.playerBaseline.matchesPlayed }} игр · {{ coaching.playerBaseline.winRatePct }}% WR
+          {{ t('coaching.overview.profileBadge', { matches: coaching.playerBaseline.matchesPlayed, wr: coaching.playerBaseline.winRatePct }) }}
         </UiBadge>
       </template>
       <CoachingActionList :actions="coaching.topActions" />
@@ -186,8 +223,8 @@ const economyPaceMeta = computed(() => {
       <!-- 1. Laning (0-9m, hidden in Street Brawl) -->
       <UiPanel
         v-if="!coaching.isBrawlMode"
-        title="Лайнинг (0-9 мин)"
-        caption="ЛИНИЯ"
+        :title="t('coaching.overview.laning.title')"
+        :caption="t('coaching.overview.laning.caption')"
         heading-id="coaching-laning-heading"
       >
         <template #actions>
@@ -195,7 +232,7 @@ const economyPaceMeta = computed(() => {
             {{ coaching.scores.laning }}/100
           </UiBadge>
           <UiBadge v-if="coaching.laning.laneSwapped" variant="tag" tone="neutral">
-            Свап линии
+            {{ t('coaching.overview.laning.swapped') }}
           </UiBadge>
           <UiBadge
             :variant="laningVerdictMeta.tone === 'danger' ? 'stamp' : 'tag'"
@@ -210,7 +247,7 @@ const economyPaceMeta = computed(() => {
             aria-controls="coaching-laning-body"
             @click="toggleSection('laning')"
           >
-            {{ expanded.laning ? 'Свернуть' : 'Подробнее' }}
+            {{ expanded.laning ? t('coaching.overview.collapse') : t('coaching.overview.details') }}
             <ChevronUp v-if="expanded.laning" :size="13" aria-hidden="true" />
             <ChevronDown v-else :size="13" aria-hidden="true" />
           </UiButton>
@@ -222,10 +259,10 @@ const economyPaceMeta = computed(() => {
         </p>
 
         <dl v-if="expanded.laning" id="coaching-laning-body" class="coaching-dim-kpis">
-          <UiStat label="Линия" :value="coaching.laning.laneName" boxed />
+          <UiStat :label="t('coaching.overview.laning.lane')" :value="coaching.laning.laneName" boxed />
           <UiStat
             v-if="coaching.laning.netWorthAt9m !== null"
-            label="Души к 9:00"
+            :label="t('coaching.overview.laning.soulsAt9m')"
             boxed
           >
             {{ formatSoulsExact(coaching.laning.netWorthAt9m) }}
@@ -234,39 +271,39 @@ const economyPaceMeta = computed(() => {
               class="coaching-dim-delta"
               :class="coaching.laning.laneDiffAt9m >= 0 ? 'coaching-dim-delta--pos' : 'coaching-dim-delta--neg'"
             >
-              ({{ coaching.laning.laneDiffAt9m >= 0 ? '+' : '' }}{{ coaching.laning.laneDiffAt9m.toLocaleString('ru-RU') }})
+              ({{ coaching.laning.laneDiffAt9m >= 0 ? '+' : '' }}{{ formatNumber(coaching.laning.laneDiffAt9m) }})
             </span>
           </UiStat>
           <UiStat
             v-if="coaching.laning.laneGoldAt9m !== null && coaching.laning.laneGoldAt9m !== undefined"
-            label="Души с волн"
+            :label="t('coaching.overview.laning.waveSouls')"
             :value="formatSoulsExact(coaching.laning.laneGoldAt9m)"
             :sub="coaching.laning.benchLaneGoldAt9m ? `/ ${formatSoulsExact(coaching.laning.benchLaneGoldAt9m)}` : undefined"
             boxed
           />
           <UiStat
             v-if="coaching.laning.creepKillsAt9m !== null"
-            label="Крипы (0-9 мин)"
+            :label="t('coaching.overview.laning.creeps09')"
             :value="coaching.laning.creepKillsAt9m"
-            :sub="coaching.laning.benchCreepKillsAt9m !== null && coaching.laning.benchCreepKillsAt9m !== undefined ? `/ ${coaching.laning.benchCreepKillsAt9m} норма` : undefined"
+            :sub="coaching.laning.benchCreepKillsAt9m !== null && coaching.laning.benchCreepKillsAt9m !== undefined ? t('coaching.overview.normShort', { value: coaching.laning.benchCreepKillsAt9m }) : undefined"
             boxed
           />
           <UiStat
             v-if="coaching.laning.deniesAt9m !== null"
-            label="Денаи (0-9 мин)"
+            :label="t('coaching.overview.laning.denies09')"
             :value="coaching.laning.deniesAt9m"
             boxed
           />
-          <UiStat label="Ранние смерти" :value="coaching.laning.earlyDeaths" boxed />
+          <UiStat :label="t('coaching.overview.laning.earlyDeaths')" :value="coaching.laning.earlyDeaths" boxed />
           <UiStat
             v-if="guardianOutcomeText"
-            label="Guardian линии"
+            :label="t('coaching.overview.laning.laneGuardian')"
             :value="guardianOutcomeText"
             boxed
           />
           <UiStat
             v-if="coaching.laning.benchNetWorthAt9m !== null"
-            label="Норма ранга (9:00)"
+            :label="t('coaching.overview.laning.rankNorm9m')"
             :value="formatSoulsExact(coaching.laning.benchNetWorthAt9m)"
             boxed
           />
@@ -277,8 +314,8 @@ const economyPaceMeta = computed(() => {
       <UiPanel
         v-if="showAbilitiesPanel"
         :class="{ 'coaching-grid__wide': coaching.isBrawlMode }"
-        title="Способности и Imbue"
-        caption="СПОСОБНОСТИ"
+        :title="t('coaching.overview.abilities.title')"
+        :caption="t('coaching.overview.abilities.caption')"
         heading-id="coaching-abilities-heading"
       >
         <template #actions>
@@ -290,10 +327,10 @@ const economyPaceMeta = computed(() => {
             variant="tag"
             tone="warn"
           >
-            В запасе ~{{ coaching.abilities.avgUnspentAp }} AP
+            {{ t('coaching.overview.abilities.unspentAp', { ap: coaching.abilities.avgUnspentAp }) }}
           </UiBadge>
           <UiBadge v-else-if="!coaching.usedAbilityStats" variant="tag" tone="neutral">
-            Без мета-статистики
+            {{ t('coaching.overview.abilities.noMetaStats') }}
           </UiBadge>
           <UiButton
             variant="ghost"
@@ -302,7 +339,7 @@ const economyPaceMeta = computed(() => {
             aria-controls="coaching-abilities-body"
             @click="toggleSection('abilities')"
           >
-            {{ expanded.abilities ? 'Свернуть' : 'Подробнее' }}
+            {{ expanded.abilities ? t('coaching.overview.collapse') : t('coaching.overview.details') }}
             <ChevronUp v-if="expanded.abilities" :size="13" aria-hidden="true" />
             <ChevronDown v-else :size="13" aria-hidden="true" />
           </UiButton>
@@ -315,7 +352,7 @@ const economyPaceMeta = computed(() => {
 
         <div v-if="expanded.abilities" id="coaching-abilities-body" class="coaching-dim-body">
           <div v-if="coaching.abilities.unlockOrder.length > 0" class="coaching-unlock-strip">
-            <span class="coaching-unlock-strip__label">Порядок открытия</span>
+            <span class="coaching-unlock-strip__label">{{ t('coaching.overview.abilities.unlockOrder') }}</span>
             <ol class="coaching-unlock-strip__list">
               <li v-for="(ab, i) in coaching.abilities.unlockOrder" :key="ab.abilityId" class="coaching-unlock-chip">
                 <span class="coaching-unlock-chip__idx">{{ i + 1 }}</span>
@@ -344,10 +381,10 @@ const economyPaceMeta = computed(() => {
               <div class="coaching-ability-row__head">
                 <span class="coaching-ability-row__name">
                   {{ row.name }}
-                  <UiBadge v-if="row.isPlayerChoice" variant="tag" tone="accent">Твой выбор</UiBadge>
+                  <UiBadge v-if="row.isPlayerChoice" variant="tag" tone="accent">{{ t('coaching.overview.abilities.yourChoice') }}</UiBadge>
                 </span>
                 <span class="coaching-ability-row__meta">
-                  <strong>{{ row.winRatePct }}% WR</strong> · {{ row.pickPct }}% пик
+                  <strong>{{ row.winRatePct }}% WR</strong> · {{ t('coaching.overview.abilities.pickPct', { pct: row.pickPct }) }}
                 </span>
               </div>
               <UiMeter
@@ -360,7 +397,7 @@ const economyPaceMeta = computed(() => {
           </ul>
 
           <div v-if="coaching.abilities.imbueAudits && coaching.abilities.imbueAudits.length > 0" class="coaching-imbue-list">
-            <span class="coaching-unlock-strip__label">Аудит Imbue</span>
+            <span class="coaching-unlock-strip__label">{{ t('coaching.overview.abilities.imbueAudit') }}</span>
             <ul class="coaching-imbue-list__items">
               <li v-for="audit in coaching.abilities.imbueAudits" :key="audit.itemId" class="coaching-imbue-row">
                 <strong>{{ audit.itemName }}</strong>
@@ -377,8 +414,8 @@ const economyPaceMeta = computed(() => {
       <!-- 3. Combat & Objectives -->
       <UiPanel
         class="coaching-grid__wide"
-        title="Бой и объективы"
-        caption="БОЙ"
+        :title="t('coaching.overview.combat.title')"
+        :caption="t('coaching.overview.combat.caption')"
         heading-id="coaching-combat-heading"
       >
         <template #actions>
@@ -389,7 +426,7 @@ const economyPaceMeta = computed(() => {
             <UiBadge variant="tag" :tone="accuracyMeta.tone">
               {{ accuracyMeta.label }}
             </UiBadge>
-            <UiPopover label="Пояснение: точность относительно ранга" size="sm">
+            <UiPopover :label="t('coaching.overview.combat.accuracyPopoverAria')" size="sm">
               <template #trigger>
                 <Info :size="13" :stroke-width="2" aria-hidden="true" />
               </template>
@@ -399,7 +436,7 @@ const economyPaceMeta = computed(() => {
             </UiPopover>
           </span>
           <UiBadge v-if="coaching.combat.midBossStolenByEnemy > 0" variant="stamp" tone="danger">
-            Mid Boss украден
+            {{ t('coaching.overview.combat.midBossStolen') }}
           </UiBadge>
           <UiButton
             variant="ghost"
@@ -408,7 +445,7 @@ const economyPaceMeta = computed(() => {
             aria-controls="coaching-combat-body"
             @click="toggleSection('combat')"
           >
-            {{ expanded.combat ? 'Свернуть' : 'Подробнее' }}
+            {{ expanded.combat ? t('coaching.overview.collapse') : t('coaching.overview.details') }}
             <ChevronUp v-if="expanded.combat" :size="13" aria-hidden="true" />
             <ChevronDown v-else :size="13" aria-hidden="true" />
           </UiButton>
@@ -421,27 +458,27 @@ const economyPaceMeta = computed(() => {
 
         <dl v-if="expanded.combat" id="coaching-combat-body" class="coaching-dim-kpis coaching-dim-kpis--combat">
           <UiStat
-            label="Урон по героям"
-            :value="coaching.combat.playerDamage.toLocaleString('ru-RU')"
-            :sub="coaching.combat.benchPlayerDamage ? `/ ${coaching.combat.benchPlayerDamage.toLocaleString('ru-RU')} · ${coaching.combat.damageSharePct}% ком.` : `${coaching.combat.damageSharePct}% команды`"
+            :label="t('coaching.overview.combat.heroDamage')"
+            :value="formatNumber(coaching.combat.playerDamage)"
+            :sub="coaching.combat.benchPlayerDamage ? t('coaching.overview.teamShareShort', { bench: formatNumber(coaching.combat.benchPlayerDamage), pct: coaching.combat.damageSharePct }) : t('coaching.overview.teamShareFull', { pct: coaching.combat.damageSharePct })"
             boxed
           />
           <UiStat
             v-if="!coaching.isBrawlMode"
-            label="Урон по объективам"
-            :value="coaching.combat.bossDamage.toLocaleString('ru-RU')"
-            :sub="coaching.combat.benchBossDamage ? `/ ${coaching.combat.benchBossDamage.toLocaleString('ru-RU')} норма` : `${coaching.combat.bossDamageSharePct}% команды`"
+            :label="t('coaching.overview.combat.objectiveDamage')"
+            :value="formatNumber(coaching.combat.bossDamage)"
+            :sub="coaching.combat.benchBossDamage ? t('coaching.overview.normShort', { value: formatNumber(coaching.combat.benchBossDamage) }) : t('coaching.overview.teamShareFull', { pct: coaching.combat.bossDamageSharePct })"
             boxed
           />
           <UiStat
-            label="Участие в киллах"
+            :label="t('coaching.overview.combat.killParticipation')"
             :value="`${coaching.combat.killParticipationPct}%`"
-            :sub="`· ${coaching.combat.damagePerSoul} ур./душу`"
+            :sub="t('coaching.overview.combat.damagePerSoul', { value: coaching.combat.damagePerSoul })"
             boxed
           />
           <UiStat
             v-if="coaching.combat.heroHitRatePct !== null"
-            label="Точность / Крит"
+            :label="t('coaching.overview.combat.accuracyCrit')"
             boxed
           >
             <span class="coaching-dim-inline-val">
@@ -453,26 +490,26 @@ const economyPaceMeta = computed(() => {
           </UiStat>
           <UiStat
             v-if="coaching.combat.falloffApplicable && coaching.combat.maxFalloffPct !== null"
-            label="Дальняя дистанция"
+            :label="t('coaching.overview.combat.longRange')"
             :value="`${coaching.combat.maxFalloffPct}%`"
-            :sub="coaching.combat.maxFalloffPct >= FALLOFF_MAX_WARN_PCT ? 'слишком далеко' : 'в норме'"
+            :sub="coaching.combat.maxFalloffPct >= FALLOFF_MAX_WARN_PCT ? t('coaching.overview.combat.tooFar') : t('coaching.overview.combat.normalRange')"
             boxed
           />
           <UiStat
             v-if="coaching.combat.parrySuccess + coaching.combat.parryMiss > 0"
-            label="Парирования"
+            :label="t('coaching.overview.combat.parries')"
             boxed
           >
             <span class="coaching-dim-inline-val">
               <Flame :size="12" aria-hidden="true" />
-              <span>{{ coaching.combat.parrySuccess }} усп. / {{ coaching.combat.parryMiss }} пром.</span>
+              <span>{{ t('coaching.overview.combat.parriesValue', { success: coaching.combat.parrySuccess, miss: coaching.combat.parryMiss }) }}</span>
             </span>
           </UiStat>
           <UiStat
             v-if="!coaching.isBrawlMode && (coaching.combat.midBossKillsAlly + coaching.combat.midBossKillsEnemy > 0)"
-            label="Mid Boss"
+            :label="t('coaching.overview.combat.midBoss')"
             :value="`${coaching.combat.midBossKillsAlly} : ${coaching.combat.midBossKillsEnemy}`"
-            :sub="coaching.combat.midBossStolenByEnemy > 0 ? 'украден врагом' : 'союзн. / враг'"
+            :sub="coaching.combat.midBossStolenByEnemy > 0 ? t('coaching.overview.combat.midBossStolenSub') : t('coaching.overview.combat.midBossRatioSub')"
             boxed
           />
         </dl>
@@ -481,8 +518,8 @@ const economyPaceMeta = computed(() => {
       <!-- 4. Economy & Tempo -->
       <UiPanel
         class="coaching-grid__wide"
-        title="Экономика и темп"
-        caption="ЭКОНОМИКА"
+        :title="t('coaching.overview.economy.title')"
+        :caption="t('coaching.overview.economy.caption')"
         heading-id="coaching-economy-heading"
       >
         <template #actions>
@@ -496,7 +533,7 @@ const economyPaceMeta = computed(() => {
             >
               {{ economyPaceMeta.label }}
             </UiBadge>
-            <UiPopover label="Пояснение: темп фарма относительно ранга" size="sm">
+            <UiPopover :label="t('coaching.overview.economy.pacePopoverAria')" size="sm">
               <template #trigger>
                 <Info :size="13" :stroke-width="2" aria-hidden="true" />
               </template>
@@ -506,7 +543,7 @@ const economyPaceMeta = computed(() => {
             </UiPopover>
           </span>
           <UiBadge v-else-if="!coaching.usedPerformanceCurve" variant="tag" tone="neutral">
-            Без нормы ранга
+            {{ t('coaching.overview.economy.noRankNorm') }}
           </UiBadge>
           <UiButton
             variant="ghost"
@@ -515,7 +552,7 @@ const economyPaceMeta = computed(() => {
             aria-controls="coaching-economy-body"
             @click="toggleSection('economy')"
           >
-            {{ expanded.economy ? 'Свернуть' : 'Подробнее' }}
+            {{ expanded.economy ? t('coaching.overview.collapse') : t('coaching.overview.details') }}
             <ChevronUp v-if="expanded.economy" :size="13" aria-hidden="true" />
             <ChevronDown v-else :size="13" aria-hidden="true" />
           </UiButton>
@@ -529,44 +566,44 @@ const economyPaceMeta = computed(() => {
         <div v-if="expanded.economy" id="coaching-economy-body" class="coaching-dim-body">
           <CoachingEconomyChart :economy="coaching.economy" :hero-name="heroName" />
 
-          <ul v-if="topSourceDeficits.length > 0" class="coaching-source-diffs" aria-label="Сравнение источников душ с нормой">
+          <ul v-if="topSourceDeficits.length > 0" class="coaching-source-diffs" :aria-label="t('coaching.overview.economy.sourceDiffsAria')">
             <li v-for="src in topSourceDeficits" :key="src.source" class="coaching-source-diff">
               <span>{{ src.label }}</span>
               <strong
                 class="coaching-dim-delta"
                 :class="src.diff >= 0 ? 'coaching-dim-delta--pos' : 'coaching-dim-delta--neg'"
               >
-                {{ src.diff >= 0 ? '+' : '' }}{{ src.diff.toLocaleString('ru-RU') }}
+                {{ src.diff >= 0 ? '+' : '' }}{{ formatNumber(src.diff) }}
               </strong>
             </li>
           </ul>
 
           <dl class="coaching-dim-kpis coaching-dim-kpis--economy">
             <UiStat
-              label="Душ / мин"
-              :value="coaching.economy.soulsPerMin.toLocaleString('ru-RU')"
-              :sub="coaching.economy.benchSoulsPerMin ? `/ ${coaching.economy.benchSoulsPerMin.toLocaleString('ru-RU')}` : undefined"
+              :label="t('coaching.overview.economy.soulsPerMin')"
+              :value="formatNumber(coaching.economy.soulsPerMin)"
+              :sub="coaching.economy.benchSoulsPerMin ? `/ ${formatNumber(coaching.economy.benchSoulsPerMin)}` : undefined"
               boxed
             />
             <UiStat
               v-if="coaching.economy.avgUnspentSouls !== null"
-              label="В кармане (ср.)"
-              :value="coaching.economy.avgUnspentSouls.toLocaleString('ru-RU')"
-              :sub="coaching.economy.lobbyAvgUnspentSouls !== null ? `/ ${coaching.economy.lobbyAvgUnspentSouls.toLocaleString('ru-RU')}` : undefined"
+              :label="t('coaching.overview.economy.unspentAvg')"
+              :value="formatNumber(coaching.economy.avgUnspentSouls)"
+              :sub="coaching.economy.lobbyAvgUnspentSouls !== null ? `/ ${formatNumber(coaching.economy.lobbyAvgUnspentSouls)}` : undefined"
               boxed
             />
             <UiStat
               v-if="!coaching.isBrawlMode"
-              label="Вечные баффы"
+              :label="t('coaching.overview.economy.permanentBuffs')"
               :value="coaching.economy.permanentBuffsCount"
-              :sub="coaching.economy.benchPermanentBuffs !== null ? `/ ${coaching.economy.benchPermanentBuffs} норма` : undefined"
+              :sub="coaching.economy.benchPermanentBuffs !== null ? t('coaching.overview.normShort', { value: coaching.economy.benchPermanentBuffs }) : undefined"
               boxed
             />
             <UiStat
               v-if="(coaching.economy.itemChurnLostSouls ?? 0) > 0"
-              label="Потери на продажах"
-              :value="`-${coaching.economy.itemChurnLostSouls!.toLocaleString('ru-RU')}`"
-              :sub="`${coaching.economy.itemChurnSoldCount} сл.`"
+              :label="t('coaching.overview.economy.sellLosses')"
+              :value="`-${formatNumber(coaching.economy.itemChurnLostSouls!)}`"
+              :sub="t('coaching.overview.economy.slotsShort', { count: coaching.economy.itemChurnSoldCount })"
               boxed
             />
           </dl>
@@ -576,8 +613,8 @@ const economyPaceMeta = computed(() => {
       <!-- 5. Positioning & Deaths Map -->
       <UiPanel
         class="coaching-grid__wide"
-        title="Позиционирование и смерти"
-        caption="ПОЗИЦИЯ"
+        :title="t('coaching.overview.positioning.title')"
+        :caption="t('coaching.overview.positioning.caption')"
         heading-id="coaching-pos-heading"
       >
         <template #actions>
@@ -585,13 +622,13 @@ const economyPaceMeta = computed(() => {
             {{ coaching.scores.positioning }}/100
           </UiBadge>
           <UiBadge v-if="(coaching.positioning.deathsBeforeEnemyMidBoss ?? 0) > 0" variant="stamp" tone="danger">
-            Перед Mid Boss: {{ coaching.positioning.deathsBeforeEnemyMidBoss }}
+            {{ t('coaching.overview.positioning.beforeMidBoss', { count: coaching.positioning.deathsBeforeEnemyMidBoss }) }}
           </UiBadge>
           <UiBadge
             :variant="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'stamp' : 'tag'"
             :tone="coaching.positioning.burstDeaths >= BURST_DEATH_WARN_COUNT ? 'danger' : 'neutral'"
           >
-            Берст-смерти: {{ coaching.positioning.burstDeaths }}
+            {{ t('coaching.overview.positioning.burstDeaths', { count: coaching.positioning.burstDeaths }) }}
           </UiBadge>
           <UiButton
             variant="ghost"
@@ -600,7 +637,7 @@ const economyPaceMeta = computed(() => {
             aria-controls="coaching-pos-body"
             @click="toggleSection('positioning')"
           >
-            {{ expanded.positioning ? 'Свернуть' : 'Подробнее' }}
+            {{ expanded.positioning ? t('coaching.overview.collapse') : t('coaching.overview.details') }}
             <ChevronUp v-if="expanded.positioning" :size="13" aria-hidden="true" />
             <ChevronDown v-else :size="13" aria-hidden="true" />
           </UiButton>
@@ -626,33 +663,33 @@ const economyPaceMeta = computed(() => {
 
           <dl class="coaching-pos-kpis">
             <UiStat
-              label="Смерти"
+              :label="t('coaching.overview.positioning.deaths')"
               :value="coaching.positioning.totalDeaths"
-              :sub="coaching.positioning.benchDeaths !== null ? `/ ${coaching.positioning.benchDeaths} норма` : undefined"
+              :sub="coaching.positioning.benchDeaths !== null ? t('coaching.overview.normShort', { value: coaching.positioning.benchDeaths }) : undefined"
               boxed
             />
             <UiStat
               v-if="coaching.positioning.avgTimeToKillS !== null"
-              label="Время до смерти (TTK)"
-              hint="Среднее время от получения первого урона до смерти. Меньше 3.5 с считается мгновенным фокусом (берст-смертью)."
-              :value="`${coaching.positioning.avgTimeToKillS} с`"
+              :label="t('coaching.overview.positioning.ttk')"
+              :hint="t('coaching.overview.positioning.ttkHint')"
+              :value="t('coaching.overview.positioning.ttkValue', { seconds: coaching.positioning.avgTimeToKillS })"
               boxed
             />
             <UiStat
-              label="Время в таверне"
-              :value="`${coaching.positioning.deadTimeSharePct}% матча`"
+              :label="t('coaching.overview.positioning.tavernTime')"
+              :value="t('coaching.overview.positioning.tavernTimeValue', { pct: coaching.positioning.deadTimeSharePct })"
               boxed
             />
             <UiStat
-              label="Смерти по стадиям"
-              :value="`Линия ${coaching.positioning.deathsByPhase.lane} · Мид ${coaching.positioning.deathsByPhase.mid} · Лейт ${coaching.positioning.deathsByPhase.late}`"
+              :label="t('coaching.overview.positioning.deathsByPhase')"
+              :value="t('coaching.overview.positioning.deathsByPhaseValue', { lane: coaching.positioning.deathsByPhase.lane, mid: coaching.positioning.deathsByPhase.mid, late: coaching.positioning.deathsByPhase.late })"
               boxed
             />
             <UiStat
               v-if="coaching.positioning.deathsOnEnemyHalf !== undefined && coaching.positioning.deathPoints.length > 0"
-              label="На враж. половине"
+              :label="t('coaching.overview.positioning.onEnemyHalf')"
               :value="coaching.positioning.deathsOnEnemyHalf"
-              :sub="`из ${coaching.positioning.deathPoints.length}`"
+              :sub="t('coaching.overview.positioning.ofTotal', { total: coaching.positioning.deathPoints.length })"
               boxed
             />
           </dl>

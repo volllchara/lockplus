@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PlayerProfileSummary } from '~~/shared/types/deadlock'
 import { ArrowUpRight } from '@lucide/vue'
+import { formatNumber } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -16,6 +17,8 @@ const emit = defineEmits<{
   filterHero: [heroId: number]
 }>()
 
+const { t } = useI18n()
+
 const winRateTone = computed<'good' | 'danger' | 'default'>(() => {
   if (props.profile.stats.totalMatches < 5)
     return 'default'
@@ -29,19 +32,19 @@ const winRateTone = computed<'good' | 'danger' | 'default'>(() => {
 const rankSubLabel = computed(() => {
   const progress = props.profile.rankProgress
   if (props.profile.rankIsUnranked && progress?.calibrationGamesRemaining)
-    return `Калибровка: осталось ${progress.calibrationGamesRemaining}`
+    return t('player.profile.rankCalibration', { count: progress.calibrationGamesRemaining })
   if (!props.profile.rankIsUnranked && progress?.demotionProtectionGames)
-    return `Щит ранга: ${progress.demotionProtectionGames}`
+    return t('player.profile.rankDemotionShield', { count: progress.demotionProtectionGames })
   if (props.profile.rankIsUnranked)
-    return 'Нет рейтинговых матчей'
-  return 'По последнему ранговому матчу'
+    return t('player.profile.rankNoRankedMatches')
+  return t('player.profile.rankLastRanked')
 })
 
 const matchesSubLabel = computed(() => {
   if (typeof props.profile.matchesPlayedLast30d === 'number' && props.profile.matchesPlayedLast30d > 0)
-    return `${props.profile.matchesPlayedLast30d} за 30д`
+    return t('player.profile.matchesLast30d', { count: props.profile.matchesPlayedLast30d })
   return props.profile.recentMatches.length > 0
-    ? `${props.profile.recentMatches.length} в истории`
+    ? t('player.profile.matchesInHistory', { count: props.profile.recentMatches.length })
     : undefined
 })
 </script>
@@ -88,28 +91,27 @@ const matchesSubLabel = computed(() => {
         :rank="profile.rank"
         size="lg"
         variant="seal"
-        eyebrow="РАНГ ИГРОКА"
+        :eyebrow="t('player.profile.rankEyebrow')"
         :sub="rankSubLabel"
-        unranked-label="Без ранга"
       />
     </div>
 
     <dl class="player-card__kpis">
       <UiStat
-        label="Матчи"
-        :value="profile.stats.totalMatches > 0 ? profile.stats.totalMatches.toLocaleString('ru-RU') : '-'"
+        :label="t('player.profile.kpiMatches')"
+        :value="profile.stats.totalMatches > 0 ? formatNumber(profile.stats.totalMatches) : '-'"
         :sub="matchesSubLabel"
         boxed
       />
       <UiStat
-        label="Винрейт"
+        :label="t('player.profile.kpiWinRate')"
         :value="profile.stats.totalMatches > 0 ? `${profile.stats.winRatePct}%` : '-'"
         :sub="profile.stats.totalMatches > 0 ? `${profile.stats.wins}W · ${profile.stats.losses}L` : undefined"
         :tone="winRateTone"
         boxed
       />
       <UiStat
-        label="Средний K / D / A"
+        :label="t('player.profile.kpiAvgKda')"
         :value="profile.stats.totalMatches > 0 ? `${profile.stats.avgKills} / ${profile.stats.avgDeaths} / ${profile.stats.avgAssists}` : '-'"
         :sub="profile.stats.totalMatches > 0 ? `KDA ${profile.stats.kdaRatio.toFixed(2)}` : undefined"
         boxed
@@ -119,11 +121,11 @@ const matchesSubLabel = computed(() => {
     <section
       v-if="profile.topHeroes.length > 0"
       class="player-card__heroes"
-      aria-label="Самые частые герои"
+      :aria-label="t('player.profile.topHeroesAria')"
     >
       <div class="player-card__heroes-head">
-        <span class="player-card__heroes-label">Частые герои</span>
-        <span class="player-card__heroes-hint">Кликните по герою, чтобы отфильтровать матчи</span>
+        <span class="player-card__heroes-label">{{ t('player.profile.topHeroesTitle') }}</span>
+        <span class="player-card__heroes-hint">{{ t('player.profile.topHeroesHint') }}</span>
       </div>
 
       <ul class="player-card__hero-grid">
@@ -147,7 +149,7 @@ const matchesSubLabel = computed(() => {
                 {{ entry.hero.name }}
               </span>
               <span class="player-hero-tile__stats">
-                <span>{{ entry.matches }} игр</span>
+                <span>{{ t('player.profile.heroGames', { count: entry.matches }) }}</span>
                 <span aria-hidden="true">·</span>
                 <span
                   :class="entry.winRatePct >= 52 ? 'player-hero-tile__wr--good' : entry.winRatePct <= 47 ? 'player-hero-tile__wr--bad' : undefined"

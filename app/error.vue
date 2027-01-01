@@ -6,17 +6,7 @@ const props = defineProps<{
   error: NuxtError
 }>()
 
-const TITLE_BY_STATUS: Record<number, string> = {
-  400: 'Некорректный запрос',
-  403: 'Доступ ограничен',
-  404: 'Страница не найдена',
-  408: 'Превышено время ожидания',
-  429: 'Слишком много запросов',
-  500: 'Внутренняя ошибка',
-  502: 'Сервер недоступен',
-  503: 'Сервис перегружен',
-  504: 'Таймаут шлюза',
-}
+const { t, te } = useI18n()
 
 const statusCode = computed(() => {
   const code = Number(props.error?.statusCode)
@@ -25,7 +15,12 @@ const statusCode = computed(() => {
     : 500
 })
 
-const title = computed(() => TITLE_BY_STATUS[statusCode.value] ?? 'Произошла ошибка')
+const title = computed(() => {
+  const key = `http.${statusCode.value}`
+  return te(key)
+    ? t(key)
+    : t('http.fallback')
+})
 
 function goHome() {
   void clearError({ redirect: '/' })
@@ -36,7 +31,7 @@ function retryCurrent() {
 }
 
 useHead(() => ({
-  title: `${statusCode.value} - ${title.value} - LOCK+`,
+  title: `${statusCode.value} - ${title.value} - ${t('app.brand')}`,
 }))
 </script>
 
@@ -49,7 +44,7 @@ useHead(() => ({
       <template #actions>
         <UiButton variant="primary" size="md" @click="goHome">
           <Home :size="15" :stroke-width="2.1" aria-hidden="true" />
-          <span>На главную</span>
+          <span>{{ t('actions.goHome') }}</span>
         </UiButton>
 
         <UiButton
@@ -59,7 +54,7 @@ useHead(() => ({
           @click="retryCurrent"
         >
           <RefreshCw :size="15" :stroke-width="2.1" aria-hidden="true" />
-          <span>Повторить</span>
+          <span>{{ t('actions.retry') }}</span>
         </UiButton>
       </template>
     </ErrorRiftStage>

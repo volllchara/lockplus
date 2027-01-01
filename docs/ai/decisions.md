@@ -354,3 +354,41 @@ A comprehensive mathematical, Deadlock-mechanics, API, and UX audit (`docs/ai/au
 
 - Positive: Single frictionless search input for matches and players, zero extra `rankBatch`/`bulkMetadata` requests during search and history browsing, prominent readable rank on `/player/[id]`, and full lobby/team/player rank visibility inside `/match/[id]`.
 - Trade-offs / Risks: Static SPA hosting requires the same SPA fallback for `/player/[id]` as `/match/[id]`; unranked/private accounts degrade gracefully to `Obscurus` ("Без ранга") and empty history states.
+
+
+---
+
+## ADR-0010: `@nuxtjs/i18n` Architecture, Domain-Split Locale Dictionaries, and Russian `Intl` Date Formatting
+
+- **Date**: 2027-01-01
+- **Status**: proposed
+- **Scope**: `nuxt.config.ts`, `i18n/`, `app/plugins/i18n-bridge.ts`, `app/utils/i18n.ts`, `app/utils/formatters.ts`, `app/utils/chart-axes.ts`, `app/pages/**`, `app/layouts/**`, `app/components/**`, `app/widgets/**`, `app/services/deadlock/**`, `app/composables/**`, `app/app.vue`, `app/error.vue`
+- **Supersedes**: none
+
+### Context
+
+User-facing copy (~604 lines across `app/` and ~476 lines across `shared/analyzer/`) was hardcoded inline across Vue templates, composables, formatters, and API error handlers. Date formatting in `formatMatchDateTime` used a non-standard `DD/MM/YY HH:mm` slash format (`05/01/26 04:07`) instead of Russian `DD.MM.YYYY, HH:mm`, numbers used ~90 scattered `.toLocaleString('ru-RU')` calls, and `extractApiError` relied unconditionally on a Cyrillic regex.
+
+### Decision
+
+1. **`@nuxtjs/i18n` (`strategy: 'no_prefix'`) as the Canonical Localization Layer**:
+   - Configure `@nuxtjs/i18n` in `nuxt.config.ts` with `defaultLocale: 'ru'`, `strategy: 'no_prefix'` (preserving SPA routes `/match/[id]` and `/player/[id]` without URL prefix churn), and `i18n/i18n.config.ts` defining Russian `pluralRules` (3-form `one | few | many`), `datetimeFormats`, and `numberFormats`.
+   - Organize translations by domain under `i18n/locales/ru/`: `common.json`, `errors.json`, `search.json`, `match.json`, `player.json`, `build.json`, `threats.json`, and `coaching.json`.
+2. **Runtime/Test Bridge for Non-Component `app/` Modules**:
+   - Non-Vue modules (`app/services/deadlock/*`, `app/utils/formatters.ts`, `app/utils/chart-axes.ts`, `app/composables/*`) MUST resolve strings via `app/utils/i18n.ts` (`translate`, `getActiveLocale`).
+   - `app/plugins/i18n-bridge.ts` binds `useNuxtApp().$i18n` at SPA startup, while `app/utils/i18n.ts` falls back to `i18n/locales/ru/{common,errors}.json` so Vitest unit tests execute cleanly without mounting Nuxt.
+3. **Standardized Russian Date & Number Formatting**:
+   - `formatMatchDateTime` MUST format timestamps via cached `Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })` -> `05.01.2026, 04:07` in `ru-RU`.
+   - `app/` UI components SHOULD use `formatNumber` / `formatSoulsExact` instead of inline `.toLocaleString('ru-RU')`.
+4. **Phased Migration for `shared/analyzer/*` (Phase 3)**:
+   - Because `shared/` MUST remain framework-agnostic (no `vue`/`nuxt` imports), migrating the ~476 analytical text lines in `shared/analyzer/*` is deferred to Phase 3 via a minimal framework-agnostic `Translator` contract backed by the same `i18n/locales/<locale>/*.json` source of truth.
+
+### Alternatives Considered
+
+- **Option A (Zero-dependency custom `shared/i18n/` engine)**: avoids adding `@nuxtjs/i18n`, but requires maintaining custom pluralization, lazy locale loading, and loses standard `vue-i18n` / WebStorm tooling support.
+- **Option B (Selected - `@nuxtjs/i18n` with domain JSON files + thin bridge for non-Vue TS modules)**: adopts the standard Nuxt ecosystem while preserving `shared/` purity and zero-mock Vitest execution.
+
+### Consequences
+
+- Positive: All `app/` UI copy, labels, ARIA strings, and API error messages are aggregated in structured domain JSON files ready for adding `en` (or other locales); dates follow standard Russian `DD.MM.YYYY, HH:mm` formatting; native `vue-i18n` Russian plural rules replace ad-hoc plural helpers in `app/`.
+- Trade-offs / Risks: Changing date strings from `05/01/26 04:07` to `05.01.2026, 04:07` slightly widens date metadata and may require reviewing/updating Playwright visual baselines; `shared/analyzer/*` strings remain Russian until Phase 3.

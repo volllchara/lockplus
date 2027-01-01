@@ -29,6 +29,8 @@ const emit = defineEmits<{
   focusWindow: [payload: { startTimeS: number, endTimeS: number, view?: 'timeline' | 'economy' }]
 }>()
 
+const { t } = useI18n()
+
 function focusForCause(category: MatchOverviewSummary['rootCausesByTeam'][0][number]['category']) {
   const maxS = props.overview.timeline.at(-1)?.timeS ?? 1800
   if (category === 'turning_point' && props.overview.turningPoint) {
@@ -147,14 +149,26 @@ const laningSummary = computed(() => {
       : null
 
   const headline = leaderTeam === null
-    ? `Равный лайнинг к 9:00 (${team0Wins}:${team1Wins} по линиям)`
-    : `${formatTeamName(leaderTeam)} +${formatSoulsExact(Math.abs(totalDiff))} к 9:00`
+    ? t('match.verdict.evenLaning', { team0: team0Wins, team1: team1Wins })
+    : t('match.verdict.laneLeadAt9m', {
+        team: formatTeamName(leaderTeam),
+        souls: formatSoulsExact(Math.abs(totalDiff)),
+      })
 
   return {
     headline,
-    subline: `Линии: ${formatTeamName(0)} ${team0Wins} : ${team1Wins} ${formatTeamName(1)}`,
+    subline: t('match.verdict.lanesScore', {
+      team0Name: formatTeamName(0),
+      team0: team0Wins,
+      team1: team1Wins,
+      team1Name: formatTeamName(1),
+    }),
     firstGuardianText: earliestGuardian
-      ? `Первый Guardian: ${formatTeamName(earliestGuardian.team)} (${earliestGuardian.laneName}, ${formatDuration(earliestGuardian.timeS)})`
+      ? t('match.verdict.firstGuardian', {
+          team: formatTeamName(earliestGuardian.team),
+          lane: earliestGuardian.laneName,
+          time: formatDuration(earliestGuardian.timeS),
+        })
       : null,
   }
 })
@@ -195,13 +209,13 @@ const highlightCards = computed<HighlightCard[]>(() => {
     })
   }
 
-  pushCard(props.overview.mvpAccountId, 'mvp', 'MVP матча', 'accent')
-  pushCard(props.overview.svpAccountId, 'svp', 'SVP проигравших', 'soul')
+  pushCard(props.overview.mvpAccountId, 'mvp', t('match.verdict.mvpLabel'), 'accent')
+  pushCard(props.overview.svpAccountId, 'svp', t('match.verdict.svpLabel'), 'soul')
   for (const ruinerId of props.overview.ruinerAccountIds) {
     const rating = ratingByAccount.value.get(ruinerId)
     const label = rating?.verdicts.includes('leaver')
       ? formatVerdictLabel('leaver', rating.abandonMatchTimeS)
-      : 'Низкий импакт'
+      : t('verdicts.ruiner')
     pushCard(ruinerId, 'ruiner', label, 'danger')
   }
   return cards
@@ -242,28 +256,28 @@ const comparisonBars = computed(() => {
   const rows = [
     {
       key: 'souls',
-      label: 'Души команды',
+      label: t('match.verdict.barSouls'),
       v0Label: formatSouls(team0.value.netWorth),
       v1Label: formatSouls(team1.value.netWorth),
       segments: splitMeter(team0.value.netWorth, team1.value.netWorth),
     },
     {
       key: 'damage',
-      label: 'Урон по героям',
+      label: t('match.verdict.barHeroDamage'),
       v0Label: formatSouls(team0.value.playerDamage),
       v1Label: formatSouls(team1.value.playerDamage),
       segments: splitMeter(team0.value.playerDamage, team1.value.playerDamage),
     },
     {
       key: 'cc',
-      label: 'Hard CC (сек)',
-      v0Label: `${team0.value.hardCcSeconds} с`,
-      v1Label: `${team1.value.hardCcSeconds} с`,
+      label: t('match.verdict.barHardCc'),
+      v0Label: t('match.scoreboard.secondsValue', { seconds: team0.value.hardCcSeconds }),
+      v1Label: t('match.scoreboard.secondsValue', { seconds: team1.value.hardCcSeconds }),
       segments: splitMeter(team0.value.hardCcSeconds, team1.value.hardCcSeconds),
     },
     {
       key: 'tavern',
-      label: 'Время в таверне',
+      label: t('match.verdict.barTavern'),
       v0Label: formatDurationShort(team0.value.totalDeadTimeS),
       v1Label: formatDurationShort(team1.value.totalDeadTimeS),
       segments: splitMeter(team0.value.totalDeadTimeS, team1.value.totalDeadTimeS),
@@ -272,7 +286,7 @@ const comparisonBars = computed(() => {
   if (!props.overview.isBrawlMode) {
     rows.splice(2, 0, {
       key: 'boss',
-      label: 'Урон по объектам',
+      label: t('match.verdict.barObjectives'),
       v0Label: formatSouls(team0.value.bossDamage),
       v1Label: formatSouls(team1.value.bossDamage),
       segments: splitMeter(team0.value.bossDamage, team1.value.bossDamage),
@@ -284,9 +298,9 @@ const comparisonBars = computed(() => {
 
 <template>
   <UiPanel
-    title="Итоги и ключевые факторы"
+    :title="t('match.verdict.title')"
     :subtitle="overview.scenarioDetail"
-    caption="СВОДКА МАТЧА"
+    :caption="t('match.verdict.caption')"
     heading-id="match-verdict-heading"
     tone="accent"
   >
@@ -301,7 +315,7 @@ const comparisonBars = computed(() => {
         tone="neutral"
         size="md"
       >
-        Критических просадок нет
+        {{ t('match.verdict.noCriticalDeficits') }}
       </UiBadge>
     </template>
 
@@ -357,7 +371,7 @@ const comparisonBars = computed(() => {
 
         <div v-if="card.reasons.length > 0" class="figure-card__reasons">
           <p v-if="card.tag === 'ruiner'" class="figure-card__reasons-title">
-            Ключевые просадки:
+            {{ t('rating.keyDeficits') }}
           </p>
           <ul class="figure-card__list">
             <li v-for="reason in card.reasons" :key="reason">
@@ -373,12 +387,12 @@ const comparisonBars = computed(() => {
       <section class="verdict-causes" aria-labelledby="verdict-causes-heading">
         <header class="verdict-causes__head">
           <h3 id="verdict-causes-heading" class="verdict-causes__title">
-            {{ isWinningPerspective ? `За счёт чего победила ${formatTeamName(activeTeamIndex)}` : `Чего не хватило ${formatTeamName(activeTeamIndex)} для победы` }}
+            {{ isWinningPerspective ? t('match.verdict.causesWinHeading', { team: formatTeamName(activeTeamIndex) }) : t('match.verdict.causesLossHeading', { team: formatTeamName(activeTeamIndex) }) }}
           </h3>
           <UiSegmented
             v-model="perspectiveTeam"
             :options="teamSwitchOptions"
-            legend="Выбор перспективы команды"
+            :legend="t('match.verdict.perspectiveLegend')"
             size="sm"
           />
         </header>
@@ -420,7 +434,7 @@ const comparisonBars = computed(() => {
                 size="sm"
                 @click="focusForCause(cause.category)"
               >
-                Показать на графике
+                {{ t('match.verdict.showOnChart') }}
                 <ArrowRight :size="13" :stroke-width="2" aria-hidden="true" />
               </UiButton>
             </div>
@@ -431,7 +445,7 @@ const comparisonBars = computed(() => {
       <section class="verdict-compare" aria-labelledby="verdict-compare-heading">
         <header class="verdict-compare__head">
           <h3 id="verdict-compare-heading" class="verdict-compare__title">
-            Сравнение команд
+            {{ t('match.verdict.compareTitle') }}
           </h3>
           <div class="verdict-compare__teams">
             <span class="verdict-compare__team verdict-compare__team--amber">
@@ -446,19 +460,19 @@ const comparisonBars = computed(() => {
 
         <dl v-if="!overview.isBrawlMode" class="verdict-compare__kpis">
           <UiStat
-            label="Walker'ы"
+            :label="t('match.verdict.kpiWalkers')"
             :value="`${team0.walkersDestroyed} : ${team1.walkersDestroyed}`"
             boxed
             size="sm"
           />
           <UiStat
-            label="Flex-слоты"
+            :label="t('match.verdict.kpiFlexSlots')"
             :value="`${team0.unlockedFlexSlots} : ${team1.unlockedFlexSlots}`"
             boxed
             size="sm"
           />
           <UiStat
-            label="Rejuvenator"
+            :label="t('match.verdict.kpiRejuvenator')"
             :value="`${team0.midBossClaims} : ${team1.midBossClaims}`"
             boxed
             size="sm"
@@ -483,7 +497,7 @@ const comparisonBars = computed(() => {
 
         <div v-if="laningSummary" class="verdict-laning">
           <div class="verdict-laning__head">
-            <span class="verdict-laning__label">Лайнинг (0-9 мин)</span>
+            <span class="verdict-laning__label">{{ t('match.verdict.laning09') }}</span>
             <strong class="verdict-laning__headline">{{ laningSummary.headline }}</strong>
           </div>
           <p class="verdict-laning__foot">

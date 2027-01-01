@@ -38,6 +38,7 @@ import {
   sanitizeSteamProfileUrl,
 } from '~~/shared/utils/search-query'
 import { quantizeMinTimestampDays } from '~~/shared/utils/time'
+import { translate } from '~/utils/i18n'
 import { fetchHeroRoleBenchmarks } from './analytics'
 import { DeadlockClientError, getApiClients, parsePositiveSafeInt, runApiCall } from './api'
 import { BoundedTtlCache } from './cache'
@@ -50,7 +51,10 @@ const PARTIAL_PROFILE_TTL_MS = 90 * 1000
 const DEFAULT_SEARCH_LIMIT = 8
 const TEAMMATES_WINDOW_DAYS = 90
 const TEAMMATES_LIMIT = 6
-const PLAYER_NOT_FOUND_MSG = 'Игрок с таким ID не найден или профиль не содержит данных в Deadlock API.'
+
+function getPlayerNotFoundMessage(): string {
+  return translate('api.playerNotFound')
+}
 
 const searchCache = new BoundedTtlCache<PlayerSearchResult[]>(64)
 const profileCache = new BoundedTtlCache<PlayerProfileSummary>(24)
@@ -61,7 +65,7 @@ const inFlightProfiles = new CancellableInFlightMap<PlayerProfileSummary>()
 function mapSteamProfileToSearchResult(profile: SteamProfile): PlayerSearchResult {
   return {
     accountId: profile.account_id,
-    personaName: profile.personaname?.trim() || `Игрок #${profile.account_id}`,
+    personaName: profile.personaname?.trim() || translate('playerFallback', { id: profile.account_id }),
     avatarUrl: sanitizeHttpsImageUrl(profile.avatarmedium || profile.avatar),
     countryCode: profile.countrycode?.trim() || null,
     profileUrl: sanitizeSteamProfileUrl(profile.profileurl),
@@ -78,7 +82,7 @@ async function fetchSteamByIdsSafe(
   try {
     const clients = getApiClients()
     const profiles = await runApiCall(() => clients.steam.steam({ accountIds }, { signal }), {
-      notFoundMessage: PLAYER_NOT_FOUND_MSG,
+      notFoundMessage: getPlayerNotFoundMessage(),
     })
     return { profiles, failed: false }
   }
@@ -196,7 +200,7 @@ export async function searchPlayers(
         if (parsed.kind === 'direct_account') {
           const fallback: PlayerSearchResult = {
             accountId: parsed.accountId,
-            personaName: `Игрок #${parsed.accountId}`,
+            personaName: translate('playerFallback', { id: parsed.accountId }),
             avatarUrl: null,
             countryCode: null,
             profileUrl: null,
@@ -281,7 +285,7 @@ async function fetchRecentTeammatesSafe(
       const losses = Math.max(0, matchesPlayed - wins)
       return {
         accountId: m.mate_id,
-        personaName: profile?.personaname?.trim() || `Игрок #${m.mate_id}`,
+        personaName: profile?.personaname?.trim() || translate('playerFallback', { id: m.mate_id }),
         avatarUrl: sanitizeHttpsImageUrl(profile?.avatarmedium || profile?.avatar),
         matchesPlayed,
         wins,
@@ -391,7 +395,7 @@ function parseAccountIdParam(rawAccountId: string | number): number {
     return direct
   return parsePositiveSafeInt(
     asString,
-    'Некорректный ID игрока. Введите SteamID3, SteamID64 или выберите игрока из поиска.',
+    translate('api.invalidPlayerId'),
   )
 }
 
@@ -426,15 +430,17 @@ export async function loadPlayerProfile(
       const steamPromise = runApiCall(() => clients.steam.steam({
         accountIds: [accountId],
       }, { signal: upstreamSignal }), {
-        notFoundMessage: PLAYER_NOT_FOUND_MSG,
+        notFoundMessage: getPlayerNotFoundMessage(),
       }).catch(captureOptional([] as SteamProfile[], true))
       const rankPromise = runApiCall(() => clients.players.rank({ accountId }, { signal: upstreamSignal }), {
-        notFoundMessage: PLAYER_NOT_FOUND_MSG,
+        notFoundMessage: getPlayerNotFoundMessage(),
       }).catch(captureOptional(null as RankResponse | null))
       const matchHistoryPromise = withClickhouseSlot(
         () => runApiCall(
           () => clients.players.matchHistory({ accountId }, { signal: upstreamSignal }),
-          { notFoundMessage: PLAYER_NOT_FOUND_MSG },
+          {
+            notFoundMessage: getPlayerNotFoundMessage(),
+          },
         ),
         upstreamSignal,
       ).catch(captureOptional([] as PlayerMatchHistoryEntry[], true))
@@ -443,7 +449,9 @@ export async function loadPlayerProfile(
           () => clients.players.playerHeroStats({
             accountIds: [accountId],
           }, { signal: upstreamSignal }),
-          { notFoundMessage: PLAYER_NOT_FOUND_MSG },
+          {
+            notFoundMessage: getPlayerNotFoundMessage(),
+          },
         ),
         upstreamSignal,
       ).catch(captureOptional([] as HeroStats[]))
@@ -491,7 +499,7 @@ export async function loadPlayerProfile(
       if (!hasAnyData) {
         if (fatalError instanceof DeadlockClientError && fatalError.statusCode !== 404)
           throw fatalError
-        throw new DeadlockClientError(404, PLAYER_NOT_FOUND_MSG)
+        throw new DeadlockClientError(404, getPlayerNotFoundMessage())
       }
 
       const stats = buildPlayerOverviewStats(rawHeroStats, recentMatches)
@@ -504,7 +512,7 @@ export async function loadPlayerProfile(
 
       const summary: PlayerProfileSummary = {
         accountId,
-        personaName: profile?.personaname?.trim() || `Игрок #${accountId}`,
+        personaName: profile?.personaname?.trim() || translate('playerFallback', { id: accountId }),
         avatarUrl: sanitizeHttpsImageUrl(profile?.avatarfull || profile?.avatarmedium || profile?.avatar),
         profileUrl: sanitizeSteamProfileUrl(profile?.profileurl),
         countryCode: profile?.countrycode?.trim() || null,

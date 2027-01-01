@@ -18,6 +18,7 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const { record } = useRecentMatches()
 
 const matchIdParam = computed(() => String(route.params.id ?? ''))
@@ -47,14 +48,14 @@ const {
 function fetchRosterNow(id: string) {
   if (!id) {
     rosterReq.reset()
-    rosterError.value = 'Не указан Match ID.'
+    rosterError.value = t('match.page.missingIdError')
     rosterErrorRetryable.value = false
     return
   }
   void rosterReq.run(
     signal => loadMatchRosterAndOverview(id, signal),
     {
-      fallbackError: 'Проверьте корректность Match ID и повторите попытку.',
+      fallbackError: t('match.page.rosterErrorFallback'),
       clearDataOnError: true,
     },
   )
@@ -127,7 +128,10 @@ const rankFilterOptions = computed(() => {
       : `${DEFAULT_FALLBACK_RANK_LABEL}+`
 
   return [
-    { value: '', label: `Аверага (${avgRankLabel})` },
+    {
+      value: '',
+      label: t('match.page.averageRankOption', { rank: avgRankLabel }),
+    },
     ...presets.map(preset => ({
       value: String(preset.badge),
       label: preset.label,
@@ -183,7 +187,7 @@ function fetchReplayNow(id: string) {
   void replayReq.run(
     signal => loadMatchReplay(id, signal),
     {
-      fallbackError: 'Не удалось построить реплей матча.',
+      fallbackError: t('match.page.replayErrorFallback'),
       clearDataOnError: true,
       onSuccess: () => {
         loadedReplayMatchId.value = id
@@ -235,10 +239,16 @@ function handleFocusWindow(payload: { startTimeS: number, endTimeS: number, view
 type AnalysisTabKey = 'build' | 'coaching' | 'threats'
 
 const rosterViewMode = ref<'teams' | 'table'>('teams')
-const rosterViewOptions = [
-  { value: 'teams', label: 'Команды' },
-  { value: 'table', label: 'Таблица' },
-]
+const rosterViewOptions = computed(() => [
+  {
+    value: 'teams',
+    label: t('match.page.viewTeams'),
+  },
+  {
+    value: 'table',
+    label: t('match.page.viewTable'),
+  },
+])
 
 const groupMode = ref<'stage' | 'order'>('stage')
 
@@ -283,25 +293,28 @@ const analysisTabs = computed(() => {
   if (analysis.value?.coaching) {
     tabs.push({
       value: 'coaching',
-      label: 'Коучинг',
+      label: t('match.page.tabCoaching'),
       badge: analysis.value.coaching.topActions.length || undefined,
     })
   }
   tabs.push(
     {
       value: 'threats',
-      label: 'Угрозы и враги',
+      label: t('match.page.tabThreats'),
       badge: actionableInsightsCount.value || undefined,
     },
-    { value: 'build', label: 'Билд и закупка' },
+    {
+      value: 'build',
+      label: t('match.page.tabBuild'),
+    },
   )
   return tabs
 })
 
 useHead(() => ({
   title: roster.value
-    ? `Матч #${roster.value.matchId} - LOCK+`
-    : 'Анализ матча - LOCK+',
+    ? t('match.page.titleWithId', { id: roster.value.matchId })
+    : t('match.page.defaultTitle'),
 }))
 </script>
 
@@ -312,7 +325,7 @@ useHead(() => ({
       <div class="match-bar__top">
         <div class="match-bar__title-group">
           <h1 class="match-bar__title">
-            Матч #{{ roster?.matchId ?? matchIdParam }}
+            {{ t('match.page.heading', { id: roster?.matchId ?? matchIdParam }) }}
           </h1>
         </div>
 
@@ -321,20 +334,20 @@ useHead(() => ({
           :rank="roster.matchRank"
           size="md"
           variant="seal"
-          :eyebrow="roster.matchRankSource === 'current' ? 'РАНГ ЛОББИ (ТЕКУЩ.)' : 'СРЕДНИЙ РАНГ'"
+          :eyebrow="roster.matchRankSource === 'current' ? t('match.page.rankEyebrowCurrent') : t('match.page.rankEyebrowAverage')"
           :title="roster.matchRankSource === 'current'
-            ? `Медиана текущих рангов игроков в матче: ${roster.matchRank.label}`
-            : `Средний ранг матча: ${roster.matchRank.label}`"
+            ? t('match.page.rankTitleCurrent', { label: roster.matchRank.label })
+            : t('match.page.rankTitleAverage', { label: roster.matchRank.label })"
         />
       </div>
 
       <dl v-if="roster" class="match-bar__meta">
         <div class="match-bar__meta-item">
-          <dt>Режим</dt>
+          <dt>{{ t('match.page.metaMode') }}</dt>
           <dd>{{ formatMatchMode(roster.gameMode, roster.matchMode) }}</dd>
         </div>
         <div v-if="roster.rankRange" class="match-bar__meta-item">
-          <dt>Диапазон рангов</dt>
+          <dt>{{ t('match.page.metaRankRange') }}</dt>
           <dd class="match-bar__rank-range">
             <RankBadge :rank="roster.rankRange.min" size="xs" variant="inline" />
             <span class="match-bar__range-sep" aria-hidden="true">-</span>
@@ -342,7 +355,7 @@ useHead(() => ({
           </dd>
         </div>
         <div v-if="matchStartIso" class="match-bar__meta-item">
-          <dt>Сыгран</dt>
+          <dt>{{ t('match.page.metaPlayedAt') }}</dt>
           <dd>
             <time :datetime="matchStartIso">
               {{ formatMatchDateTime(roster.startTime) }}
@@ -350,7 +363,7 @@ useHead(() => ({
           </dd>
         </div>
         <div class="match-bar__meta-item">
-          <dt>Длительность</dt>
+          <dt>{{ t('match.page.metaDuration') }}</dt>
           <dd>
             <Clock :size="13" :stroke-width="2.1" aria-hidden="true" />
             <time :datetime="`PT${roster.durationS}S`">
@@ -359,7 +372,7 @@ useHead(() => ({
           </dd>
         </div>
         <div class="match-bar__meta-item">
-          <dt>Победитель</dt>
+          <dt>{{ t('match.page.metaWinner') }}</dt>
           <dd
             class="match-bar__winner"
             :class="roster.winningTeam === 0 ? 'match-bar__winner--amber' : 'match-bar__winner--sapphire'"
@@ -375,14 +388,14 @@ useHead(() => ({
       v-if="rosterLoading"
       kind="loading"
       skeleton-variant="overview"
-      title="Загружаем обзор матча и статистику игроков..."
+      :title="t('match.page.loadingOverview')"
     />
 
     <!-- Roster Error State -->
     <UiState
       v-else-if="rosterError"
       kind="error"
-      title="Не удалось загрузить матч"
+      :title="t('match.page.errorTitle')"
       :description="rosterError"
     >
       <template #actions>
@@ -393,10 +406,10 @@ useHead(() => ({
           @click="refreshRoster()"
         >
           <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
-          Повторить
+          {{ t('actions.retry') }}
         </UiButton>
         <UiButton to="/" variant="ghost" size="sm">
-          Вернуться к поиску
+          {{ t('actions.backToSearch') }}
         </UiButton>
       </template>
     </UiState>
@@ -405,16 +418,16 @@ useHead(() => ({
     <template v-else-if="roster && !selectedAccountId">
       <template v-if="roster.overview">
         <UiPanel
-          title="Состав и оценки матча"
-          subtitle="Кликните по игроку, чтобы открыть коучинг, профиль угроз и разбор билда"
-          caption="СОСТАВ"
+          :title="t('match.page.rosterPanelTitle')"
+          :subtitle="t('match.page.rosterPanelSubtitle')"
+          :caption="t('match.page.rosterPanelCaption')"
           heading-id="match-roster-heading"
         >
           <template #actions>
             <UiSegmented
               v-model="rosterViewMode"
               :options="rosterViewOptions"
-              legend="Формат отображения состава матча"
+              :legend="t('match.page.rosterViewLegend')"
               size="sm"
             />
           </template>
@@ -476,8 +489,8 @@ useHead(() => ({
 
         <UiState
           kind="info"
-          title="Выберите героя выше"
-          description="Откроется подробный разбор матча: коучинг, оптимальный билд, инвесты 4.8k и профиль угроз."
+          :title="t('match.page.selectHeroTitle')"
+          :description="t('match.page.selectHeroDesc')"
         >
           <template #icon>
             <Sparkles :size="18" :stroke-width="2" />
@@ -492,7 +505,7 @@ useHead(() => ({
       class="workspace"
       :aria-busy="analysisLoading"
     >
-      <aside class="workspace__rail" aria-label="Досье героя и выбор игрока">
+      <aside class="workspace__rail" :aria-label="t('match.page.railAria')">
         <UiButton
           variant="secondary"
           size="sm"
@@ -500,7 +513,7 @@ useHead(() => ({
           @click="backToOverview"
         >
           <LayoutDashboard :size="14" :stroke-width="2" aria-hidden="true" />
-          Обзор матча
+          {{ t('actions.backToOverview') }}
         </UiButton>
 
         <MatchHeroDossier
@@ -512,7 +525,7 @@ useHead(() => ({
           <template #controls>
             <UiSelect
               v-model="rankFilterModel"
-              label="Ранг статистики"
+              :label="t('match.page.rankFilterLabel')"
               size="sm"
               block
               :disabled="analysisLoading"
@@ -537,19 +550,19 @@ useHead(() => ({
           v-if="analysisLoading && !analysis"
           kind="loading"
           skeleton-variant="workspace"
-          title="Загружаем разбор героя: коучинг, профиль угроз и билд..."
+          :title="t('match.page.loadingHero')"
         />
 
         <UiState
           v-else-if="analysisError && !analysis"
           kind="error"
-          title="Ошибка анализа"
+          :title="t('match.page.analysisErrorTitle')"
           :description="analysisError"
         >
           <template #actions>
             <UiButton variant="secondary" size="sm" @click="retryAnalysis">
               <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
-              Повторить
+              {{ t('actions.retry') }}
             </UiButton>
           </template>
         </UiState>
@@ -562,13 +575,13 @@ useHead(() => ({
           <UiState
             v-if="analysisError"
             kind="error"
-            title="Не удалось обновить анализ"
+            :title="t('match.page.analysisRefreshErrorTitle')"
             :description="analysisError"
           >
             <template #actions>
               <UiButton variant="secondary" size="sm" @click="retryAnalysis">
                 <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
-                Повторить
+                {{ t('actions.retry') }}
               </UiButton>
             </template>
           </UiState>
@@ -578,7 +591,7 @@ useHead(() => ({
               v-model="activeTab"
               :options="analysisTabs"
               id-prefix="match-analysis"
-              legend="Разделы разбора матча"
+              :legend="t('match.page.tabsLegend')"
               variant="tabs"
               size="md"
             />

@@ -1,5 +1,6 @@
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 import { loadMatchBuildAnalysis } from '~/services/deadlock/orchestrator'
+import { translate } from '~/utils/i18n'
 
 const FETCH_DEBOUNCE_MS = 150
 
@@ -17,7 +18,7 @@ export function useMatchAnalysis(params: {
       signal => loadMatchBuildAnalysis({ matchId: id, accountId: player, minBadge: badge }, signal),
       {
         debounceMs,
-        fallbackError: 'Не удалось выполнить разбор матча.',
+        fallbackError: translate('http.analysisFallback'),
         onError: () => {
           if (req.data.value?.player.accountId !== player)
             req.data.value = null

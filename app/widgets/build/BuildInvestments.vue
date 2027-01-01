@@ -18,16 +18,27 @@ withDefaults(
   },
 )
 
+const { t } = useI18n()
+
 const SPIKE_MARKERS: MeterMarker[] = [
   { pct: (INVESTMENT_SPIKE_4800 / INVESTMENT_MAX_TRACK_SOULS) * 100, accent: true },
   { pct: (INVESTMENT_SPIKE_16000 / INVESTMENT_MAX_TRACK_SOULS) * 100 },
 ]
 
-const tracks: Array<{ key: ItemSlotType, bonusLabel: string }> = [
-  { key: 'weapon', bonusLabel: 'Урон оружия' },
-  { key: 'vitality', bonusLabel: 'Базовое HP' },
-  { key: 'spirit', bonusLabel: 'Сила мистики' },
-]
+const tracks = computed<Array<{ key: ItemSlotType, bonusLabel: string }>>(() => [
+  {
+    key: 'weapon',
+    bonusLabel: t('build.investments.bonusWeapon'),
+  },
+  {
+    key: 'vitality',
+    bonusLabel: t('build.investments.bonusVitality'),
+  },
+  {
+    key: 'spirit',
+    bonusLabel: t('build.investments.bonusSpirit'),
+  },
+])
 
 function barPct(souls: number): number {
   return Math.min(100, Math.max(0, Math.round((souls / INVESTMENT_MAX_TRACK_SOULS) * 100)))
@@ -36,12 +47,12 @@ function barPct(souls: number): number {
 
 <template>
   <UiPanel
-    title="Инвестиции по веткам"
-    caption="ПОРОГИ 4.8K / 16K"
+    :title="t('build.investments.title')"
+    :caption="t('build.investments.caption')"
     :heading-id="headingId"
   >
     <template #actions>
-      <span class="build-investments__legend">Пороги: 4 800 · 16 000 · 28 800</span>
+      <span class="build-investments__legend">{{ t('build.investments.legend') }}</span>
     </template>
 
     <ul class="build-investments__grid">
@@ -57,13 +68,13 @@ function barPct(souls: number): number {
             {{ formatSlotLabel(track.key) }}
           </h3>
           <span class="build-investments-track__meta-share">
-            Мета: {{ Math.round(investments.empiricalShare[track.key] * 100) }}%
+            {{ t('build.investments.metaShare', { pct: Math.round(investments.empiricalShare[track.key] * 100) }) }}
           </span>
         </header>
 
         <div class="build-investments-row">
           <div class="build-investments-row__top">
-            <span class="build-investments-row__label">Оптимальный</span>
+            <span class="build-investments-row__label">{{ t('build.investments.optimal') }}</span>
             <span class="build-investments-row__values">
               <strong class="build-investments-row__bonus">
                 +{{ investments.recommended[track.key].bonusValue }}{{ investments.recommended[track.key].bonusUnit }}
@@ -82,13 +93,13 @@ function barPct(souls: number): number {
             :markers="SPIKE_MARKERS"
             height="sm"
             striped
-            :aria-label="`Оптимальный инвест ${formatSlotLabel(track.key)}: ${investments.recommended[track.key].souls} душ`"
+            :aria-label="t('build.investments.optimalMeterAria', { slot: formatSlotLabel(track.key), souls: investments.recommended[track.key].souls })"
           />
         </div>
 
         <div class="build-investments-row">
           <div class="build-investments-row__top">
-            <span class="build-investments-row__label build-investments-row__label--muted">Твой билд</span>
+            <span class="build-investments-row__label build-investments-row__label--muted">{{ t('build.investments.actual') }}</span>
             <span class="build-investments-row__values">
               <strong class="build-investments-row__bonus build-investments-row__bonus--actual">
                 +{{ investments.actual[track.key].bonusValue }}{{ investments.actual[track.key].bonusUnit }}
@@ -106,7 +117,7 @@ function barPct(souls: number): number {
             tone="muted"
             :markers="SPIKE_MARKERS"
             height="sm"
-            :aria-label="`Твой инвест ${formatSlotLabel(track.key)}: ${investments.actual[track.key].souls} душ`"
+            :aria-label="t('build.investments.actualMeterAria', { slot: formatSlotLabel(track.key), souls: investments.actual[track.key].souls })"
           />
         </div>
 
@@ -116,14 +127,14 @@ function barPct(souls: number): number {
             variant="stamp"
             tone="danger"
           >
-            -{{ formatSoulsExact(INVESTMENT_SPIKE_4800 - investments.actual[track.key].souls) }} до 4.8k
+            {{ t('build.investments.missingTo4800', { souls: formatSoulsExact(INVESTMENT_SPIKE_4800 - investments.actual[track.key].souls) }) }}
           </UiBadge>
           <UiBadge
             v-else-if="investments.actual[track.key].hitSpike4800"
             variant="tag"
             tone="good"
           >
-            4.8k закрыт
+            {{ t('build.investments.hit4800') }}
           </UiBadge>
           <span class="build-investments-track__unit">{{ track.bonusLabel }}</span>
         </footer>

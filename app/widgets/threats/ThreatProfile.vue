@@ -5,7 +5,7 @@ import {
   LANE_PHASE_CUTOFF_MIN,
   MID_PHASE_CUTOFF_MIN,
 } from '~~/shared/constants/analysis-thresholds'
-import { formatSeverityLabel, severityToBadgeTone } from '~/utils/formatters'
+import { formatNumber, formatSeverityLabel, severityToBadgeTone } from '~/utils/formatters'
 
 const props = withDefaults(
   defineProps<{
@@ -17,16 +17,18 @@ const props = withDefaults(
   },
 )
 
+const { t } = useI18n()
+
 const economyLabel = computed(() => {
   const diff = props.threat.context.netWorthDiffPct
-  const sign = diff > 0
+  const signed = `${diff > 0
     ? '+'
-    : ''
+    : ''}${diff}`
   if (props.threat.context.economyState === 'ahead')
-    return `Впереди (${sign}${diff}%)`
+    return t('threats.profile.economyAhead', { diff: signed })
   if (props.threat.context.economyState === 'behind')
-    return `Отставание (${diff}%)`
-  return `Ровно (${sign}${diff}%)`
+    return t('threats.profile.economyBehind', { diff })
+  return t('threats.profile.economyEven', { diff: signed })
 })
 
 const laneOpponentsLabel = computed(() =>
@@ -56,9 +58,21 @@ const phaseRows = computed(() => {
   if (!bp)
     return []
   return [
-    { key: 'lane', label: `Линия (0-${LANE_PHASE_CUTOFF_MIN}м)`, data: bp.lane },
-    { key: 'mid', label: `Мид (${LANE_PHASE_CUTOFF_MIN}-${MID_PHASE_CUTOFF_MIN}м)`, data: bp.mid },
-    { key: 'late', label: `Лейт (${MID_PHASE_CUTOFF_MIN}м+)`, data: bp.late },
+    {
+      key: 'lane',
+      label: t('threats.profile.phaseLane', { cutoff: LANE_PHASE_CUTOFF_MIN }),
+      data: bp.lane,
+    },
+    {
+      key: 'mid',
+      label: t('threats.profile.phaseMid', { from: LANE_PHASE_CUTOFF_MIN, to: MID_PHASE_CUTOFF_MIN }),
+      data: bp.mid,
+    },
+    {
+      key: 'late',
+      label: t('threats.profile.phaseLate', { from: MID_PHASE_CUTOFF_MIN }),
+      data: bp.late,
+    },
   ]
     .filter(row => row.data.total > 0)
     .map(row => ({
@@ -78,21 +92,21 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
 
 <template>
   <UiPanel
-    title="Профиль угроз"
-    caption="АНАЛИЗ УРОНА"
+    :title="t('threats.profile.title')"
+    :caption="t('threats.profile.caption')"
     :heading-id="headingId"
   >
     <!-- Incoming damage bar -->
     <div class="threat-damage">
       <div class="threat-damage__head">
         <span class="threat-damage__label">
-          Входящий урон по тебе
+          {{ t('threats.profile.incomingTitle') }}
           <span v-if="threat.incomingDamage.mitigated" class="threat-damage__note">
-            (до резистов · заблокировано {{ threat.incomingDamage.mitigated.total.toLocaleString('ru-RU') }})
+            {{ t('threats.profile.incomingMitigated', { amount: formatNumber(threat.incomingDamage.mitigated.total) }) }}
           </span>
         </span>
         <span class="threat-damage__total">
-          {{ threat.incomingDamage.total.toLocaleString('ru-RU') }} ед.
+          {{ t('threats.profile.incomingTotal', { amount: formatNumber(threat.incomingDamage.total) }) }}
         </span>
       </div>
 
@@ -100,7 +114,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
         :segments="totalDamageSegments"
         height="md"
         striped
-        :aria-label="`Входящий урон: Bullet ${threat.incomingDamage.bulletPct}%, Spirit ${threat.incomingDamage.spiritPct}%, Melee ${threat.incomingDamage.meleePct}%`"
+        :aria-label="t('threats.profile.incomingMeterAria', { bullet: threat.incomingDamage.bulletPct, spirit: threat.incomingDamage.spiritPct, melee: threat.incomingDamage.meleePct })"
       />
 
       <dl class="threat-damage__legend">
@@ -111,7 +125,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           </dt>
           <dd>
             <strong>{{ threat.incomingDamage.bulletPct }}%</strong>
-            <span>({{ threat.incomingDamage.bullet.toLocaleString('ru-RU') }})</span>
+            <span>({{ formatNumber(threat.incomingDamage.bullet) }})</span>
           </dd>
         </div>
 
@@ -122,7 +136,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           </dt>
           <dd>
             <strong>{{ threat.incomingDamage.spiritPct }}%</strong>
-            <span>({{ threat.incomingDamage.spirit.toLocaleString('ru-RU') }})</span>
+            <span>({{ formatNumber(threat.incomingDamage.spirit) }})</span>
           </dd>
         </div>
 
@@ -133,12 +147,12 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           </dt>
           <dd>
             <strong>{{ threat.incomingDamage.meleePct }}%</strong>
-            <span>({{ threat.incomingDamage.melee.toLocaleString('ru-RU') }})</span>
+            <span>({{ formatNumber(threat.incomingDamage.melee) }})</span>
           </dd>
         </div>
 
         <div v-if="threat.incomingDamage.lethal" class="threat-damage__legend-item threat-damage__legend-item--lethal">
-          <dt>Летальный урон:</dt>
+          <dt>{{ t('threats.profile.lethalDamage') }}</dt>
           <dd>
             {{ threat.incomingDamage.lethal.bulletPct }}% Bullet /
             {{ threat.incomingDamage.lethal.spiritPct }}% Spirit
@@ -152,7 +166,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       <div v-for="phase in phaseRows" :key="phase.key" class="threat-phase">
         <div class="threat-phase__head">
           <span class="threat-phase__title">{{ phase.label }}</span>
-          <span class="threat-phase__total">{{ phase.data.total.toLocaleString('ru-RU') }}</span>
+          <span class="threat-phase__total">{{ formatNumber(phase.data.total) }}</span>
         </div>
         <UiMeter
           :segments="phase.segments"
@@ -173,7 +187,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       <div class="threat-metric" :class="`threat-metric--${threat.severities.spiritThreat}`">
         <dt class="threat-metric__label">
           <CategoryIcon name="spiritResist" :size="16" />
-          Spirit-угроза
+          {{ t('threats.profile.spiritThreat') }}
         </dt>
         <dd class="threat-metric__value">
           {{ threat.incomingDamage.spiritPct }}%
@@ -186,7 +200,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
             {{ formatSeverityLabel(threat.severities.spiritThreat) }}
           </UiBadge>
           <span v-if="threat.incomingDamage.mitigated" class="threat-metric__hint">
-            заблок. {{ threat.incomingDamage.mitigated.spirit.toLocaleString('ru-RU') }}
+            {{ t('threats.profile.blockedAmount', { amount: formatNumber(threat.incomingDamage.mitigated.spirit) }) }}
           </span>
         </dd>
       </div>
@@ -194,7 +208,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       <div class="threat-metric" :class="`threat-metric--${threat.severities.bulletThreat}`">
         <dt class="threat-metric__label">
           <CategoryIcon name="bulletResist" :size="16" />
-          Bullet-угроза
+          {{ t('threats.profile.bulletThreat') }}
         </dt>
         <dd class="threat-metric__value">
           {{ threat.incomingDamage.bulletPct }}%
@@ -207,7 +221,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
             {{ formatSeverityLabel(threat.severities.bulletThreat) }}
           </UiBadge>
           <span v-if="threat.incomingDamage.mitigated" class="threat-metric__hint">
-            заблок. {{ threat.incomingDamage.mitigated.bullet.toLocaleString('ru-RU') }}
+            {{ t('threats.profile.blockedAmount', { amount: formatNumber(threat.incomingDamage.mitigated.bullet) }) }}
           </span>
         </dd>
       </div>
@@ -215,10 +229,10 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
       <div class="threat-metric" :class="`threat-metric--${threat.severities.healThreat}`">
         <dt class="threat-metric__label">
           <CategoryIcon name="heal" :size="16" />
-          Сустейн врагов
+          {{ t('threats.profile.enemySustain') }}
         </dt>
         <dd class="threat-metric__value">
-          {{ threat.enemyHealingPerMin.toLocaleString('ru-RU') }}<span>/мин</span>
+          {{ formatNumber(threat.enemyHealingPerMin) }}<span>{{ t('units.hpPerMin') }}</span>
         </dd>
         <dd class="threat-metric__meta">
           <UiBadge
@@ -228,9 +242,9 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
             {{ formatSeverityLabel(threat.severities.healThreat) }}
           </UiBadge>
           <span class="threat-metric__hint">
-            {{ threat.enemySustainItemCount }} сл.
+            {{ t('threats.profile.slotsShort', { count: threat.enemySustainItemCount }) }}
             <template v-if="threat.enemyHealingDetails">
-              · {{ threat.enemyHealingDetails.sustainToDamageRatioPct }}% от урона
+              {{ t('threats.profile.sustainToDamageRatio', { pct: threat.enemyHealingDetails.sustainToDamageRatioPct }) }}
             </template>
           </span>
         </dd>
@@ -238,17 +252,17 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           v-if="threat.enemyHealingDetails && threat.enemyHealingDetails.allyAntiHealCoveragePct > 0"
           class="threat-metric__sub"
         >
-          Антихил команды: {{ threat.enemyHealingDetails.allyAntiHealCoveragePct }}%
+          {{ t('threats.profile.allyAntiHeal', { pct: threat.enemyHealingDetails.allyAntiHealCoveragePct }) }}
         </dd>
       </div>
 
       <div class="threat-metric" :class="`threat-metric--${threat.severities.ccThreat}`">
         <dt class="threat-metric__label">
           <CategoryIcon name="stun" :size="16" />
-          Контроль (CC)
+          {{ t('threats.profile.ccTitle') }}
         </dt>
         <dd class="threat-metric__value">
-          {{ threat.enemyCcSeconds.hardCc }}<span> с</span>
+          {{ threat.enemyCcSeconds.hardCc }}<span>{{ t('threats.profile.secondsUnit') }}</span>
         </dd>
         <dd class="threat-metric__meta">
           <UiBadge
@@ -259,9 +273,9 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
           </UiBadge>
           <span class="threat-metric__hint">
             <template v-if="threat.enemyCcSeconds.hardCcPerMin !== undefined">
-              {{ threat.enemyCcSeconds.hardCcPerMin }} с/мин ·
+              {{ t('threats.profile.secondsPerMin', { val: threat.enemyCcSeconds.hardCcPerMin }) }}
             </template>
-            +{{ threat.enemyCcSeconds.slow }} с замедл.
+            {{ t('threats.profile.slowSeconds', { val: threat.enemyCcSeconds.slow }) }}
           </span>
         </dd>
       </div>
@@ -270,7 +284,7 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     <!-- Top-5 Incoming Damage Sources -->
     <div v-if="threat.incomingDamage.topSources && threat.incomingDamage.topSources.length > 0" class="threat-sources">
       <h3 class="threat-sources__heading">
-        Топ источников урона по тебе
+        {{ t('threats.profile.topSourcesHeading') }}
       </h3>
       <ul class="threat-sources__list">
         <li
@@ -287,9 +301,9 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
             <UiBadge variant="tag" tone="neutral">
               {{ sourceTypeLabel(src.damageType) }}
             </UiBadge>
-            <strong class="threat-sources__dmg">{{ src.damage.toLocaleString('ru-RU') }}</strong>
+            <strong class="threat-sources__dmg">{{ formatNumber(src.damage) }}</strong>
             <span v-if="src.lethalDamage > 0" class="threat-sources__lethal">
-              летал. {{ src.lethalDamage.toLocaleString('ru-RU') }}
+              {{ t('threats.profile.lethalShort', { amount: formatNumber(src.lethalDamage) }) }}
             </span>
           </div>
         </li>
@@ -299,40 +313,40 @@ function sourceTypeLabel(type: 'bullet' | 'spirit' | 'melee'): string {
     <!-- Context strip -->
     <dl class="threat-foot">
       <UiStat
-        label="Bullet-броня врагов"
+        :label="t('threats.profile.enemyBulletArmor')"
         :value="threat.enemyDefenses.weightedBulletResistPct !== undefined
           ? `~${threat.enemyDefenses.weightedBulletResistPct}%`
-          : `${threat.enemyDefenses.bulletResistItems} сл.`"
+          : t('threats.profile.slotsShort', { count: threat.enemyDefenses.bulletResistItems })"
         :sub="threat.enemyDefenses.weightedBulletResistPct !== undefined
-          ? `(${threat.enemyDefenses.bulletResistItems} сл.)`
+          ? `(${t('threats.profile.slotsShort', { count: threat.enemyDefenses.bulletResistItems })})`
           : undefined"
         size="sm"
       />
       <UiStat
-        label="Spirit-броня врагов"
+        :label="t('threats.profile.enemySpiritArmor')"
         :value="threat.enemyDefenses.weightedSpiritResistPct !== undefined
           ? `~${threat.enemyDefenses.weightedSpiritResistPct}%`
-          : `${threat.enemyDefenses.spiritResistItems} сл.`"
+          : t('threats.profile.slotsShort', { count: threat.enemyDefenses.spiritResistItems })"
         :sub="threat.enemyDefenses.weightedSpiritResistPct !== undefined
-          ? `(${threat.enemyDefenses.spiritResistItems} сл.)`
+          ? `(${t('threats.profile.slotsShort', { count: threat.enemyDefenses.spiritResistItems })})`
           : undefined"
         size="sm"
       />
       <UiStat
         v-if="threat.playerCombatEhp"
-        label="Финальное эфф. HP"
-        hint="Эффективное здоровье (EHP) в конце матча с учётом реального HP и твоих резистов к Bullet / Spirit / Melee против профиля урона врагов."
-        :value="threat.playerCombatEhp.weightedEhp.toLocaleString('ru-RU')"
+        :label="t('threats.profile.finalEhp')"
+        :hint="t('threats.profile.finalEhpHint')"
+        :value="formatNumber(threat.playerCombatEhp.weightedEhp)"
         :sub="`(${Math.round(threat.playerCombatEhp.bulletResistPct)}% Bullet / ${Math.round(threat.playerCombatEhp.spiritResistPct)}% Spirit)`"
         tone="soul"
         size="sm"
       />
-      <UiStat label="Мобильные цели" :value="threat.enemyMobilityThreats" size="sm" />
-      <UiStat label="Экономика" :value="economyLabel" size="sm" />
-      <UiStat label="Фокус по тебе" :value="`${threat.context.focusPressure}x`" size="sm" />
-      <UiStat v-if="laneOpponentsLabel" label="Линия" :value="laneOpponentsLabel" size="sm" />
+      <UiStat :label="t('threats.profile.mobilityThreats')" :value="threat.enemyMobilityThreats" size="sm" />
+      <UiStat :label="t('threats.profile.economy')" :value="economyLabel" size="sm" />
+      <UiStat :label="t('threats.profile.focusPressure')" :value="`${threat.context.focusPressure}x`" size="sm" />
+      <UiStat v-if="laneOpponentsLabel" :label="t('threats.profile.lane')" :value="laneOpponentsLabel" size="sm" />
       <UiStat
-        label="Урон союзников"
+        :label="t('threats.profile.allyDamage')"
         :value="`${threat.context.allyDamageSplit.bulletPct}% Bullet / ${threat.context.allyDamageSplit.spiritPct}% Spirit`"
         size="sm"
       />

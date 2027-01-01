@@ -37,6 +37,8 @@ const props = withDefaults(
   },
 )
 
+const { t } = useI18n()
+
 const tierRoman = computed(() => {
   const map: Record<number, string> = {
     1: 'I',
@@ -51,19 +53,38 @@ const tierRoman = computed(() => {
 const statusMeta = computed(() => {
   if (!props.status)
     return null
-  if (props.status === 'keep')
-    return { label: 'В билде', tone: 'good' as const, variant: 'tag' as const }
-  if (props.status === 'replace')
-    return { label: 'Заменить', tone: 'danger' as const, variant: 'stamp' as const }
-  return { label: 'Добрать', tone: 'danger' as const, variant: 'stamp' as const }
+  if (props.status === 'keep') {
+    return {
+      label: t('build.itemCard.statusKeep'),
+      tone: 'good' as const,
+      variant: 'tag' as const,
+    }
+  }
+  if (props.status === 'replace') {
+    return {
+      label: t('build.itemCard.statusReplace'),
+      tone: 'danger' as const,
+      variant: 'stamp' as const,
+    }
+  }
+  return {
+    label: t('build.itemCard.statusMissing'),
+    tone: 'danger' as const,
+    variant: 'stamp' as const,
+  }
 })
 
 const roleMeta = computed(() => {
   if (!props.role || props.role === 'core')
     return null
-  if (props.role === 'counter')
-    return { label: 'Контр' }
-  return { label: '4.8k' }
+  if (props.role === 'counter') {
+    return {
+      label: t('build.itemCard.roleCounter'),
+    }
+  }
+  return {
+    label: t('build.itemCard.roleSpike'),
+  }
 })
 
 const formattedPickRate = computed(() => {
@@ -91,12 +112,12 @@ const formattedPickRate = computed(() => {
       </span>
 
       <span class="build-item-card__hood-right">
-        <span v-if="isCorrupted" class="build-item-card__hood-chip" title="Осквернённая версия предмета (Broker)">Оскв.</span>
-        <span v-if="item.isActive" class="build-item-card__hood-chip" title="Активный предмет">Акт.</span>
+        <span v-if="isCorrupted" class="build-item-card__hood-chip" :title="t('build.itemCard.corruptedTitle')">{{ t('build.itemCard.corruptedShort') }}</span>
+        <span v-if="item.isActive" class="build-item-card__hood-chip" :title="t('build.itemCard.activeTitle')">{{ t('build.itemCard.activeShort') }}</span>
         <span v-if="roleMeta" class="build-item-card__hood-chip">{{ roleMeta.label }}</span>
         <span class="build-item-card__hood-tier">
-          <span aria-hidden="true">ТИР {{ tierRoman }}</span>
-          <span class="sr-only">Тир {{ item.tier }}</span>
+          <span aria-hidden="true">{{ t('build.itemCard.tierBadge', { roman: tierRoman }) }}</span>
+          <span class="sr-only">{{ t('build.itemCard.tierSr', { tier: item.tier }) }}</span>
         </span>
       </span>
     </header>
@@ -129,7 +150,7 @@ const formattedPickRate = computed(() => {
           <UiPopover
             v-if="item.summary"
             class="build-item-card__info"
-            :label="`Описание предмета ${item.name}`"
+            :label="t('build.itemCard.infoAria', { name: item.name })"
             size="sm"
           >
             <template #trigger>
@@ -146,7 +167,7 @@ const formattedPickRate = computed(() => {
 
         <p v-if="upgradesFrom && upgradesFrom.length > 0" class="build-item-card__upgrade">
           <ArrowUpRight :size="12" :stroke-width="2" aria-hidden="true" />
-          Из: {{ upgradesFrom.join(' + ') }}
+          {{ t('build.itemCard.upgradesFrom', { items: upgradesFrom.join(' + ') }) }}
         </p>
 
         <p v-if="note" class="build-item-card__note">
@@ -160,7 +181,7 @@ const formattedPickRate = computed(() => {
       <dl class="build-item-card__meta">
         <div class="build-item-card__meta-pair">
           <dt class="sr-only">
-            Стоимость
+            {{ t('build.itemCard.costSr') }}
           </dt>
           <dd class="build-item-card__cost">
             <SoulIcon :size="11" />
@@ -173,7 +194,7 @@ const formattedPickRate = computed(() => {
           class="build-item-card__meta-pair"
         >
           <dt class="sr-only">
-            Чистый вклад в вероятность победы (WPA)
+            {{ t('build.itemCard.wpaSr') }}
           </dt>
           <dd
             class="build-item-card__wr"
@@ -191,7 +212,7 @@ const formattedPickRate = computed(() => {
           class="build-item-card__meta-pair"
         >
           <dt class="sr-only">
-            Влияние на винрейт
+            {{ t('build.itemCard.wrDeltaSr') }}
           </dt>
           <dd
             class="build-item-card__wr"
@@ -206,15 +227,15 @@ const formattedPickRate = computed(() => {
         </div>
         <div v-else-if="matchupWinRate !== null && matchupWinRate !== undefined" class="build-item-card__meta-pair">
           <dt class="sr-only">
-            Винрейт против пика
+            {{ t('build.itemCard.matchupWrSr') }}
           </dt>
           <dd class="build-item-card__wr build-item-card__wr--pos">
-            {{ matchupWinRate.toFixed(1) }}% против пика
+            {{ t('build.itemCard.matchupWrText', { wr: matchupWinRate.toFixed(1) }) }}
           </dd>
         </div>
         <div v-else-if="winRate !== null && winRate !== undefined" class="build-item-card__meta-pair">
           <dt class="sr-only">
-            Средний винрейт
+            {{ t('build.itemCard.avgWrSr') }}
           </dt>
           <dd class="build-item-card__wr">
             {{ winRate.toFixed(1) }}% WR
@@ -223,16 +244,16 @@ const formattedPickRate = computed(() => {
 
         <div v-if="formattedPickRate !== null" class="build-item-card__meta-pair">
           <dt class="sr-only">
-            Пикрейт на ранге
+            {{ t('build.itemCard.pickRateSr') }}
           </dt>
           <dd class="build-item-card__muted">
-            {{ formattedPickRate }}% пик
+            {{ t('build.itemCard.pickRateText', { pct: formattedPickRate }) }}
           </dd>
         </div>
 
         <div v-if="timeS !== null && timeS !== undefined" class="build-item-card__meta-pair">
           <dt class="sr-only">
-            {{ timeLabel || 'Время покупки' }}
+            {{ timeLabel || t('build.itemCard.buyTimeSr') }}
           </dt>
           <dd class="build-item-card__muted">
             <time :datetime="`PT${Math.round(timeS)}S`">

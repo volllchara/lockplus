@@ -14,27 +14,29 @@ const emit = defineEmits<{
   retry: []
   select: [player: PlayerSearchResult]
 }>()
+
+const { t } = useI18n()
 </script>
 
 <template>
   <UiPanel
     class="player-search-results"
-    caption="ИГРОКИ"
-    :title="query ? `Результаты: «${query}»` : 'Результаты поиска'"
-    :subtitle="!loading && !error ? (results.length > 0 ? `Найдено профилей: ${results.length}` : 'Попробуйте другой ник или SteamID') : undefined"
+    :caption="t('search.results.caption')"
+    :title="query ? t('search.results.titleWithQuery', { query }) : t('search.results.titleDefault')"
+    :subtitle="!loading && !error ? (results.length > 0 ? t('search.results.foundCount', { count: results.length }) : t('search.results.tryAnother')) : undefined"
     heading-id="player-search-results-heading"
     padding="md"
   >
     <template #actions>
       <UiButton variant="ghost" size="sm" @click="emit('close')">
         <X :size="14" :stroke-width="2.1" aria-hidden="true" />
-        <span>Скрыть</span>
+        <span>{{ t('search.results.hide') }}</span>
       </UiButton>
     </template>
 
     <div v-if="loading" class="player-search-results__skeleton" role="status" aria-live="polite">
       <span v-for="idx in 4" :key="idx" class="player-search-results__skel-row" aria-hidden="true" />
-      <span class="sr-only">Выполняем поиск игроков...</span>
+      <span class="sr-only">{{ t('search.results.searchingSr') }}</span>
     </div>
 
     <div v-else-if="error" class="player-search-results__feedback" role="alert">
@@ -43,14 +45,14 @@ const emit = defineEmits<{
       </p>
       <UiButton variant="secondary" size="sm" @click="emit('retry')">
         <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
-        <span>Повторить</span>
+        <span>{{ t('actions.retry') }}</span>
       </UiButton>
     </div>
 
     <div v-else-if="results.length === 0" class="player-search-results__feedback">
       <SearchX class="player-search-results__empty-icon" :size="24" :stroke-width="1.8" aria-hidden="true" />
       <p class="player-search-results__empty-text">
-        Игроки с таким ником или ID не найдены. Убедитесь, что аккаунт играл в Deadlock, или введите SteamID64 / ссылку на профиль Steam.
+        {{ t('search.results.empty') }}
       </p>
     </div>
 
@@ -78,7 +80,7 @@ const emit = defineEmits<{
               <span v-if="player.countryCode" class="player-result-card__dot" aria-hidden="true">·</span>
               <span v-if="player.countryCode">{{ player.countryCode }}</span>
               <span v-if="player.matchesPlayedLast30d > 0" class="player-result-card__dot" aria-hidden="true">·</span>
-              <span v-if="player.matchesPlayedLast30d > 0">{{ player.matchesPlayedLast30d }} игр / 30д</span>
+              <span v-if="player.matchesPlayedLast30d > 0">{{ t('search.form.gamesLast30d', { count: player.matchesPlayedLast30d }) }}</span>
             </span>
           </span>
 

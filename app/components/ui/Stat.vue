@@ -24,6 +24,8 @@ withDefaults(
     boxed: false,
   },
 )
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -40,7 +42,7 @@ withDefaults(
       <span>{{ label }}</span>
       <UiPopover
         v-if="hint"
-        :label="`Пояснение: ${label}`"
+        :label="t('ui.statTooltipAria', { label })"
         :align="hintAlign"
         size="sm"
       >

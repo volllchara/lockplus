@@ -39,6 +39,8 @@ const emit = defineEmits<{
   select: [accountId: number]
 }>()
 
+const { t } = useI18n()
+
 const ratingByAccount = computed(() => {
   const map = new Map<number, PlayerPerformanceRating>()
   for (const r of props.ratings)
@@ -100,7 +102,7 @@ function handleSelect(accountId: number) {
       <div class="match-roster-bar__head">
         <span id="match-roster-heading" class="match-roster-bar__label">
           <Users :size="13" :stroke-width="2.1" aria-hidden="true" />
-          Герои матча
+          {{ t('match.roster.compactTitle') }}
         </span>
       </div>
 
@@ -161,9 +163,9 @@ function handleSelect(accountId: number) {
     <template v-else>
       <header v-if="!embedded" class="match-roster__header">
         <div class="match-roster__titles">
-          <span class="match-roster__eyebrow">ВЫБЕРИТЕ ГЕРОЯ ДЛЯ РАЗБОРА</span>
+          <span class="match-roster__eyebrow">{{ t('match.roster.eyebrow') }}</span>
           <h2 id="match-roster-heading" class="match-roster__title">
-            {{ selectedAccountId === null ? 'Состав и оценки матча' : 'Состав матча' }}
+            {{ selectedAccountId === null ? t('match.roster.titleOverview') : t('match.roster.titleMatch') }}
           </h2>
         </div>
       </header>
@@ -187,13 +189,13 @@ function handleSelect(accountId: number) {
                 :rank="team.rank"
                 size="xs"
                 variant="tag"
-                :title="`Средний ранг команды: ${team.rank.label}`"
+                :title="t('match.roster.teamAvgRankTitle', { label: team.rank.label })"
               />
               <UiBadge
                 :variant="winningTeam === team.id ? 'stamp' : 'tag'"
                 :tone="winningTeam === team.id ? 'accent' : 'neutral'"
               >
-                {{ winningTeam === team.id ? 'Победа' : 'Поражение' }}
+                {{ winningTeam === team.id ? t('match.dossier.win') : t('match.dossier.loss') }}
               </UiBadge>
             </div>
           </header>
@@ -242,7 +244,7 @@ function handleSelect(accountId: number) {
                       variant="stamp"
                       :tone="verdictToBadgeTone(entry.verdict)"
                       size="sm"
-                      :title="entry.verdict === 'svp' ? 'SVP - лучший игрок проигравшей команды' : undefined"
+                      :title="entry.verdict === 'svp' ? t('match.roster.svpTooltip') : undefined"
                     >
                       {{ formatVerdictLabel(entry.verdict, entry.rating?.abandonMatchTimeS) }}
                     </UiBadge>
@@ -261,7 +263,7 @@ function handleSelect(accountId: number) {
                       variant="stamp"
                       tone="soul"
                     >
-                      {{ loadingAccountId === entry.player.accountId ? 'Анализ...' : 'Выбран' }}
+                      {{ loadingAccountId === entry.player.accountId ? t('match.roster.analyzing') : t('match.roster.selected') }}
                     </UiBadge>
                   </span>
                   <span class="match-roster-player__meta">
@@ -278,9 +280,9 @@ function handleSelect(accountId: number) {
                   <span
                     v-if="entry.rating?.isRuiner && entry.rating.ruinReasons[0]"
                     class="match-roster-player__ruin-note"
-                    :title="`Просадка: ${entry.rating.ruinReasons.join(' · ')}`"
+                    :title="t('match.roster.deficitTitle', { reasons: entry.rating.ruinReasons.join(' · ') })"
                   >
-                    Просадка: {{ entry.rating.ruinReasons[0] }}
+                    {{ t('match.roster.deficitInline', { reason: entry.rating.ruinReasons[0] }) }}
                   </span>
                 </span>
 
@@ -295,7 +297,7 @@ function handleSelect(accountId: number) {
                   </span>
                   <span class="match-roster-player__stat">
                     <span class="sr-only">
-                      Души
+                      {{ t('match.roster.soulsSr') }}
                     </span>
                     <span class="match-roster-player__souls">
                       <SoulIcon :size="12" />

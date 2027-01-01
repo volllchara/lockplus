@@ -1,4 +1,5 @@
 import { sanitizeHttpsImageUrl } from '~~/shared/utils/search-query'
+import { translate } from '~/utils/i18n'
 
 export interface RecentPlayerEntry {
   accountId: number
@@ -21,7 +22,7 @@ function sanitizeEntry(raw: unknown): RecentPlayerEntry | null {
   const rawName = typeof rec.personaName === 'string'
     ? rec.personaName.trim()
     : ''
-  const personaName = (rawName || `Игрок #${accountId}`).slice(0, MAX_NAME_LEN)
+  const personaName = (rawName || translate('playerFallback', { id: accountId })).slice(0, MAX_NAME_LEN)
   const avatarUrl = sanitizeHttpsImageUrl(
     typeof rec.avatarUrl === 'string'
       ? rec.avatarUrl

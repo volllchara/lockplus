@@ -4,6 +4,32 @@ export default defineNuxtConfig({
   telemetry: false,
   devtools: { enabled: false },
 
+  modules: ['@nuxtjs/i18n'],
+
+  i18n: {
+    defaultLocale: 'ru',
+    strategy: 'no_prefix',
+    detectBrowserLanguage: false,
+    vueI18n: './i18n.config.ts',
+    locales: [
+      {
+        code: 'ru',
+        language: 'ru-RU',
+        name: 'Русский',
+        files: [
+          'ru/common.json',
+          'ru/errors.json',
+          'ru/search.json',
+          'ru/match.json',
+          'ru/player.json',
+          'ru/build.json',
+          'ru/threats.json',
+          'ru/coaching.json',
+        ],
+      },
+    ],
+  },
+
   runtimeConfig: {
     public: {
       deadlockApiBase: 'https://api.deadlock-api.com',

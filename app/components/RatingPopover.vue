@@ -41,12 +41,18 @@ const pillars = computed(() =>
     })),
 )
 
+const { t } = useI18n()
+
 const gradeTone = computed(() => gradeToBadgeTone(props.rating.grade))
+
+const signedDelta = computed(() => `${props.rating.teamMedianDelta >= 0
+  ? '+'
+  : ''}${props.rating.teamMedianDelta}`)
 </script>
 
 <template>
   <UiPopover
-    :label="`Разбор оценки ${heroName}: ${rating.grade} (${rating.score}/99)`"
+    :label="t('rating.popoverAria', { hero: heroName, grade: rating.grade, score: rating.score })"
     trigger-variant="auto"
     :align="align"
     wide
@@ -67,7 +73,7 @@ const gradeTone = computed(() => gradeToBadgeTone(props.rating.grade))
       <header class="rating-popover__head">
         <strong>{{ heroName }}</strong>
         <span>
-          {{ formatRoleLabel(rating.roleProfile) }} · {{ rating.teamMedianDelta >= 0 ? '+' : '' }}{{ rating.teamMedianDelta }} от медианы
+          {{ t('rating.deltaFromMedian', { role: formatRoleLabel(rating.roleProfile), delta: signedDelta }) }}
         </span>
       </header>
 
@@ -87,7 +93,7 @@ const gradeTone = computed(() => gradeToBadgeTone(props.rating.grade))
         class="rating-popover__ruin"
       >
         <p class="rating-popover__ruin-title">
-          Ключевые просадки:
+          {{ t('rating.keyDeficits') }}
         </p>
         <ul class="rating-popover__ruin-list">
           <li v-for="reason in rating.ruinReasons" :key="reason">

@@ -24,6 +24,7 @@ import { analyzeMatchBuild } from '~~/shared/analyzer/recommend-build'
 import { OVERVIEW_BENCHMARK_TIMEOUT_MS } from '~~/shared/constants/analysis-thresholds'
 import { isAbortError } from '~~/shared/utils/abort'
 import { createFallbackHero } from '~~/shared/utils/hero-fallback'
+import { translate } from '~/utils/i18n'
 import {
   fetchHeroRoleBenchmarks,
   fetchPlayerHeroBaseline,
@@ -262,7 +263,7 @@ export async function loadMatchBuildAnalysis(
   const numericMatchId = parseMatchId(params.matchId)
   const targetAccountId = parsePositiveSafeInt(
     params.accountId,
-    'Выберите игрока для анализа билда.',
+    translate('api.selectPlayerForBuild'),
   )
   const explicitBadge = params.minBadge !== null
     && Number.isInteger(params.minBadge)
@@ -289,7 +290,7 @@ export async function loadMatchBuildAnalysis(
 
       const targetPlayer = match.players.find(p => p.accountId === targetAccountId)
       if (!targetPlayer) {
-        throw new DeadlockClientError(404, 'Выбранный игрок не найден в этом матче.')
+        throw new DeadlockClientError(404, translate('api.playerNotInMatch'))
       }
 
       const enemies = match.players.filter(p => p.team !== targetPlayer.team)

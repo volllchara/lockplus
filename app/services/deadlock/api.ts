@@ -12,6 +12,7 @@ import { PlayersApi } from 'deadlock_api_client/apis/players-api'
 import { RanksApi } from 'deadlock_api_client/apis/ranks-api'
 import { SteamApi } from 'deadlock_api_client/apis/steam-api'
 import { isAbortError } from '~~/shared/utils/abort'
+import { translate } from '~/utils/i18n'
 
 const DEFAULT_API_BASE = 'https://api.deadlock-api.com'
 const POSITIVE_INT_RE = /^\d+$/
@@ -244,51 +245,51 @@ function toDeadlockError(err: unknown, notFoundMessage?: string): never {
 
   const { status, retryAfter, isNetworkError, isTimeout } = extractHttpErrorInfo(err)
   const retryHint = retryAfter
-    ? ` (повторите через ~${retryAfter} с)`
+    ? translate('api.retryHint', { seconds: retryAfter })
     : ''
 
   if (isTimeout) {
     throw new DeadlockClientError(
       408,
-      'Превышено время ожидания ответа от Deadlock API (20 с). Попробуйте повторить запрос.',
+      translate('api.timeout'),
     )
   }
   if (status === 400 || status === 422) {
     throw new DeadlockClientError(
       status,
-      'Некорректные параметры запроса к Deadlock API.',
+      translate('api.badRequest'),
     )
   }
   if (status === 403) {
     throw new DeadlockClientError(
       403,
-      'Доступ к запрошенным данным Deadlock API ограничен (403).',
+      translate('api.forbidden'),
     )
   }
   if (status === 404) {
     throw new DeadlockClientError(
       404,
-      notFoundMessage ?? 'Запрошенные данные не найдены в Deadlock API.',
+      notFoundMessage ?? translate('api.notFound'),
     )
   }
   if (status === 429) {
     throw new DeadlockClientError(
       429,
-      `Deadlock API временно ограничил частоту запросов для вашего IP (429)${retryHint}.`,
+      translate('api.rateLimited', { retryHint }),
       retryAfter,
     )
   }
   if (status === 503 || status === 504) {
     throw new DeadlockClientError(
       status,
-      `Аналитическая база Deadlock API сейчас перегружена (${status})${retryHint}.`,
+      translate('api.overloaded', { status, retryHint }),
       retryAfter,
     )
   }
   if (isNetworkError) {
     throw new DeadlockClientError(
       0,
-      'Не удалось подключиться к api.deadlock-api.com. Проверьте интернет-соединение или настройки блокировщика рекламы.',
+      translate('api.network'),
     )
   }
 
@@ -296,14 +297,14 @@ function toDeadlockError(err: unknown, notFoundMessage?: string): never {
     status >= 500 && status < 600
       ? status
       : 502,
-    'Не удалось получить данные от Deadlock API. Попробуйте позже.',
+    translate('api.generic'),
   )
 }
 
 export function parseMatchId(rawId: string | number): number {
   return parsePositiveSafeInt(
     rawId,
-    'Некорректный Match ID. Введите числовой идентификатор матча (например, 157818363).',
+    translate('api.invalidMatchId'),
   )
 }
 

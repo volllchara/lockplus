@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { CatalogMapObjectiveMarker, DeathMapPoint, DeathZoneKind } from '~~/shared/types/deadlock'
-import { formatCountRu } from '~~/shared/utils/pluralize'
-import { formatDuration, formatPhaseLabel } from '~/utils/formatters'
+import { formatDuration, formatNumber, formatPhaseLabel } from '~/utils/formatters'
 
 const props = defineProps<{
   points: DeathMapPoint[]
@@ -9,10 +8,14 @@ const props = defineProps<{
   objectives?: CatalogMapObjectiveMarker[]
 }>()
 
-const ZONE_LABELS: Record<DeathZoneKind, string> = {
-  ally_side: 'своя сторона',
-  mid_zone: 'центр',
-  enemy_side: 'вражеская половина',
+const { t } = useI18n()
+
+function zoneLabel(zone: DeathZoneKind): string {
+  if (zone === 'ally_side')
+    return t('coaching.deathMap.zoneAlly')
+  if (zone === 'mid_zone')
+    return t('coaching.deathMap.zoneMid')
+  return t('coaching.deathMap.zoneEnemy')
 }
 
 const selectedIndex = ref<number | null>(props.points[0]?.index ?? null)
@@ -42,9 +45,9 @@ const selectedDetailPrimaryTitle = computed(() => {
     return ''
   const parts = [`#${d.index} ${formatDuration(d.gameTimeS)} (${formatPhaseLabel(d.phase)})`]
   if (d.timeToKillS > 0)
-    parts.push(`· TTK ${d.timeToKillS} с`)
+    parts.push(t('coaching.deathMap.ttkPart', { seconds: d.timeToKillS }))
   if (d.isBurst)
-    parts.push('· берст')
+    parts.push(t('coaching.deathMap.burstPart'))
   return parts.join(' ')
 })
 
@@ -53,18 +56,24 @@ const selectedDetailSecondaryTitle = computed(() => {
   if (!d)
     return ''
   return d.zone
-    ? `${d.killerName} · ${ZONE_LABELS[d.zone]}`
+    ? `${d.killerName} · ${zoneLabel(d.zone)}`
     : d.killerName
 })
 
 function pointAriaLabel(pt: DeathMapPoint): string {
-  const parts = [`Смерть #${pt.index}: ${formatDuration(pt.gameTimeS)}`, pt.killerName]
+  const parts = [
+    t('coaching.deathMap.ariaDeath', {
+      index: pt.index,
+      time: formatDuration(pt.gameTimeS),
+    }),
+    pt.killerName,
+  ]
   if (pt.timeToKillS > 0)
-    parts.push(`TTK ${pt.timeToKillS} с`)
+    parts.push(t('coaching.deathMap.ariaTtk', { seconds: pt.timeToKillS }))
   if (pt.isBurst)
-    parts.push('берст-смерть')
+    parts.push(t('coaching.deathMap.ariaBurst'))
   if (pt.beforeEnemyMidBoss)
-    parts.push('перед вражеским Mid Boss')
+    parts.push(t('coaching.deathMap.ariaBeforeMidBoss'))
   return parts.join(', ')
 }
 </script>
@@ -87,7 +96,7 @@ function pointAriaLabel(pt: DeathMapPoint): string {
         class="coaching-death-map__svg"
         viewBox="0 0 240 240"
         role="group"
-        :aria-label="`Карта смертей: ${formatCountRu(points.length, 'точка', 'точки', 'точек')}`"
+        :aria-label="t('coaching.deathMap.mapAria', { count: formatNumber(points.length) }, points.length)"
       >
         <g v-if="objectives && objectives.length > 0" aria-hidden="true">
           <rect
@@ -148,32 +157,32 @@ function pointAriaLabel(pt: DeathMapPoint): string {
     </div>
 
     <div class="coaching-death-map__legend">
-      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--lane" aria-hidden="true" /> Линия</span>
-      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--mid" aria-hidden="true" /> Мид</span>
-      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--late" aria-hidden="true" /> Лейт</span>
-      <span v-if="hasAnyBurstDeath"><span class="coaching-death-map__swatch coaching-death-map__swatch--burst" aria-hidden="true" /> Берст</span>
+      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--lane" aria-hidden="true" /> {{ t('phases.lane') }}</span>
+      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--mid" aria-hidden="true" /> {{ t('phases.mid') }}</span>
+      <span><span class="coaching-death-map__swatch coaching-death-map__swatch--late" aria-hidden="true" /> {{ t('phases.late') }}</span>
+      <span v-if="hasAnyBurstDeath"><span class="coaching-death-map__swatch coaching-death-map__swatch--burst" aria-hidden="true" /> {{ t('coaching.deathMap.legendBurst') }}</span>
     </div>
 
     <div v-if="selectedDeath" class="coaching-death-map__detail" aria-live="polite">
       <p class="coaching-death-map__detail-row" :title="selectedDetailPrimaryTitle">
         <strong>#{{ selectedDeath.index }}</strong>
         <span>{{ formatDuration(selectedDeath.gameTimeS) }} ({{ formatPhaseLabel(selectedDeath.phase) }})</span>
-        <span v-if="selectedDeath.timeToKillS > 0">· TTK {{ selectedDeath.timeToKillS }} с</span>
-        <span v-if="selectedDeath.isBurst" class="coaching-death-map__burst-tag">· берст</span>
+        <span v-if="selectedDeath.timeToKillS > 0">{{ t('coaching.deathMap.ttkPart', { seconds: selectedDeath.timeToKillS }) }}</span>
+        <span v-if="selectedDeath.isBurst" class="coaching-death-map__burst-tag">{{ t('coaching.deathMap.burstPart') }}</span>
       </p>
       <p
         class="coaching-death-map__detail-row"
         :title="selectedDetailSecondaryTitle"
       >
         <span>{{ selectedDeath.killerName }}</span>
-        <span v-if="selectedDeath.zone">· {{ ZONE_LABELS[selectedDeath.zone] }}</span>
+        <span v-if="selectedDeath.zone">· {{ zoneLabel(selectedDeath.zone) }}</span>
       </p>
       <p
         v-if="hasAnyMidBossDeath"
         class="coaching-death-map__detail-row coaching-death-map__midboss"
-        :title="selectedDeath.beforeEnemyMidBoss ? 'Перед вражеским Mid Boss' : undefined"
+        :title="selectedDeath.beforeEnemyMidBoss ? t('coaching.deathMap.beforeMidBossBadge') : undefined"
       >
-        {{ selectedDeath.beforeEnemyMidBoss ? 'Перед вражеским Mid Boss' : '' }}
+        {{ selectedDeath.beforeEnemyMidBoss ? t('coaching.deathMap.beforeMidBossBadge') : '' }}
       </p>
     </div>
   </div>

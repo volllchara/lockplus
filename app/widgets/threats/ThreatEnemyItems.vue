@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MatchBuildAnalysis } from '~~/shared/types/deadlock'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     enemies: MatchBuildAnalysis['enemies']
     headingId?: string
@@ -9,16 +9,18 @@ withDefaults(
   }>(),
   {
     headingId: 'threat-enemy-items-heading',
-    title: 'Ключевые предметы врагов',
+    title: undefined,
   },
 )
+
+const { t } = useI18n()
 </script>
 
 <template>
   <UiPanel
     v-if="enemies.length > 0"
-    :title="title"
-    caption="ПРЕДМЕТЫ ВРАГОВ"
+    :title="props.title ?? t('threats.enemyItems.title')"
+    :caption="t('threats.enemyItems.caption')"
     :heading-id="headingId"
   >
     <ul class="threat-enemy-items">
@@ -41,7 +43,7 @@ withDefaults(
           </div>
         </div>
 
-        <ul class="threat-enemy-row__items" :aria-label="`Предметы ${enemy.hero.name}`">
+        <ul class="threat-enemy-row__items" :aria-label="t('threats.enemyItems.itemsAria', { hero: enemy.hero.name })">
           <li v-for="item in enemy.keyItems" :key="item.id">
             <ItemChip :item="item" />
           </li>

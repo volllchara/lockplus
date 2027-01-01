@@ -34,9 +34,9 @@ describe('formatMatchMode', () => {
 })
 
 describe('formatMatchDateTime', () => {
-  it('formats valid timestamps in UTC with zero padding', () => {
+  it('formats valid timestamps in ru-RU UTC format with zero padding', () => {
     const ts = Date.UTC(2026, 0, 5, 4, 7) / 1000
-    expect(formatMatchDateTime(ts, true)).toBe('05/01/26 04:07')
+    expect(formatMatchDateTime(ts, true)).toBe('05.01.2026, 04:07')
   })
 
   it('returns placeholder for non-positive, non-finite, or out-of-range timestamps', () => {

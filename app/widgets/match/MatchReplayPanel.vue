@@ -28,6 +28,8 @@ const emit = defineEmits<{
   retry: []
 }>()
 
+const { t } = useI18n()
+
 const playerByAccount = computed(() => new Map(props.players.map(p => [p.accountId, p])))
 
 const currentTimeS = ref<number>(Math.min(props.durationS, 450))
@@ -37,11 +39,20 @@ const isPlaying = ref(false)
 const focusedHeroId = ref<number | null>(null)
 const scrubberId = useId()
 
-const timestepOptions = [
-  { value: '1', label: '1с' },
-  { value: '5', label: '5с' },
-  { value: '15', label: '15с' },
-]
+const timestepOptions = computed(() => [
+  {
+    value: '1',
+    label: t('match.replay.stepOption', { seconds: 1 }),
+  },
+  {
+    value: '5',
+    label: t('match.replay.stepOption', { seconds: 5 }),
+  },
+  {
+    value: '15',
+    label: t('match.replay.stepOption', { seconds: 15 }),
+  },
+])
 
 const speedOptions = [
   { value: '1', label: '1x' },
@@ -259,8 +270,8 @@ function onScrubberInput(event: Event) {
 <template>
   <UiPanel
     v-if="interactions || loading || error"
-    title="Реплей и хронология событий"
-    caption="РЕПЛЕЙ"
+    :title="t('match.replay.title')"
+    :caption="t('match.replay.caption')"
     heading-id="match-replay-heading"
     padding="md"
   >
@@ -268,25 +279,25 @@ function onScrubberInput(event: Event) {
       v-if="loading && !interactions"
       kind="loading"
       skeleton-variant="replay"
-      title="Строим траектории карты и ленту событий матча..."
+      :title="t('match.replay.loadingTitle')"
     />
 
     <UiState
       v-else-if="error && !interactions"
       kind="error"
-      title="Не удалось загрузить реплей"
+      :title="t('match.replay.errorTitle')"
       :description="error"
     >
       <template #actions>
         <UiButton variant="secondary" size="sm" @click="emit('retry')">
           <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
-          Повторить
+          {{ t('actions.retry') }}
         </UiButton>
       </template>
     </UiState>
 
     <template v-else-if="interactions">
-      <div class="replay-strip" role="group" aria-label="Игроки матча - фильтр на карте и в событиях">
+      <div class="replay-strip" role="group" :aria-label="t('match.replay.stripAria')">
         <div
           v-for="group in [
             { id: 0 as const, mod: 'amber', players: team0StripPlayers },
@@ -310,8 +321,8 @@ function onScrubberInput(event: Event) {
               },
             ]"
             :aria-pressed="focusedHeroId === p.accountId"
-            :aria-label="`${p.hero.name} (${p.personaName}), ${formatTeamName(p.team)}${aliveMap.get(p.accountId) === false ? ', в таверне' : ''}`"
-            :title="`${p.hero.name} (${p.personaName}) - клик для фильтра на карте и в событиях`"
+            :aria-label="`${p.hero.name} (${p.personaName}), ${formatTeamName(p.team)}${aliveMap.get(p.accountId) === false ? `, ${t('match.replay.inTavern')}` : ''}`"
+            :title="t('match.replay.tileTitle', { hero: p.hero.name, persona: p.personaName })"
             @click="toggleFocusHero(p.accountId)"
           >
             <span class="strip-tile__avatar-wrap">
@@ -356,17 +367,17 @@ function onScrubberInput(event: Event) {
                 <div class="replay-transport__select">
                   <UiSelect
                     v-model="timestepS"
-                    label="Шаг"
+                    :label="t('match.replay.stepLabel')"
                     size="sm"
                     :options="timestepOptions"
                   />
                 </div>
 
-                <div class="replay-transport__buttons" role="group" aria-label="Управление воспроизведением">
+                <div class="replay-transport__buttons" role="group" :aria-label="t('match.replay.playbackAria')">
                   <UiButton
                     variant="secondary"
                     size="sm"
-                    aria-label="Шаг назад"
+                    :aria-label="t('match.replay.stepBackAria')"
                     @click="stepTime(-1)"
                   >
                     <Rewind :size="14" :stroke-width="2" aria-hidden="true" />
@@ -374,7 +385,7 @@ function onScrubberInput(event: Event) {
                   <UiButton
                     variant="primary"
                     size="sm"
-                    :aria-label="isPlaying ? 'Пауза' : 'Воспроизвести'"
+                    :aria-label="isPlaying ? t('match.replay.pauseAria') : t('match.replay.playAria')"
                     @click="togglePlay"
                   >
                     <Pause v-if="isPlaying" :size="14" :stroke-width="2.2" aria-hidden="true" />
@@ -383,7 +394,7 @@ function onScrubberInput(event: Event) {
                   <UiButton
                     variant="secondary"
                     size="sm"
-                    aria-label="Шаг вперед"
+                    :aria-label="t('match.replay.stepForwardAria')"
                     @click="stepTime(1)"
                   >
                     <FastForward :size="14" :stroke-width="2" aria-hidden="true" />
@@ -393,7 +404,7 @@ function onScrubberInput(event: Event) {
                 <div class="replay-transport__select">
                   <UiSelect
                     v-model="speedMult"
-                    label="Скорость"
+                    :label="t('match.replay.speedLabel')"
                     size="sm"
                     :options="speedOptions"
                   />
@@ -412,8 +423,8 @@ function onScrubberInput(event: Event) {
                   :max="durationS"
                   :step="Number(timestepS) || 5"
                   :value="currentTimeS"
-                  aria-label="Позиция времени реплея"
-                  :aria-valuetext="`${formatDuration(currentTimeS)} из ${formatDuration(durationS)}`"
+                  :aria-label="t('match.replay.scrubberAria')"
+                  :aria-valuetext="t('match.replay.scrubberValue', { current: formatDuration(currentTimeS), total: formatDuration(durationS) })"
                   @input="onScrubberInput"
                 >
                 <span class="replay-transport__dur">{{ formatDuration(durationS) }}</span>

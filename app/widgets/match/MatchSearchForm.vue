@@ -29,6 +29,7 @@ type DropdownItem
     | { kind: 'player', id: string, player: PlayerSearchResult }
 
 const route = useRoute()
+const { t } = useI18n()
 
 const queryInput = ref(props.initialQuery)
 const validationError = ref('')
@@ -144,7 +145,7 @@ async function fetchAutocompleteNow(raw: string) {
       return
     suggestions.value = []
     hasFetchedSuggestions.value = false
-    suggestionsError.value = extractApiError(err, 'Не удалось загрузить подсказки.')
+    suggestionsError.value = extractApiError(err, t('search.form.suggestionsErrorFallback'))
     suggestionsLoading.value = false
   }
   finally {
@@ -259,7 +260,7 @@ async function handleSubmit() {
 
   const cleaned = trimmedQuery.value
   if (!cleaned) {
-    validationError.value = 'Введите ID матча, ник Steam или SteamID'
+    validationError.value = t('search.form.validationEmpty')
     return
   }
 
@@ -285,7 +286,7 @@ async function handleSubmit() {
   }
 
   if (cleaned.length < 2) {
-    validationError.value = 'Введите минимум 2 символа или ID матча'
+    validationError.value = t('search.form.validationShort')
     return
   }
 
@@ -369,7 +370,7 @@ onBeforeUnmount(() => {
       class="match-search-form__label"
       :for="inputId"
     >
-      Матч или игрок
+      {{ t('search.form.label') }}
     </label>
 
     <div class="match-search-form__row">
@@ -377,7 +378,7 @@ onBeforeUnmount(() => {
         <UiInput
           :id="inputId"
           v-model="queryInput"
-          placeholder="ID матча, ник Steam или SteamID"
+          :placeholder="t('search.form.placeholder')"
           inputmode="search"
           size="lg"
           :invalid="Boolean(validationError)"
@@ -407,7 +408,7 @@ onBeforeUnmount(() => {
               v-if="queryInput"
               type="button"
               class="match-search-form__clear"
-              aria-label="Очистить поле поиска"
+              :aria-label="t('search.form.clearAria')"
               @mousedown.prevent
               @click="clearInput"
             >
@@ -426,7 +427,7 @@ onBeforeUnmount(() => {
             :id="listboxId"
             class="search-autocomplete__list"
             role="listbox"
-            aria-label="Результаты быстрого поиска"
+            :aria-label="t('search.form.autocompleteAria')"
           >
             <li
               v-for="(item, idx) in dropdownItems"
@@ -452,10 +453,10 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="search-autocomplete__identity">
                   <span class="search-autocomplete__name">
-                    Открыть матч #{{ item.matchId }}
+                    {{ t('search.form.openMatchTitle', { matchId: item.matchId }) }}
                   </span>
                   <span class="search-autocomplete__meta">
-                    Перейти к полному разбору матча
+                    {{ t('search.form.openMatchMeta') }}
                   </span>
                 </span>
                 <ChevronRight class="search-autocomplete__chevron" :size="15" :stroke-width="2" aria-hidden="true" />
@@ -476,7 +477,7 @@ onBeforeUnmount(() => {
                   <span class="search-autocomplete__meta">
                     #{{ item.player.accountId }}
                     <template v-if="item.player.matchesPlayedLast30d > 0">
-                      · {{ item.player.matchesPlayedLast30d }} игр / 30д
+                      · {{ t('search.form.gamesLast30d', { count: item.player.matchesPlayedLast30d }) }}
                     </template>
                   </span>
                 </span>
@@ -492,7 +493,7 @@ onBeforeUnmount(() => {
             role="status"
           >
             <span v-for="idx in (isMatchIdCandidate ? 2 : 3)" :key="idx" class="search-autocomplete__skeleton" aria-hidden="true" />
-            <span class="sr-only">Ищем игроков...</span>
+            <span class="sr-only">{{ t('search.form.searchingSr') }}</span>
           </div>
 
           <div
@@ -508,12 +509,12 @@ onBeforeUnmount(() => {
               @click="retryAutocomplete"
             >
               <RefreshCw :size="12" :stroke-width="2.2" aria-hidden="true" />
-              <span>Повторить</span>
+              <span>{{ t('actions.retry') }}</span>
             </UiButton>
           </div>
 
           <p v-else-if="dropdownItems.length === 0" class="search-autocomplete__empty">
-            Игроки не найдены. Попробуйте точный ник, SteamID или ID матча.
+            {{ t('search.form.emptyDropdown') }}
           </p>
         </div>
       </div>
@@ -525,7 +526,7 @@ onBeforeUnmount(() => {
         size="lg"
         :loading="isBusy"
       >
-        <span>{{ isBusy ? 'Поиск...' : 'Найти' }}</span>
+        <span>{{ isBusy ? t('search.form.submitBusy') : t('search.form.submitIdle') }}</span>
       </UiButton>
     </div>
 

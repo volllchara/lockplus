@@ -18,15 +18,20 @@ const props = withDefaults(
   },
 )
 
+const { t } = useI18n()
+
 const viewMode = ref<'timeline' | 'economy'>('timeline')
 
 const viewOptions = computed<Array<{ value: 'timeline' | 'economy', label: string }>>(() => [
-  { value: 'timeline', label: 'Ход матча (души)' },
+  {
+    value: 'timeline',
+    label: t('match.timeline.viewTimeline'),
+  },
   {
     value: 'economy',
     label: props.overview.lanes.length > 0
-      ? 'Линии (0-9м) и экономика'
-      : 'Экономика по источникам',
+      ? t('match.timeline.viewEconomyWithLanes')
+      : t('match.timeline.viewEconomySources'),
   },
 ])
 
@@ -201,7 +206,7 @@ function focusEventTime(timeS: number) {
 
 function formatDiffLeader(diff: number): string {
   if (diff === 0)
-    return 'Равенство'
+    return t('match.timeline.even')
   const leader = diff > 0
     ? formatTeamName(0)
     : formatTeamName(1)
@@ -211,15 +216,15 @@ function formatDiffLeader(diff: number): string {
 
 <template>
   <UiPanel
-    title="Перевес по душам"
-    caption="ТАЙМЛАЙН"
+    :title="t('match.timeline.title')"
+    :caption="t('match.timeline.caption')"
     heading-id="match-timeline-heading"
   >
     <template #actions>
       <UiSegmented
         v-model="viewMode"
         :options="viewOptions"
-        legend="Режим графика обзора матча"
+        :legend="t('match.timeline.viewLegend')"
         size="sm"
       />
     </template>
@@ -227,21 +232,21 @@ function formatDiffLeader(diff: number): string {
     <!-- View 1: Engraved ΔNW(t) SVG Timeline with diagonal comic hatching & double ink stroke -->
     <div v-if="viewMode === 'timeline'" class="timeline-chart">
       <p v-if="!chart" class="timeline-chart__empty">
-        Недостаточно временных точек для построения графика преимущества по душам.
+        {{ t('match.timeline.empty') }}
       </p>
       <template v-else>
         <div class="timeline-chart__head">
           <div class="timeline-chart__legend">
             <span class="timeline-chart__side timeline-chart__side--amber">
-              <TeamLogo :team="0" size="xs" /> (вверх)
+              <TeamLogo :team="0" size="xs" /> {{ t('match.timeline.up') }}
             </span>
             <span class="timeline-chart__side timeline-chart__side--sapphire">
-              <TeamLogo :team="1" size="xs" /> (вниз)
+              <TeamLogo :team="1" size="xs" /> {{ t('match.timeline.down') }}
             </span>
           </div>
 
           <p v-if="activePoint" class="timeline-chart__readout" aria-live="polite">
-            <span class="timeline-chart__min">{{ activePoint.minute }} мин</span>
+            <span class="timeline-chart__min">{{ t('match.timeline.min', { minute: activePoint.minute }) }}</span>
             <strong
               class="timeline-chart__delta"
               :class="activePoint.diff >= 0 ? 'timeline-chart__delta--amber' : 'timeline-chart__delta--sapphire'"
@@ -273,9 +278,9 @@ function formatDiffLeader(diff: number): string {
           :phase-bands="chart.phaseBands"
           tone="teams"
           :dot-radius="5"
-          chart-aria-label="График преимущества по душам по ходу матча"
-          scrubber-aria-label="Выбор минуты на графике преимущества по душам"
-          :scrubber-value-text="activePoint ? `${activePoint.minute} мин: ${formatDiffLeader(activePoint.diff)}` : undefined"
+          :chart-aria-label="t('match.timeline.chartAria')"
+          :scrubber-aria-label="t('match.timeline.scrubberAria')"
+          :scrubber-value-text="activePoint ? `${t('match.timeline.min', { minute: activePoint.minute })}: ${formatDiffLeader(activePoint.diff)}` : undefined"
         >
           <template #overlay-below>
             <rect
@@ -306,7 +311,7 @@ function formatDiffLeader(diff: number): string {
 
           <template v-if="activePoint" #tooltip>
             <p class="timeline-tooltip__head">
-              <strong>{{ activePoint.minute }} мин</strong>
+              <strong>{{ t('match.timeline.min', { minute: activePoint.minute }) }}</strong>
               <span :class="activePoint.diff >= 0 ? 'timeline-tooltip__amber' : 'timeline-tooltip__sapphire'">
                 {{ formatDiffLeader(activePoint.diff) }}
               </span>
@@ -323,7 +328,7 @@ function formatDiffLeader(diff: number): string {
           </template>
         </DeltaAreaChart>
 
-        <ul v-if="overview.events.length > 0" class="timeline-events" aria-label="Ключевые события матча">
+        <ul v-if="overview.events.length > 0" class="timeline-events" :aria-label="t('match.timeline.eventsAria')">
           <li
             v-for="(ev, idx) in overview.events"
             :key="`${ev.kind}-${ev.timeS}-${idx}`"
@@ -367,7 +372,7 @@ function formatDiffLeader(diff: number): string {
               :tone="lane.winner === null ? 'neutral' : lane.winner === 0 ? 'accent' : 'soul'"
               size="sm"
             >
-              {{ lane.winner === null ? 'Ровная линия' : `${formatTeamName(lane.winner)} +${formatSoulsExact(Math.abs(lane.netWorthDiffAt9m))}` }}
+              {{ lane.winner === null ? t('match.timeline.evenLane') : `${formatTeamName(lane.winner)} +${formatSoulsExact(Math.abs(lane.netWorthDiffAt9m))}` }}
             </UiBadge>
           </header>
 
@@ -377,7 +382,7 @@ function formatDiffLeader(diff: number): string {
                 {{ lane.team0Heroes.map(h => h.heroName).join(' + ') || '-' }}
               </span>
               <span class="lane-card__nw lane-card__nw--amber">
-                {{ formatSouls(lane.team0NetWorthAt9m) }} · {{ lane.team0EarlyDeaths }} см.
+                {{ formatSouls(lane.team0NetWorthAt9m) }} · {{ t('match.timeline.deathsShort', { count: lane.team0EarlyDeaths }) }}
               </span>
             </div>
             <div class="lane-card__side">
@@ -385,13 +390,13 @@ function formatDiffLeader(diff: number): string {
                 {{ lane.team1Heroes.map(h => h.heroName).join(' + ') || '-' }}
               </span>
               <span class="lane-card__nw lane-card__nw--sapphire">
-                {{ formatSouls(lane.team1NetWorthAt9m) }} · {{ lane.team1EarlyDeaths }} см.
+                {{ formatSouls(lane.team1NetWorthAt9m) }} · {{ t('match.timeline.deathsShort', { count: lane.team1EarlyDeaths }) }}
               </span>
             </div>
           </div>
 
           <p v-if="lane.guardianWinner !== null && lane.guardianTimeS" class="lane-card__guardian">
-            Первый Guardian: {{ formatTeamName(lane.guardianWinner) }} ({{ formatDuration(lane.guardianTimeS) }})
+            {{ t('match.timeline.firstGuardian', { team: formatTeamName(lane.guardianWinner), time: formatDuration(lane.guardianTimeS) }) }}
           </p>
         </article>
       </div>
@@ -399,9 +404,9 @@ function formatDiffLeader(diff: number): string {
       <div class="gold-sources">
         <div class="gold-sources__head">
           <span class="gold-sources__col gold-sources__col--amber">{{ formatTeamName(0) }}</span>
-          <span class="gold-sources__col">Источник экономики</span>
+          <span class="gold-sources__col">{{ t('match.timeline.economySourceCol') }}</span>
           <span class="gold-sources__col gold-sources__col--sapphire">{{ formatTeamName(1) }}</span>
-          <span class="gold-sources__col gold-sources__col--diff">Разница</span>
+          <span class="gold-sources__col gold-sources__col--diff">{{ t('match.timeline.diffCol') }}</span>
         </div>
 
         <ul class="gold-sources__list">

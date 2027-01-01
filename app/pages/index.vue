@@ -4,9 +4,11 @@ import { History, Users, X } from '@lucide/vue'
 import { resolveHeroCardImage } from '~~/shared/utils/local-assets'
 import { searchPlayers } from '~/services/deadlock/orchestrator'
 
-useHead({
-  title: 'LOCK+ - Анализ матчей и игроков Deadlock',
-})
+const { t } = useI18n()
+
+useHead(() => ({
+  title: t('search.pageTitle'),
+}))
 
 const route = useRoute()
 const router = useRouter()
@@ -39,7 +41,7 @@ function runPlayerSearch(query: string, syncUrl = true) {
   void searchReq.run(
     signal => searchPlayers(cleaned, { limit: 8, signal }),
     {
-      fallbackError: 'Не удалось выполнить поиск игроков.',
+      fallbackError: t('search.fallbackError'),
       clearDataOnError: true,
     },
   )
@@ -129,7 +131,7 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
       <section class="home-desk" aria-labelledby="hero-heading">
         <div class="home-desk__head">
           <h1 id="hero-heading" class="home-desk__title">
-            Разбор матчей и игроков Deadlock
+            {{ t('search.heading') }}
           </h1>
         </div>
 
@@ -145,11 +147,11 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
           <nav
             v-if="recentPlayers.length > 0"
             class="recent-group"
-            aria-label="Недавние игроки"
+            :aria-label="t('search.recentPlayersAria')"
           >
             <span class="recent-group__label">
               <Users :size="13" :stroke-width="2.1" aria-hidden="true" />
-              Игроки:
+              {{ t('search.recentPlayersLabel') }}
             </span>
             <ul class="recent-group__list">
               <li
@@ -173,7 +175,7 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
                 <button
                   type="button"
                   class="recent-player-chip__remove"
-                  :aria-label="`Убрать ${player.personaName} из недавних`"
+                  :aria-label="t('search.removeRecentPlayerAria', { name: player.personaName })"
                   @click="removeRecentPlayer(player.accountId)"
                 >
                   <X :size="11" :stroke-width="2.2" aria-hidden="true" />
@@ -185,11 +187,11 @@ const hasAnyRecent = computed(() => recentMatches.value.length > 0 || recentPlay
           <nav
             v-if="recentMatches.length > 0"
             class="recent-group"
-            aria-label="Недавние матчи"
+            :aria-label="t('search.recentMatchesAria')"
           >
             <span class="recent-group__label">
               <History :size="13" :stroke-width="2.1" aria-hidden="true" />
-              Матчи:
+              {{ t('search.recentMatchesLabel') }}
             </span>
             <ul class="recent-group__list">
               <li v-for="id in recentMatches" :key="id">

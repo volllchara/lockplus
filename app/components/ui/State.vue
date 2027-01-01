@@ -70,7 +70,7 @@ withDefaults(
       <p v-if="title" class="ui-state__loading-text">
         {{ title }}
       </p>
-      <span v-else class="sr-only">Загрузка...</span>
+      <span v-else class="sr-only">{{ $t('states.loading') }}</span>
     </template>
 
     <template v-else>

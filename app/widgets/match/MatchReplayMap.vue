@@ -33,6 +33,8 @@ const emit = defineEmits<{
   selectPlayer: [accountId: number]
 }>()
 
+const { t } = useI18n()
+
 function objectiveToneClass(obj: { kind: string, team: 0 | 1, lane: number | null }): string {
   if (obj.kind === 'core')
     return `map-obj--core map-obj--core-team${obj.team}`
@@ -195,7 +197,7 @@ const positionedRecentKills = computed(() => {
         class="replay-map-stage__svg"
         viewBox="0 0 440 440"
         role="img"
-        aria-label="Карта матча с разметкой линий, позициями героев и состоянием объектов"
+        :aria-label="t('match.replay.mapAria')"
       >
         <circle
           class="map-rim"
@@ -273,8 +275,8 @@ const positionedRecentKills = computed(() => {
               },
             ]"
             :aria-pressed="focusedHeroId === tok.accountId"
-            :title="`${tok.heroName}${tok.alive ? '' : ' (в таверне)'}`"
-            :aria-label="`${tok.heroName}${tok.alive ? '' : ' (в таверне)'}`"
+            :title="`${tok.heroName}${tok.alive ? '' : ` (${t('match.replay.inTavern')})`}`"
+            :aria-label="`${tok.heroName}${tok.alive ? '' : ` (${t('match.replay.inTavern')})`}`"
             @click="emit('toggleFocusHero', tok.accountId)"
           >
             <img
@@ -318,7 +320,7 @@ const positionedRecentKills = computed(() => {
     </div>
 
     <p v-if="!interactions.hasMovementPaths" class="replay-map-note">
-      Для этого матча API не вернул траектории движения - на карте показаны точки убийств и падение башен.
+      {{ t('match.replay.noMovementNote') }}
     </p>
   </div>
 </template>

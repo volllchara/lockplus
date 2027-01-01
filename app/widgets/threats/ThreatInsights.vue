@@ -14,14 +14,16 @@ const props = withDefaults(
   },
 )
 
+const { t } = useI18n()
+
 const promotedSet = computed(() => new Set(props.promotedIds))
 </script>
 
 <template>
   <UiPanel
     v-if="insights.length > 0"
-    title="Ключевые выводы по матчу"
-    caption="КОНТР-МЕРЫ"
+    :title="t('threats.insights.title')"
+    :caption="t('threats.insights.caption')"
     :heading-id="headingId"
   >
     <ol class="threat-insights__list">
@@ -41,11 +43,11 @@ const promotedSet = computed(() => new Set(props.promotedIds))
         <div class="threat-insight__content">
           <div class="threat-insight__head">
             <h3 class="threat-insight__title">
-              <span class="sr-only">Важность: {{ formatSeverityLabel(insight.severity) }}. </span>
+              <span class="sr-only">{{ t('threats.insights.severitySr', { severity: formatSeverityLabel(insight.severity) }) }}</span>
               {{ insight.title }}
             </h3>
             <UiBadge v-if="promotedSet.has(insight.id)" variant="tag" tone="accent" size="sm">
-              В плане роста
+              {{ t('threats.insights.inGrowthPlan') }}
             </UiBadge>
           </div>
           <p class="threat-insight__detail">
@@ -55,7 +57,7 @@ const promotedSet = computed(() => new Set(props.promotedIds))
           <ul
             v-if="insight.suggestedItems.length > 0 && !promotedSet.has(insight.id)"
             class="threat-insight__suggestions"
-            aria-label="Рекомендуемые контр-предметы"
+            :aria-label="t('threats.insights.recommendedItemsAria')"
           >
             <li v-for="suggested in insight.suggestedItems" :key="suggested.id">
               <ItemChip :item="suggested" show-cost />

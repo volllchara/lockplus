@@ -17,6 +17,8 @@ const props = defineProps<{
   heroName: string
 }>()
 
+const { t } = useI18n()
+
 const chart = computed(() => {
   const pts = props.economy.curveComparison
   const deltaPts = pts.filter((p): p is typeof p & { benchNw: number } => p.benchNw !== null)
@@ -137,37 +139,37 @@ const goldSources = computed(() => {
   const rawItems: Array<{ key: string, label: string, value: number, tone: MeterSegment['tone'] }> = [
     {
       key: 'lane',
-      label: 'Крипы',
+      label: t('coaching.economyChart.sourceLane'),
       value: gs.laneCreeps,
       tone: 'soul',
     },
     {
       key: 'neutrals',
-      label: 'Нейтралы',
+      label: t('coaching.economyChart.sourceNeutrals'),
       value: gs.neutrals,
       tone: 'vitality',
     },
     {
       key: 'kills',
-      label: 'Килы/Ассисты',
+      label: t('coaching.economyChart.sourceKills'),
       value: gs.killsAndAssists,
       tone: 'weapon',
     },
     {
       key: 'boss',
-      label: 'Объективы',
+      label: t('coaching.economyChart.sourceObjectives'),
       value: gs.objectives,
       tone: 'spirit',
     },
     {
       key: 'breakables',
-      label: 'Ящики/Урна',
+      label: t('coaching.economyChart.sourceBreakables'),
       value: gs.breakablesAndUrn,
       tone: 'sapphire',
     },
     {
       key: 'items',
-      label: 'Предметы/скиллы',
+      label: t('coaching.economyChart.sourceItems'),
       value: gs.itemsAndAbilities ?? 0,
       tone: 'muted',
     },
@@ -192,15 +194,15 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
   <div class="coaching-economy-chart">
     <div v-if="chart" class="coaching-delta-chart">
       <div class="coaching-delta-chart__head">
-        <span class="coaching-delta-chart__title">Отрыв от нормы ранга ({{ heroName }})</span>
+        <span class="coaching-delta-chart__title">{{ t('coaching.economyChart.title', { hero: heroName }) }}</span>
 
         <p
           v-if="activePoint"
           class="coaching-delta-chart__readout"
-          :title="`${activePoint.minute} мин ${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)} (${formatSouls(activePoint.playerNw)} vs ${formatSouls(activePoint.benchNw)})`"
+          :title="`${t('coaching.economyChart.min', { minute: activePoint.minute })} ${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)} (${formatSouls(activePoint.playerNw)} vs ${formatSouls(activePoint.benchNw)})`"
           aria-live="polite"
         >
-          <span class="coaching-delta-chart__min">{{ activePoint.minute }} мин</span>
+          <span class="coaching-delta-chart__min">{{ t('coaching.economyChart.min', { minute: activePoint.minute }) }}</span>
           <strong
             class="coaching-delta-chart__delta"
             :class="activePoint.delta >= 0 ? 'coaching-delta-chart__delta--pos' : 'coaching-delta-chart__delta--neg'"
@@ -232,34 +234,34 @@ const goldMeterSegments = computed<MeterSegment[]>(() =>
         :phase-bands="chart.phaseBands"
         tone="performance"
         :dot-radius="5"
-        :chart-aria-label="`График экономики: отрыв от нормы ранга для ${heroName}`"
-        scrubber-aria-label="Выбор минуты на графике экономики"
-        :scrubber-value-text="activePoint ? `${activePoint.minute} мин: ${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)} от нормы` : undefined"
+        :chart-aria-label="t('coaching.economyChart.chartAria', { hero: heroName })"
+        :scrubber-aria-label="t('coaching.economyChart.scrubberAria')"
+        :scrubber-value-text="activePoint ? t('coaching.economyChart.scrubberValue', { minute: activePoint.minute, delta: `${activePoint.delta >= 0 ? '+' : ''}${formatSoulsExact(activePoint.delta)}` }) : undefined"
       >
         <template v-if="activePoint" #tooltip>
           <p class="coaching-tooltip__head">
-            <strong>{{ activePoint.minute }} мин</strong>
+            <strong>{{ t('coaching.economyChart.min', { minute: activePoint.minute }) }}</strong>
             <span :class="activePoint.delta >= 0 ? 'coaching-tooltip__pos' : 'coaching-tooltip__neg'">
               {{ activePoint.delta >= 0 ? '+' : '' }}{{ formatSoulsExact(activePoint.delta) }}
             </span>
           </p>
           <p class="coaching-tooltip__row">
-            <span>Игрок: <strong>{{ formatSoulsExact(activePoint.playerNw) }}</strong></span>
-            <span>Норма: {{ formatSoulsExact(activePoint.benchNw) }}</span>
+            <span>{{ t('coaching.economyChart.player') }} <strong>{{ formatSoulsExact(activePoint.playerNw) }}</strong></span>
+            <span>{{ t('coaching.economyChart.norm', { value: formatSoulsExact(activePoint.benchNw) }) }}</span>
           </p>
         </template>
       </DeltaAreaChart>
     </div>
 
     <div v-if="goldSources.length > 0" class="coaching-gold-breakdown">
-      <UiMeter :segments="goldMeterSegments" height="sm" striped aria-label="Источники душ" />
+      <UiMeter :segments="goldMeterSegments" height="sm" striped :aria-label="t('coaching.economyChart.goldSourcesAria')" />
       <ul class="coaching-gold-breakdown__legend">
         <li v-for="seg in goldSources" :key="seg.key" class="coaching-gold-breakdown__item">
           <span class="coaching-gold-breakdown__dot" :class="`coaching-gold-breakdown__dot--${seg.tone}`" aria-hidden="true" />
           <span>{{ seg.label }} {{ seg.pct }}%</span>
         </li>
         <li v-if="economy.goldSources.deathLoss > 0" class="coaching-gold-breakdown__item coaching-gold-breakdown__item--loss">
-          <span>Потери на смертях: -{{ formatSoulsExact(economy.goldSources.deathLoss) }}</span>
+          <span>{{ t('coaching.economyChart.deathLoss', { souls: formatSoulsExact(economy.goldSources.deathLoss) }) }}</span>
         </li>
       </ul>
     </div>

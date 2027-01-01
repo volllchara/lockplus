@@ -1,0 +1,77 @@
+{
+  "player": {
+    "page": {
+      "defaultTitle": "Профиль игрока - LOCK+",
+      "titleWithName": "{name} - LOCK+",
+      "missingIdError": "Не указан ID игрока.",
+      "loadErrorFallback": "Не удалось загрузить профиль игрока.",
+      "notFoundStatus": "Игрок не найден",
+      "loadingTitle": "Загружаем карточку игрока, ранг и историю матчей...",
+      "errorTitle": "Не удалось загрузить профиль игрока",
+      "partialFailureTitle": "Часть данных временно недоступна",
+      "partialFailureDesc": "Deadlock API ответил не на все запросы. Показаны доступные сведения - вы можете обновить страницу чуть позже."
+    },
+    "profile": {
+      "rankEyebrow": "РАНГ ИГРОКА",
+      "rankCalibration": "Калибровка: осталось {count}",
+      "rankDemotionShield": "Щит ранга: {count}",
+      "rankNoRankedMatches": "Нет рейтинговых матчей",
+      "rankLastRanked": "По последнему ранговому матчу",
+      "matchesLast30d": "{count} за 30д",
+      "matchesInHistory": "{count} в истории",
+      "kpiMatches": "Матчи",
+      "kpiWinRate": "Винрейт",
+      "kpiAvgKda": "Средний K / D / A",
+      "topHeroesAria": "Самые частые герои",
+      "topHeroesTitle": "Частые герои",
+      "topHeroesHint": "Кликните по герою, чтобы отфильтровать матчи",
+      "heroGames": "{count} игр"
+    },
+    "performance": {
+      "caption": "ФОРМА · {count} ИГР",
+      "title": "Перформанс за {count} игр",
+      "subtitleCalibrated": "Калибровка по норме героев на ранге {rank}",
+      "subtitleUncalibrated": "Сводка по последним играм без ранговой калибровки",
+      "streakWin": "Серия: {count} победа | Серия: {count} победы | Серия: {count} побед",
+      "streakLoss": "Серия: {count} поражение | Серия: {count} поражения | Серия: {count} поражений",
+      "formStripAria": "Результаты последних игр (слева направо: от ранних к последним)",
+      "win": "Победа",
+      "loss": "Поражение",
+      "fallbackNote": "Для ранговой оценки S+..F нужно минимум 3 обычных или рейтинговых матча и доступные бенчмарки героев.",
+      "metricKda": "K / D / A",
+      "metricSoulsPerMin": "Душ / мин",
+      "metricDamagePerMin": "Урон / мин",
+      "metricMvpTop3": "Top-3 MVP"
+    },
+    "teammates": {
+      "caption": "ТИММЕЙТЫ",
+      "title": "Недавние тиммейты",
+      "subtitleWindow": "Совместные матчи за последние {days} дней",
+      "subtitleAllTime": "Совместные матчи за всю доступную историю",
+      "empty": "Нет частых тиммейтов (от 2 совместных матчей).",
+      "openProfileTitle": "Открыть профиль {name}",
+      "gamesRecord": "{matches} игр · {wins}W - {losses}L"
+    },
+    "recentMatches": {
+      "caption": "ИСТОРИЯ",
+      "title": "Последние матчи",
+      "subtitle": "Кликните по матчу, чтобы открыть обзор матча, составы и хронологию",
+      "modeAll": "Все",
+      "modeFilterLegend": "Фильтр по режиму матча",
+      "heroFilterLabel": "Герой",
+      "allHeroesOption": "Все герои ({count})",
+      "emptyTitle": "История матчей пуста",
+      "emptyDesc": "Для этого аккаунта пока нет проиндексированных матчей в Deadlock API.",
+      "filteredEmptyTitle": "Нет матчей по выбранным фильтрам",
+      "filteredEmptyDesc": "Сбросьте фильтр по режиму или герою, чтобы увидеть полную историю.",
+      "paginationAria": "Страницы истории матчей",
+      "showingRange": "Показано {from}-{to} из {total}",
+      "showingZero": "Показано 0",
+      "prevPageAria": "Предыдущая страница",
+      "prevPage": "Назад",
+      "nextPageAria": "Следующая страница",
+      "nextPage": "Вперёд",
+      "mobilePageStatus": "Стр. {current} / {total}"
+    }
+  }
+}

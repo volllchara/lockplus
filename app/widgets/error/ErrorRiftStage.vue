@@ -591,7 +591,7 @@ onBeforeUnmount(() => {
     <!-- MINIMAL FOREGROUND OVERLAY -->
     <div class="patron-footer">
       <h1 id="error-page-title" class="patron-footer__title">
-        <span class="sr-only">Ошибка {{ statusCode }}: </span>{{ title }}
+        <span class="sr-only">{{ $t('http.stageSrPrefix', { statusCode }) }}</span>{{ title }}
       </h1>
       <div class="patron-footer__actions">
         <slot name="actions" />

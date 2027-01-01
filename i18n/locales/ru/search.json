@@ -1,0 +1,38 @@
+{
+  "search": {
+    "pageTitle": "LOCK+ - Анализ матчей и игроков Deadlock",
+    "heading": "Разбор матчей и игроков Deadlock",
+    "fallbackError": "Не удалось выполнить поиск игроков.",
+    "recentPlayersAria": "Недавние игроки",
+    "recentPlayersLabel": "Игроки:",
+    "removeRecentPlayerAria": "Убрать {name} из недавних",
+    "recentMatchesAria": "Недавние матчи",
+    "recentMatchesLabel": "Матчи:",
+    "form": {
+      "label": "Матч или игрок",
+      "placeholder": "ID матча, ник Steam или SteamID",
+      "clearAria": "Очистить поле поиска",
+      "autocompleteAria": "Результаты быстрого поиска",
+      "openMatchTitle": "Открыть матч #{matchId}",
+      "openMatchMeta": "Перейти к полному разбору матча",
+      "gamesLast30d": "{count} игр / 30д",
+      "searchingSr": "Ищем игроков...",
+      "suggestionsErrorFallback": "Не удалось загрузить подсказки.",
+      "emptyDropdown": "Игроки не найдены. Попробуйте точный ник, SteamID или ID матча.",
+      "submitIdle": "Найти",
+      "submitBusy": "Поиск...",
+      "validationEmpty": "Введите ID матча, ник Steam или SteamID",
+      "validationShort": "Введите минимум 2 символа или ID матча"
+    },
+    "results": {
+      "caption": "ИГРОКИ",
+      "titleWithQuery": "Результаты: «{query}»",
+      "titleDefault": "Результаты поиска",
+      "foundCount": "Найдено профилей: {count}",
+      "tryAnother": "Попробуйте другой ник или SteamID",
+      "hide": "Скрыть",
+      "searchingSr": "Выполняем поиск игроков...",
+      "empty": "Игроки с таким ником или ID не найдены. Убедитесь, что аккаунт играл в Deadlock, или введите SteamID64 / ссылку на профиль Steam."
+    }
+  }
+}

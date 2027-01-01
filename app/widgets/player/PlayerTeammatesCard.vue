@@ -7,10 +7,12 @@ const props = defineProps<{
   windowDays: number | null
 }>()
 
+const { t } = useI18n()
+
 const subtitleText = computed(() => {
   if (props.windowDays)
-    return `Совместные матчи за последние ${props.windowDays} дней`
-  return 'Совместные матчи за всю доступную историю'
+    return t('player.teammates.subtitleWindow', { days: props.windowDays })
+  return t('player.teammates.subtitleAllTime')
 })
 
 function winRateClass(wr: number): string | undefined {
@@ -25,15 +27,15 @@ function winRateClass(wr: number): string | undefined {
 <template>
   <UiPanel
     class="mates-card"
-    caption="ТИММЕЙТЫ"
-    title="Недавние тиммейты"
+    :caption="t('player.teammates.caption')"
+    :title="t('player.teammates.title')"
     :subtitle="subtitleText"
     heading-id="player-teammates-heading"
   >
     <div v-if="teammates.length === 0" class="mates-card__empty">
       <Users class="mates-card__empty-icon" :size="20" :stroke-width="1.9" aria-hidden="true" />
       <p class="mates-card__empty-text">
-        Нет частых тиммейтов (от 2 совместных матчей).
+        {{ t('player.teammates.empty') }}
       </p>
     </div>
 
@@ -42,7 +44,7 @@ function winRateClass(wr: number): string | undefined {
         <NuxtLink
           class="mate-row"
           :to="`/player/${mate.accountId}`"
-          :title="`Открыть профиль ${mate.personaName}`"
+          :title="t('player.teammates.openProfileTitle', { name: mate.personaName })"
         >
           <AvatarWell
             :src="mate.avatarUrl"
@@ -56,7 +58,7 @@ function winRateClass(wr: number): string | undefined {
               {{ mate.personaName }}
             </span>
             <span class="mate-row__meta">
-              {{ mate.matchesPlayed }} игр · {{ mate.wins }}W - {{ mate.losses }}L
+              {{ t('player.teammates.gamesRecord', { matches: mate.matchesPlayed, wins: mate.wins, losses: mate.losses }) }}
             </span>
           </span>
 

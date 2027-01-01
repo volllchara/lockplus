@@ -1,0 +1,53 @@
+{
+  "threats": {
+    "profile": {
+      "title": "Профиль угроз",
+      "caption": "АНАЛИЗ УРОНА",
+      "economyAhead": "Впереди ({diff}%)",
+      "economyBehind": "Отставание ({diff}%)",
+      "economyEven": "Ровно ({diff}%)",
+      "phaseLane": "Линия (0-{cutoff}м)",
+      "phaseMid": "Мид ({from}-{to}м)",
+      "phaseLate": "Лейт ({from}м+)",
+      "incomingTitle": "Входящий урон по тебе",
+      "incomingMitigated": "(до резистов · заблокировано {amount})",
+      "incomingTotal": "{amount} ед.",
+      "incomingMeterAria": "Входящий урон: Bullet {bullet}%, Spirit {spirit}%, Melee {melee}%",
+      "lethalDamage": "Летальный урон:",
+      "spiritThreat": "Spirit-угроза",
+      "bulletThreat": "Bullet-угроза",
+      "blockedAmount": "заблок. {amount}",
+      "enemySustain": "Сустейн врагов",
+      "slotsShort": "{count} сл.",
+      "sustainToDamageRatio": "· {pct}% от урона",
+      "allyAntiHeal": "Антихил команды: {pct}%",
+      "ccTitle": "Контроль (CC)",
+      "secondsUnit": " с",
+      "secondsPerMin": "{val} с/мин ·",
+      "slowSeconds": "+{val} с замедл.",
+      "topSourcesHeading": "Топ источников урона по тебе",
+      "lethalShort": "летал. {amount}",
+      "enemyBulletArmor": "Bullet-броня врагов",
+      "enemySpiritArmor": "Spirit-броня врагов",
+      "finalEhp": "Финальное эфф. HP",
+      "finalEhpHint": "Эффективное здоровье (EHP) в конце матча с учётом реального HP и твоих резистов к Bullet / Spirit / Melee против профиля урона врагов.",
+      "mobilityThreats": "Мобильные цели",
+      "economy": "Экономика",
+      "focusPressure": "Фокус по тебе",
+      "lane": "Линия",
+      "allyDamage": "Урон союзников"
+    },
+    "insights": {
+      "title": "Ключевые выводы по матчу",
+      "caption": "КОНТР-МЕРЫ",
+      "severitySr": "Важность: {severity}. ",
+      "inGrowthPlan": "В плане роста",
+      "recommendedItemsAria": "Рекомендуемые контр-предметы"
+    },
+    "enemyItems": {
+      "title": "Ключевые предметы врагов",
+      "caption": "ПРЕДМЕТЫ ВРАГОВ",
+      "itemsAria": "Предметы {hero}"
+    }
+  }
+}

@@ -30,16 +30,23 @@ const props = withDefaults(
   },
 )
 
+const { t } = useI18n()
+
 const groupMode = defineModel<BuildGroupMode>('groupMode', { default: 'stage' })
 
 const groupModeOptions = computed<Array<{ value: BuildGroupMode, label: string }>>(() => {
   const opts: Array<{ value: BuildGroupMode, label: string }> = [
-    { value: 'stage', label: 'По стадиям' },
+    {
+      value: 'stage',
+      label: t('build.comparison.modeStage'),
+    },
   ]
   if (props.purchaseOrder.length > 0) {
     opts.push({
       value: 'order',
-      label: props.isBrawlMode ? 'Порядок сборки' : 'Закупка от 800',
+      label: props.isBrawlMode
+        ? t('build.comparison.modeOrderBrawl')
+        : t('build.comparison.modeOrderNormal'),
     })
   }
   return opts
@@ -48,11 +55,22 @@ const groupModeOptions = computed<Array<{ value: BuildGroupMode, label: string }
 const purchaseStages = computed<Array<{ key: PurchaseStepStage, label: string }>>(() => [
   {
     key: 'lane',
-    label: props.isBrawlMode ? 'Ранние раунды' : 'Старт линии (800)',
+    label: props.isBrawlMode
+      ? t('build.comparison.stageLaneBrawl')
+      : t('build.comparison.stageLaneNormal'),
   },
-  { key: 'early_mid', label: 'Ранний мид' },
-  { key: 'mid', label: 'Мидгейм' },
-  { key: 'late', label: 'Лейт' },
+  {
+    key: 'early_mid',
+    label: t('build.comparison.stageEarlyMid'),
+  },
+  {
+    key: 'mid',
+    label: t('build.comparison.stageMid'),
+  },
+  {
+    key: 'late',
+    label: t('build.comparison.stageLate'),
+  },
 ])
 
 const purchaseStageGroups = computed(() =>
@@ -71,18 +89,29 @@ const purchaseStageGroups = computed(() =>
 
 function formatSpecialKindLabel(entry: SpecialOwnedItem): string {
   if (entry.item.tier >= 5)
-    return 'Тир V'
+    return t('build.comparison.specialTier5')
   if (entry.isCorrupted)
-    return 'Осквернён'
-  return 'Ивент / Брокер'
+    return t('build.comparison.specialCorrupted')
+  return t('build.comparison.specialEvent')
 }
 
 function formatStepAction(action: PurchaseStep['action']): { label: string, tone: 'neutral' | 'accent' | 'spirit' } {
-  if (action === 'upgrade')
-    return { label: 'Апгрейд', tone: 'accent' }
-  if (action === 'temporary')
-    return { label: 'Временный', tone: 'spirit' }
-  return { label: 'Покупка', tone: 'neutral' }
+  if (action === 'upgrade') {
+    return {
+      label: t('build.comparison.actionUpgrade'),
+      tone: 'accent',
+    }
+  }
+  if (action === 'temporary') {
+    return {
+      label: t('build.comparison.actionTemporary'),
+      tone: 'spirit',
+    }
+  }
+  return {
+    label: t('build.comparison.actionBuy'),
+    tone: 'neutral',
+  }
 }
 
 const stages: BuildStage[] = ['early', 'mid', 'late']
@@ -119,17 +148,17 @@ const actualGroups = computed(() =>
   <section class="build-comparison" :aria-labelledby="headingId">
     <header class="build-comparison__header">
       <div class="build-comparison__titles">
-        <span class="build-comparison__eyebrow">Арсенал и закупка</span>
+        <span class="build-comparison__eyebrow">{{ t('build.comparison.eyebrow') }}</span>
         <div class="build-comparison__title-row">
           <h2 :id="headingId" class="build-comparison__title">
-            Сравнение билда
+            {{ t('build.comparison.title') }}
           </h2>
-          <UiPopover label="Пояснение метрик билда (WPA, пикрейт)" size="sm">
+          <UiPopover :label="t('build.comparison.legendAria')" size="sm">
             <template #trigger>
               <Info :size="14" :stroke-width="2" aria-hidden="true" />
             </template>
             <p class="build-comparison__legend-text">
-              <strong>WPA (Win Probability Added)</strong> - чистый вклад предмета в шанс победы с учётом момента покупки и состояния матча (до/после отставания).
+              <strong>{{ t('build.comparison.legendWpaTitle') }}</strong>{{ t('build.comparison.legendWpaBody') }}
             </p>
           </UiPopover>
         </div>
@@ -139,7 +168,7 @@ const actualGroups = computed(() =>
         v-if="groupModeOptions.length > 1"
         v-model="groupMode"
         :options="groupModeOptions"
-        legend="Режим отображения билда"
+        :legend="t('build.comparison.groupModeLegend')"
         size="sm"
       />
     </header>
@@ -147,8 +176,8 @@ const actualGroups = computed(() =>
     <!-- Compact Priority Strip of Missed High-Impact Items (avoids duplicating full cards) -->
     <UiPanel
       v-if="missedHighImpactItems.length > 0"
-      title="Добрать в первую очередь"
-      caption="ПРИОРИТЕТЫ"
+      :title="t('build.comparison.missedTitle')"
+      :caption="t('build.comparison.missedCaption')"
       heading-id="build-missed-heading"
       heading-tag="h3"
       tone="accent"
@@ -172,7 +201,7 @@ const actualGroups = computed(() =>
     <section
       v-if="groupMode === 'order' && purchaseStageGroups.length > 0"
       class="build-timeline"
-      :aria-label="isBrawlMode ? 'Порядок сборки по раундам' : 'Пошаговая закупка от 800 душ'"
+      :aria-label="isBrawlMode ? t('build.comparison.timelineAriaBrawl') : t('build.comparison.timelineAriaNormal')"
     >
       <UiPanel
         v-for="stageGroup in purchaseStageGroups"
@@ -215,7 +244,7 @@ const actualGroups = computed(() =>
                   {{ step.actionBadge.label }}
                 </UiBadge>
                 <UiBadge v-if="step.wasBought" variant="tag" tone="good">
-                  Куплен{{ step.boughtAtS !== null ? ` · ${formatDuration(step.boughtAtS)}` : '' }}
+                  {{ t('build.comparison.boughtBadge') }}{{ step.boughtAtS !== null ? ` · ${formatDuration(step.boughtAtS)}` : '' }}
                 </UiBadge>
               </div>
 
@@ -224,15 +253,15 @@ const actualGroups = computed(() =>
                   <SoulIcon :size="11" />
                   +{{ formatSoulsExact(step.incrementalCost) }}
                 </span>
-                <span>Всего: {{ formatSoulsExact(step.cumulativeSouls) }}</span>
+                <span>{{ t('build.comparison.totalSouls', { souls: formatSoulsExact(step.cumulativeSouls) }) }}</span>
                 <span v-if="step.upgradesFrom" class="build-order-step__chain">
-                  Из: {{ step.upgradesFrom.name }}
+                  {{ t('build.comparison.upgradesFrom', { name: step.upgradesFrom.name }) }}
                 </span>
                 <span v-else-if="step.upgradesInto" class="build-order-step__chain">
                   -> {{ step.upgradesInto }}
                 </span>
                 <span v-if="step.replacesTempItem" class="build-order-step__replace">
-                  Продать: {{ step.replacesTempItem }}
+                  {{ t('build.comparison.sellTemp', { name: step.replacesTempItem }) }}
                 </span>
               </div>
 
@@ -248,8 +277,8 @@ const actualGroups = computed(() =>
     <!-- Side-by-side Curiosity Shop Shelves -->
     <div v-else class="build-comparison__columns">
       <UiPanel
-        :title="`Рекомендуемый (${recommendedBuild.length})`"
-        caption="ОПТИМАЛЬНЫЙ БИЛД"
+        :title="t('build.comparison.recommendedTitle', { count: recommendedBuild.length })"
+        :caption="t('build.comparison.recommendedCaption')"
         heading-id="optimal-col-heading"
         heading-tag="h3"
         tone="soul"
@@ -262,7 +291,7 @@ const actualGroups = computed(() =>
         </template>
 
         <p v-if="recommendedBuild.length === 0" class="build-empty">
-          Недостаточно статистических данных для формирования рекомендуемого билда.
+          {{ t('build.comparison.recommendedEmpty') }}
         </p>
 
         <div v-else class="build-groups">
@@ -288,7 +317,7 @@ const actualGroups = computed(() =>
                   :wpa-low="rec.wpaLow"
                   :matchup-win-rate="rec.matchupWinRate"
                   :time-s="rec.avgBuyTimeS"
-                  time-label="ср."
+                  :time-label="t('build.comparison.avgTimeLabel')"
                   :upgrades-from="rec.upgradesFrom"
                   :note="rec.reasons.join(' · ')"
                 />
@@ -299,8 +328,8 @@ const actualGroups = computed(() =>
       </UiPanel>
 
       <UiPanel
-        :title="`Твой билд (${actualBuild.length})`"
-        caption="ФАКТИЧЕСКИЙ СЛОТ-ЛИСТ"
+        :title="t('build.comparison.actualTitle', { count: actualBuild.length })"
+        :caption="t('build.comparison.actualCaption')"
         heading-id="actual-col-heading"
         heading-tag="h3"
       >
@@ -312,7 +341,7 @@ const actualGroups = computed(() =>
         </template>
 
         <p v-if="actualBuild.length === 0" class="build-empty">
-          В метаданных матча не найдено финальных купленных предметов.
+          {{ t('build.comparison.actualEmpty') }}
         </p>
 
         <div v-else class="build-groups">
@@ -334,7 +363,7 @@ const actualGroups = computed(() =>
                   :pick-rate-pct="owned.pickRatePct"
                   :win-rate="owned.metaWinRate"
                   :time-s="owned.boughtAtS"
-                  time-label="куплен"
+                  :time-label="t('build.comparison.boughtTimeLabel')"
                   :is-corrupted="owned.isCorrupted"
                   :note="owned.note"
                 />
@@ -348,9 +377,9 @@ const actualGroups = computed(() =>
     <!-- Isolated Holiday / Broker / Street Brawl Tier V Items Shelf -->
     <UiPanel
       v-if="specialItems.length > 0"
-      title="Особые и ивентовые предметы"
-      subtitle="Не участвуют в расчёте стандартных слотов, бюджета и спайков 4.8k"
-      caption="БРОКЕР / ИВЕНТ"
+      :title="t('build.comparison.specialTitle')"
+      :subtitle="t('build.comparison.specialSubtitle')"
+      :caption="t('build.comparison.specialCaption')"
       heading-id="build-special-heading"
       heading-tag="h3"
       padding="sm"

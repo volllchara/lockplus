@@ -1,3 +1,5 @@
+import { translate } from './i18n'
+
 export interface ChartYTick {
   y: number
   yPct: number
@@ -81,7 +83,7 @@ export function buildMinuteXTicks(params: {
       minute: m,
       x,
       xPct: (x / width) * 100,
-      label: `${m}м`,
+      label: translate('units.minShort', { value: m }),
     })
   }
 
@@ -92,7 +94,7 @@ export function buildMinuteXTicks(params: {
       minute: maxMin,
       x,
       xPct: (x / width) * 100,
-      label: `${maxMin}м`,
+      label: translate('units.minShort', { value: maxMin }),
     })
   }
   else if (trailingGap >= 2 && xTicks.length > 1) {
@@ -101,7 +103,7 @@ export function buildMinuteXTicks(params: {
       minute: maxMin,
       x,
       xPct: (x / width) * 100,
-      label: `${maxMin}м`,
+      label: translate('units.minShort', { value: maxMin }),
     }
   }
 
@@ -123,7 +125,7 @@ export function buildPhaseBands(params: {
 
   const laneX = mapMinuteToX(Math.min(maxMinExact, laneCutoffMin) / 2)
   phaseBands.push({
-    label: 'Линия',
+    label: translate('phases.lane'),
     xPct: (laneX / width) * 100,
   })
 
@@ -131,7 +133,7 @@ export function buildPhaseBands(params: {
   if (midEnd > laneCutoffMin + 2) {
     const midX = mapMinuteToX((laneCutoffMin + midEnd) / 2)
     phaseBands.push({
-      label: 'Мид',
+      label: translate('phases.mid'),
       xPct: (midX / width) * 100,
     })
   }
@@ -139,7 +141,7 @@ export function buildPhaseBands(params: {
   if (maxMinExact > midCutoffMin + 3) {
     const lateX = mapMinuteToX((midCutoffMin + maxMinExact) / 2)
     phaseBands.push({
-      label: 'Лейт',
+      label: translate('phases.late'),
       xPct: (lateX / width) * 100,
     })
   }

@@ -11,17 +11,45 @@ import type {
   ThreatSeverity,
 } from '~~/shared/types/deadlock'
 
+import { getActiveLocale, translate } from './i18n'
+
 export { formatMinSec as formatDuration, formatDurationShort } from '~~/shared/utils/time'
+
+const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>()
+
+function getDateTimeFormatter(locale: string, utc: boolean): Intl.DateTimeFormat {
+  const cacheKey = `${locale}|${utc ? 'utc' : 'local'}`
+  let formatter = dateTimeFormatterCache.get(cacheKey)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      ...(utc
+        ? { timeZone: 'UTC' }
+        : {}),
+    })
+    dateTimeFormatterCache.set(cacheKey, formatter)
+  }
+  return formatter
+}
+
+export function formatNumber(amount: number, locale = getActiveLocale()): string {
+  return amount.toLocaleString(locale)
+}
 
 export function formatSouls(amount: number): string {
   if (amount >= 1000) {
     return `${(amount / 1000).toFixed(1)}k`
   }
-  return amount.toLocaleString('ru-RU')
+  return formatNumber(amount)
 }
 
 export function formatSoulsExact(amount: number): string {
-  return amount.toLocaleString('ru-RU')
+  return formatNumber(amount)
 }
 
 export function formatSlotLabel(slot: ItemSlotType): string {
@@ -34,30 +62,15 @@ export function formatSlotLabel(slot: ItemSlotType): string {
 }
 
 export function formatStageLabel(stage: BuildStage): string {
-  const map: Record<BuildStage, string> = {
-    early: 'Ранняя игра',
-    mid: 'Мидгейм',
-    late: 'Лейтгейм',
-  }
-  return map[stage]
+  return translate(`stages.${stage}`)
 }
 
 export function formatPhaseLabel(phase: 'lane' | 'mid' | 'late'): string {
-  const map: Record<'lane' | 'mid' | 'late', string> = {
-    lane: 'Линия',
-    mid: 'Мид',
-    late: 'Лейт',
-  }
-  return map[phase]
+  return translate(`phases.${phase}`)
 }
 
 export function formatSeverityLabel(severity: ThreatSeverity): string {
-  const map: Record<ThreatSeverity, string> = {
-    low: 'Низкая',
-    medium: 'Средняя',
-    high: 'Критичная',
-  }
-  return map[severity]
+  return translate(`severity.${severity}`)
 }
 
 export function severityToBadgeTone(severity: ThreatSeverity): 'danger' | 'warn' | 'good' {
@@ -94,34 +107,17 @@ export function formatMatchMode(gameMode: number, matchMode: number): string {
   return matchModeMap[matchMode] ?? 'Normal'
 }
 
-export function formatMatchDateTime(startTimeS: number, utc = false): string {
+export function formatMatchDateTime(
+  startTimeS: number,
+  utc = false,
+  locale = getActiveLocale(),
+): string {
   if (!Number.isFinite(startTimeS) || startTimeS <= 0)
     return '-'
   const date = new Date(startTimeS * 1000)
   if (Number.isNaN(date.getTime()))
     return '-'
-  const parts = utc
-    ? [
-        date.getUTCDate(),
-        date.getUTCMonth() + 1,
-        date.getUTCFullYear(),
-        date.getUTCHours(),
-        date.getUTCMinutes(),
-      ]
-    : [
-        date.getDate(),
-        date.getMonth() + 1,
-        date.getFullYear(),
-        date.getHours(),
-        date.getMinutes(),
-      ]
-  const [d, m, y, h, min] = parts
-  const day = String(d).padStart(2, '0')
-  const month = String(m).padStart(2, '0')
-  const year = String(y).slice(-2)
-  const hours = String(h).padStart(2, '0')
-  const minutes = String(min).padStart(2, '0')
-  return `${day}/${month}/${year} ${hours}:${minutes}`
+  return getDateTimeFormatter(locale, utc).format(date)
 }
 
 export function gradeToBadgeTone(grade: PlayerRatingGrade): 'soul' | 'good' | 'neutral' | 'warn' | 'danger' {
@@ -155,40 +151,28 @@ export function resolvePrimaryVerdict(rating: PlayerPerformanceRating | undefine
 }
 
 export function formatRoleLabel(role: PlayerRoleProfile): string {
-  const map: Record<PlayerRoleProfile, string> = {
-    carry: 'Керри',
-    frontline: 'Фронтлайн',
-    support: 'Саппорт',
-    balanced: 'Универсал',
-  }
-  return map[role]
+  return translate(`roles.${role}`)
 }
 
 export function formatPillarLabel(pillar: PlayerRatingPillarKey): string {
-  const map: Record<PlayerRatingPillarKey, string> = {
-    laning: 'Линия',
-    economy: 'Экономика',
-    combat: 'Бой',
-    utility: 'Утилити',
-    objectives: 'Объекты',
-    survival: 'Выживаемость',
-  }
-  return map[pillar]
+  return translate(`pillars.${pillar}`)
 }
 
 export function formatVerdictLabel(verdict: PlayerVerdictTag, abandonMatchTimeS?: number | null): string {
   if (verdict === 'mvp')
-    return 'MVP'
+    return translate('verdicts.mvp')
   if (verdict === 'svp')
-    return 'SVP'
+    return translate('verdicts.svp')
   if (verdict === 'ruiner')
-    return 'Низкий импакт'
+    return translate('verdicts.ruiner')
   if (verdict === 'leaver') {
     return abandonMatchTimeS && abandonMatchTimeS > 0
-      ? `Ливнул ${formatDuration(abandonMatchTimeS)}`
-      : 'Ливер'
+      ? translate('verdicts.leaverAt', {
+          time: formatDuration(abandonMatchTimeS),
+        })
+      : translate('verdicts.leaver')
   }
-  return 'Вышел после лива'
+  return translate('verdicts.leftSafe')
 }
 
 export function verdictToBadgeTone(verdict: PlayerVerdictTag): 'soul' | 'accent' | 'danger' | 'neutral' {
@@ -207,7 +191,9 @@ function pickUserFriendlyMessage(raw: unknown): string | null {
   if (typeof raw !== 'string')
     return null
   const trimmed = raw.trim()
-  if (!trimmed || !CYRILLIC_RE.test(trimmed))
+  if (!trimmed)
+    return null
+  if (getActiveLocale().startsWith('ru') && !CYRILLIC_RE.test(trimmed))
     return null
   return trimmed
 }
@@ -219,8 +205,8 @@ export function formatPlayerRankTooltip(
   if (!rank)
     return undefined
   return rankSource === 'current'
-    ? `Текущий ранг игрока: ${rank.label}`
-    : `Ранг в матче: ${rank.label}`
+    ? translate('ranks.currentTooltip', { label: rank.label })
+    : translate('ranks.matchTooltip', { label: rank.label })
 }
 
 export function formatMatchIsoDateTime(startTimeS: number): string | undefined {

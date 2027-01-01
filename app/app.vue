@@ -2,6 +2,8 @@
 import { Home, RefreshCw } from '@lucide/vue'
 import { extractApiError } from '~/utils/formatters'
 
+const { t } = useI18n()
+
 function handleBoundaryReset(clearBoundaryError: () => void) {
   clearBoundaryError()
 }
@@ -23,17 +25,17 @@ async function handleGoHome(clearBoundaryError: () => void) {
           <UiState
             kind="error"
             heading-tag="h1"
-            title="Внутренний сбой интерфейса"
-            :description="extractApiError(error, 'Непредвиденная ошибка при отрисовке страницы. Попробуйте обновить экран или вернуться на главную.')"
+            :title="t('http.boundaryTitle')"
+            :description="extractApiError(error, t('http.boundaryDesc'))"
           >
             <template #actions>
               <UiButton variant="primary" size="sm" @click="handleGoHome(clearBoundaryError)">
                 <Home :size="14" :stroke-width="2" aria-hidden="true" />
-                На главную
+                {{ t('actions.goHome') }}
               </UiButton>
               <UiButton variant="secondary" size="sm" @click="handleBoundaryReset(clearBoundaryError)">
                 <RefreshCw :size="14" :stroke-width="2" aria-hidden="true" />
-                Повторить
+                {{ t('actions.retry') }}
               </UiButton>
             </template>
           </UiState>

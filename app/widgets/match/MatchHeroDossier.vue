@@ -5,6 +5,7 @@ import type {
 } from '~~/shared/types/deadlock'
 import { ArrowUpRight, ChefHat } from '@lucide/vue'
 import {
+  formatNumber,
   formatPlayerRankTooltip,
   formatRoleLabel,
   formatSoulsExact,
@@ -30,14 +31,16 @@ const props = withDefaults(
   },
 )
 
+const { t } = useI18n()
+
 const primaryVerdict = computed(() => resolvePrimaryVerdict(props.rating ?? undefined))
 
 const archetypeSummary = computed(() => {
   const flair = props.analysis.offMetaFlair
   if (flair) {
     return flair.kind === 'chef'
-      ? `${flair.detail} - рекомендации и оценка билда адаптированы под этот архетип.`
-      : `Экспериментальный билд: ${flair.detail}. Рекомендации адаптированы под выбранный архетип.`
+      ? t('match.dossier.offMetaChef', { detail: flair.detail })
+      : t('match.dossier.offMetaExperimental', { detail: flair.detail })
   }
 
   const inv = props.analysis.investments.actual
@@ -47,13 +50,13 @@ const archetypeSummary = computed(() => {
   const sPct = Math.round((inv.spirit.souls / total) * 100)
 
   const archLabels: Record<string, string> = {
-    weapon: 'Ган-билд',
-    spirit: 'Спирит-билд',
-    vitality: 'Выживаемость',
-    hybrid: 'Гибрид',
+    weapon: t('match.dossier.archetypeWeapon'),
+    spirit: t('match.dossier.archetypeSpirit'),
+    vitality: t('match.dossier.archetypeVitality'),
+    hybrid: t('match.dossier.archetypeHybrid'),
   }
-  const arch = archLabels[props.analysis.threatProfile.context.playerArchetype] ?? 'Гибрид'
-  return `Архетип: ${arch} (W ${wPct}% / V ${vPct}% / S ${sPct}%)`
+  const arch = archLabels[props.analysis.threatProfile.context.playerArchetype] ?? t('match.dossier.archetypeHybrid')
+  return t('match.dossier.archetypeSummary', { arch, w: wPct, v: vPct, s: sPct })
 })
 
 const playerRankTitle = computed(() =>
@@ -63,12 +66,15 @@ const playerRankTitle = computed(() =>
 const rankSampleSub = computed(() => {
   const { baselineSampleMatches, rankTierExpanded, timeWindowExpanded } = props.analysis.statsMeta
   const parts: string[] = []
-  if (baselineSampleMatches > 0)
-    parts.push(`${baselineSampleMatches.toLocaleString('ru-RU')} игр`)
+  if (baselineSampleMatches > 0) {
+    parts.push(t('match.dossier.sampleGames', {
+      count: formatNumber(baselineSampleMatches),
+    }))
+  }
   if (rankTierExpanded)
-    parts.push('авто-расширение ранга')
+    parts.push(t('match.dossier.rankTierExpanded'))
   else if (timeWindowExpanded)
-    parts.push('окно 30д')
+    parts.push(t('match.dossier.timeWindowExpanded'))
   return parts.length > 0
     ? parts.join(' · ')
     : undefined
@@ -115,7 +121,7 @@ const rankSampleSub = computed(() => {
           <NuxtLink
             class="match-hero-dossier__persona-link"
             :to="`/player/${analysis.player.accountId}`"
-            :title="`Открыть карточку игрока ${analysis.player.personaName}`"
+            :title="t('match.dossier.openPlayerCardTitle', { name: analysis.player.personaName })"
           >
             <span class="match-hero-dossier__persona">{{ analysis.player.personaName }}</span>
             <ArrowUpRight class="match-hero-dossier__persona-arrow" :size="12" :stroke-width="2" aria-hidden="true" />
@@ -139,7 +145,7 @@ const rankSampleSub = computed(() => {
           variant="stamp"
           :tone="analysis.player.won ? 'good' : 'danger'"
         >
-          {{ analysis.player.won ? 'Победа' : 'Поражение' }}
+          {{ analysis.player.won ? t('match.dossier.win') : t('match.dossier.loss') }}
         </UiBadge>
         <UiBadge
           v-if="primaryVerdict"
@@ -165,50 +171,49 @@ const rankSampleSub = computed(() => {
       </p>
 
       <!-- Compact Match Rating Summary (detailed pillar breakdown lives in Overview) -->
-      <section v-if="rating" class="match-hero-dossier__rating-block" aria-label="Оценка матча">
+      <section v-if="rating" class="match-hero-dossier__rating-block" :aria-label="t('match.dossier.ratingAria')">
         <div class="match-hero-dossier__rating-head">
-          <span class="match-hero-dossier__rating-lbl">Оценка в лобби</span>
+          <span class="match-hero-dossier__rating-lbl">{{ t('match.dossier.lobbyRating') }}</span>
           <strong class="match-hero-dossier__rating-score">{{ rating.score }} / 99</strong>
         </div>
         <p class="match-hero-dossier__rating-role">
-          {{ formatRoleLabel(rating.roleProfile) }}
-          · {{ rating.teamMedianDelta >= 0 ? '+' : '' }}{{ rating.teamMedianDelta }} от медианы команды
+          {{ t('match.dossier.teamMedianDelta', { role: formatRoleLabel(rating.roleProfile), delta: `${rating.teamMedianDelta >= 0 ? '+' : ''}${rating.teamMedianDelta}` }) }}
         </p>
       </section>
 
       <!-- Ledger Block: Build Efficiency & EHP -->
-      <section class="match-hero-dossier__build-block" aria-label="Эффективность билда">
+      <section class="match-hero-dossier__build-block" :aria-label="t('match.dossier.buildEfficiencyAria')">
         <div class="match-hero-dossier__build-head">
-          <span class="match-hero-dossier__build-lbl">Эффективность билда</span>
+          <span class="match-hero-dossier__build-lbl">{{ t('match.dossier.buildEfficiency') }}</span>
           <strong class="match-hero-dossier__build-val">{{ analysis.buildAlignmentScore }}%</strong>
         </div>
 
         <dl v-if="analysis.efficiencyBreakdown" class="match-hero-dossier__breakdown">
           <UiStat
-            label="Полезность"
+            :label="t('match.dossier.utilityRatio')"
             :value="`${analysis.efficiencyBreakdown.utilityRatioPct}%`"
             layout="inline"
             size="sm"
           />
           <UiStat
-            label="Инвесты 4.8k"
+            :label="t('match.dossier.investments4800')"
             :value="`${analysis.efficiencyBreakdown.investmentEfficiencyPct}%`"
             layout="inline"
             size="sm"
           />
           <UiStat
-            label="Покрытие угроз"
+            :label="t('match.dossier.threatCoverage')"
             :value="`${analysis.efficiencyBreakdown.threatCoveragePct}%`"
             layout="inline"
             size="sm"
           />
           <UiStat
             v-if="analysis.efficiencyBreakdown.recommendedEhp > 0"
-            label="Эфф. HP билда"
-            hint="Эффективное здоровье (EHP) - сколько урона выдерживает билд с учётом HP, барьеров и резистов против профиля урона врагов в этом матче."
+            :label="t('match.dossier.buildEhp')"
+            :hint="t('match.dossier.buildEhpHint')"
             hint-align="right"
-            :value="analysis.efficiencyBreakdown.actualEhp.toLocaleString('ru-RU')"
-            :sub="`/ ${analysis.efficiencyBreakdown.recommendedEhp.toLocaleString('ru-RU')}`"
+            :value="formatNumber(analysis.efficiencyBreakdown.actualEhp)"
+            :sub="`/ ${formatNumber(analysis.efficiencyBreakdown.recommendedEhp)}`"
             layout="inline"
             size="sm"
           />
@@ -217,16 +222,16 @@ const rankSampleSub = computed(() => {
 
       <dl class="match-hero-dossier__kpis">
         <UiStat
-          label="K / D / A"
+          :label="t('match.dossier.kpiKda')"
           :value="`${analysis.player.kills} / ${analysis.player.deaths} / ${analysis.player.assists}`"
           boxed
         />
-        <UiStat label="Души" tone="soul" boxed>
+        <UiStat :label="t('match.dossier.kpiSouls')" tone="soul" boxed>
           <SoulIcon :size="12" />
           {{ formatSoulsExact(analysis.player.netWorth) }}
         </UiStat>
         <UiStat
-          label="Выборка ранга"
+          :label="t('match.dossier.kpiRankSample')"
           :sub="rankSampleSub"
           boxed
         >

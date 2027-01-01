@@ -2,6 +2,7 @@
 import { ArrowUpRight, Search } from '@lucide/vue'
 
 const route = useRoute()
+const { t } = useI18n()
 </script>
 
 <template>
@@ -12,19 +13,19 @@ const route = useRoute()
       <span class="occult-backdrop__chalk" />
     </div>
 
-    <a class="skip-link" href="#main-content">Перейти к основному содержимому</a>
+    <a class="skip-link" href="#main-content">{{ t('app.skipToContent') }}</a>
 
     <header class="site-header">
       <div class="container">
         <div class="site-header__bar">
-          <NuxtLink class="brand" to="/" aria-label="LOCK+ - На главную">
+          <NuxtLink class="brand" to="/" :aria-label="t('app.brandHomeAria')">
             <span class="brand__title">LOCK<span class="brand__plus">+</span></span>
           </NuxtLink>
 
-          <nav v-if="route.path !== '/'" class="site-nav" aria-label="Основная навигация">
+          <nav v-if="route.path !== '/'" class="site-nav" :aria-label="t('app.mainNavAria')">
             <UiButton to="/" variant="secondary" size="sm">
               <Search :size="14" :stroke-width="2.1" aria-hidden="true" />
-              <span>Поиск</span>
+              <span>{{ t('actions.search') }}</span>
             </UiButton>
           </nav>
         </div>

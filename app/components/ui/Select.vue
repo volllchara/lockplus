@@ -208,7 +208,7 @@ watch([isOpen, activeIndex], ([open]) => {
         class="ui-select__control"
         :disabled="disabled"
         :aria-labelledby="label ? labelId : undefined"
-        :aria-label="!label ? 'Выбор значения' : undefined"
+        :aria-label="!label ? $t('ui.selectValueAria') : undefined"
         :aria-expanded="isOpen"
         aria-haspopup="listbox"
         :aria-controls="isOpen ? listboxId : undefined"
@@ -234,7 +234,7 @@ watch([isOpen, activeIndex], ([open]) => {
         role="listbox"
         tabindex="-1"
         :aria-labelledby="label ? labelId : undefined"
-        :aria-label="!label ? 'Выбор значения' : undefined"
+        :aria-label="!label ? $t('ui.selectValueAria') : undefined"
         @keydown="onTriggerKeydown"
       >
         <li

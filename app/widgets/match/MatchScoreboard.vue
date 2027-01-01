@@ -27,6 +27,8 @@ const emit = defineEmits<{
   selectPlayer: [accountId: number]
 }>()
 
+const { t } = useI18n()
+
 type ColumnGroupKey = 'rating' | 'combat' | 'economy' | 'objectives'
 
 const activeGroup = ref<string>('rating')
@@ -34,15 +36,25 @@ const sortKey = ref<string>('score')
 const sortDir = ref<'desc' | 'asc'>('desc')
 
 const groupOptions = computed(() => [
-  { value: 'rating', label: 'Рейтинг' },
-  { value: 'combat', label: 'Бой и CC' },
+  {
+    value: 'rating',
+    label: t('match.scoreboard.groupRating'),
+  },
+  {
+    value: 'combat',
+    label: t('match.scoreboard.groupCombat'),
+  },
   {
     value: 'economy',
-    label: props.overview.isBrawlMode ? 'Экономика' : 'Линия и экономика',
+    label: props.overview.isBrawlMode
+      ? t('match.scoreboard.groupEconomyBrawl')
+      : t('match.scoreboard.groupEconomyNormal'),
   },
   {
     value: 'objectives',
-    label: props.overview.isBrawlMode ? 'Таверна' : 'Объективы и таверна',
+    label: props.overview.isBrawlMode
+      ? t('match.scoreboard.groupObjectivesBrawl')
+      : t('match.scoreboard.groupObjectivesNormal'),
   },
 ])
 
@@ -84,7 +96,7 @@ const groupColumns = computed<ColumnDef[]>(() => {
     if (!isBrawl) {
       cols.push({
         key: 'pillar_laning',
-        label: 'Линия',
+        label: t('match.scoreboard.colLaning'),
         getValue: r => r.rating.pillars.laning ?? -1,
         format: r => r.rating.pillars.laning !== null
           ? String(r.rating.pillars.laning)
@@ -94,19 +106,19 @@ const groupColumns = computed<ColumnDef[]>(() => {
     cols.push(
       {
         key: 'pillar_economy',
-        label: 'Экон.',
+        label: t('match.scoreboard.colEconomyShort'),
         getValue: r => r.rating.pillars.economy ?? 0,
         format: r => String(r.rating.pillars.economy ?? '-'),
       },
       {
         key: 'pillar_combat',
-        label: 'Бой',
+        label: t('match.scoreboard.colCombat'),
         getValue: r => r.rating.pillars.combat ?? 0,
         format: r => String(r.rating.pillars.combat ?? '-'),
       },
       {
         key: 'pillar_utility',
-        label: 'Утилити',
+        label: t('match.scoreboard.colUtility'),
         getValue: r => r.rating.pillars.utility ?? 0,
         format: r => String(r.rating.pillars.utility ?? '-'),
       },
@@ -114,14 +126,14 @@ const groupColumns = computed<ColumnDef[]>(() => {
     if (!isBrawl) {
       cols.push({
         key: 'pillar_objectives',
-        label: 'Объекты',
+        label: t('match.scoreboard.colObjectives'),
         getValue: r => r.rating.pillars.objectives ?? 0,
         format: r => String(r.rating.pillars.objectives ?? '-'),
       })
     }
     cols.push({
       key: 'pillar_survival',
-      label: 'Выжив.',
+      label: t('match.scoreboard.colSurvivalShort'),
       getValue: r => r.rating.pillars.survival ?? 0,
       format: r => String(r.rating.pillars.survival ?? '-'),
     })
@@ -132,13 +144,13 @@ const groupColumns = computed<ColumnDef[]>(() => {
     return [
       {
         key: 'playerDamage',
-        label: 'Урон',
+        label: t('match.scoreboard.colDamage'),
         getValue: r => r.rating.metrics.playerDamage,
         format: r => formatSouls(r.rating.metrics.playerDamage),
       },
       {
         key: 'damagePerSoul',
-        label: 'Урон/душа',
+        label: t('match.scoreboard.colDamagePerSoul'),
         getValue: r => r.rating.metrics.damagePerSoul,
         format: r => r.rating.metrics.damagePerSoul.toFixed(2),
       },
@@ -152,17 +164,17 @@ const groupColumns = computed<ColumnDef[]>(() => {
         key: 'hardCc',
         label: 'Hard CC',
         getValue: r => r.rating.metrics.hardCcSeconds,
-        format: r => `${r.rating.metrics.hardCcSeconds} с`,
+        format: r => t('match.scoreboard.secondsValue', { seconds: r.rating.metrics.hardCcSeconds }),
       },
       {
         key: 'teammateHealing',
-        label: 'Хил/Щиты',
+        label: t('match.scoreboard.colHealShields'),
         getValue: r => r.rating.metrics.teammateHealing + r.rating.metrics.playerBarriering,
         format: r => formatSouls(r.rating.metrics.teammateHealing + r.rating.metrics.playerBarriering),
       },
       {
         key: 'healPrevented',
-        label: 'Антихил',
+        label: t('match.scoreboard.colAntiHeal'),
         getValue: r => r.rating.metrics.healPrevented,
         format: r => formatSouls(r.rating.metrics.healPrevented),
       },
@@ -174,7 +186,7 @@ const groupColumns = computed<ColumnDef[]>(() => {
     if (!isBrawl) {
       cols.push({
         key: 'laneDiffAt9m',
-        label: 'Линия 9:00',
+        label: t('match.scoreboard.colLane9m'),
         getValue: r => r.rating.metrics.laneDiffAt9m ?? -99999,
         format: r => r.rating.metrics.laneDiffAt9m !== null
           ? `${r.rating.metrics.laneDiffAt9m >= 0
@@ -186,19 +198,19 @@ const groupColumns = computed<ColumnDef[]>(() => {
     cols.push(
       {
         key: 'netWorth',
-        label: 'Души',
+        label: t('match.scoreboard.colSouls'),
         getValue: r => r.player.netWorth,
         format: r => formatSouls(r.player.netWorth),
       },
       {
         key: 'soulsPerMin',
-        label: 'Душ/мин',
+        label: t('match.scoreboard.colSoulsPerMin'),
         getValue: r => r.rating.metrics.soulsPerMin,
         format: r => formatSoulsExact(r.rating.metrics.soulsPerMin),
       },
       {
         key: 'unspent',
-        label: 'В кармане',
+        label: t('match.scoreboard.colUnspent'),
         getValue: r => r.rating.metrics.avgUnspentSouls ?? 0,
         format: r => r.rating.metrics.avgUnspentSouls !== null
           ? formatSoulsExact(r.rating.metrics.avgUnspentSouls)
@@ -206,7 +218,7 @@ const groupColumns = computed<ColumnDef[]>(() => {
       },
       {
         key: 'buffs',
-        label: 'Статуи',
+        label: t('match.scoreboard.colStatues'),
         getValue: r => r.rating.metrics.permanentBuffsCount,
         format: r => String(r.rating.metrics.permanentBuffsCount),
       },
@@ -219,13 +231,13 @@ const groupColumns = computed<ColumnDef[]>(() => {
     objCols.push(
       {
         key: 'bossDamage',
-        label: 'Урон по боссам',
+        label: t('match.scoreboard.colBossDamage'),
         getValue: r => r.rating.metrics.bossDamage,
         format: r => formatSouls(r.rating.metrics.bossDamage),
       },
       {
         key: 'preObjDeaths',
-        label: 'См. перед об.',
+        label: t('match.scoreboard.colPreObjDeaths'),
         getValue: r => r.rating.metrics.deathsBeforeEnemyObjective,
         format: r => String(r.rating.metrics.deathsBeforeEnemyObjective),
       },
@@ -234,25 +246,25 @@ const groupColumns = computed<ColumnDef[]>(() => {
   objCols.push(
     {
       key: 'deadTimeShare',
-      label: 'Таверна %',
+      label: t('match.scoreboard.colTavernPct'),
       getValue: r => r.rating.metrics.deadTimeSharePct,
       format: r => `${r.rating.metrics.deadTimeSharePct}%`,
     },
     {
       key: 'deadTimeS',
-      label: 'В таверне',
+      label: t('match.scoreboard.colInTavern'),
       getValue: r => r.rating.metrics.deadTimeS,
       format: r => formatDurationShort(r.rating.metrics.deadTimeS),
     },
     {
       key: 'lateDeaths',
-      label: 'См. >20м',
+      label: t('match.scoreboard.colLateDeaths'),
       getValue: r => r.rating.metrics.lateDeaths,
       format: r => String(r.rating.metrics.lateDeaths),
     },
     {
       key: 'goldDeathLoss',
-      label: 'Потери душ',
+      label: t('match.scoreboard.colSoulLoss'),
       getValue: r => r.rating.metrics.goldDeathLoss,
       format: r => formatSoulsExact(r.rating.metrics.goldDeathLoss),
     },
@@ -322,7 +334,7 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
       <UiSegmented
         v-model="activeGroup"
         :options="groupOptions"
-        legend="Группы колонок таблицы игроков"
+        :legend="t('match.scoreboard.groupLegend')"
         size="sm"
       />
     </div>
@@ -330,25 +342,25 @@ function ariaSortFor(key: string): 'ascending' | 'descending' | 'none' {
     <div
       class="scoreboard-wrap"
       role="region"
-      aria-label="Таблица показателей всех игроков"
+      :aria-label="t('match.scoreboard.regionAria')"
       tabindex="0"
     >
       <table class="scoreboard-table">
         <thead>
           <tr>
             <th scope="col" class="scoreboard-table__th scoreboard-table__th--hero">
-              Герой и фракция
+              {{ t('match.scoreboard.thHeroFaction') }}
             </th>
             <th v-if="hasAnyRank" scope="col" class="scoreboard-table__th" :aria-sort="ariaSortFor('rank')">
               <button type="button" class="scoreboard-sort" @click="toggleSort('rank')">
-                Ранг
+                {{ t('match.scoreboard.thRank') }}
                 <ArrowDown v-if="sortKey === 'rank' && sortDir === 'desc'" :size="12" aria-hidden="true" />
                 <ArrowUp v-else-if="sortKey === 'rank' && sortDir === 'asc'" :size="12" aria-hidden="true" />
               </button>
             </th>
             <th scope="col" class="scoreboard-table__th" :aria-sort="ariaSortFor('score')">
               <button type="button" class="scoreboard-sort" @click="toggleSort('score')">
-                Оценка
+                {{ t('match.scoreboard.thRating') }}
                 <ArrowDown v-if="sortKey === 'score' && sortDir === 'desc'" :size="12" aria-hidden="true" />
                 <ArrowUp v-else-if="sortKey === 'score' && sortDir === 'asc'" :size="12" aria-hidden="true" />
               </button>

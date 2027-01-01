@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { PlayerRecentPerformance } from '~~/shared/types/deadlock'
-import { formatCountRu } from '~~/shared/utils/pluralize'
-import { formatSoulsExact, gradeToBadgeTone } from '~/utils/formatters'
+import { formatNumber, formatSoulsExact, gradeToBadgeTone } from '~/utils/formatters'
 
 const props = defineProps<{
   performance: PlayerRecentPerformance
 }>()
+
+const { t } = useI18n()
 
 const chronologicalDots = computed(() => [...props.performance.formDots].reverse())
 
@@ -18,15 +19,20 @@ const gradeTone = computed(() =>
 const streakLabel = computed(() => {
   if (!props.performance.streakKind || props.performance.streakCount < 2)
     return null
+  const count = props.performance.streakCount
   return props.performance.streakKind === 'win'
-    ? `Серия: ${formatCountRu(props.performance.streakCount, 'победа', 'победы', 'побед')}`
-    : `Серия: ${formatCountRu(props.performance.streakCount, 'поражение', 'поражения', 'поражений')}`
+    ? t('player.performance.streakWin', {
+        count: formatNumber(count),
+      }, count)
+    : t('player.performance.streakLoss', {
+        count: formatNumber(count),
+      }, count)
 })
 
 const subtitleText = computed(() => {
   if (props.performance.benchmarkRankLabel)
-    return `Калибровка по норме героев на ранге ${props.performance.benchmarkRankLabel}`
-  return 'Сводка по последним играм без ранговой калибровки'
+    return t('player.performance.subtitleCalibrated', { rank: props.performance.benchmarkRankLabel })
+  return t('player.performance.subtitleUncalibrated')
 })
 
 function pillarTone(score: number): 'soul' | 'vitality' | 'weapon' | 'danger' {
@@ -47,8 +53,8 @@ const BENCHMARK_MARKER = [
 <template>
   <UiPanel
     class="perf-card"
-    :caption="`ФОРМА · ${performance.sampleMatches} ИГР`"
-    :title="`Перформанс за ${performance.sampleMatches} игр`"
+    :caption="t('player.performance.caption', { count: performance.sampleMatches })"
+    :title="t('player.performance.title', { count: performance.sampleMatches })"
     :subtitle="subtitleText"
     heading-id="player-performance-heading"
   >
@@ -90,17 +96,17 @@ const BENCHMARK_MARKER = [
       <ol
         class="perf-form__strip"
         :style="{ '--dot-count': Math.max(1, chronologicalDots.length) }"
-        aria-label="Результаты последних игр (слева направо: от ранних к последним)"
+        :aria-label="t('player.performance.formStripAria')"
       >
         <li
           v-for="dot in chronologicalDots"
           :key="dot.matchId"
           class="perf-form__dot"
           :class="dot.won ? 'perf-form__dot--win' : 'perf-form__dot--loss'"
-          :title="`${dot.heroName} · ${dot.won ? 'Победа' : 'Поражение'} · ${dot.kills}/${dot.deaths}/${dot.assists}`"
+          :title="`${dot.heroName} · ${dot.won ? t('player.performance.win') : t('player.performance.loss')} · ${dot.kills}/${dot.deaths}/${dot.assists}`"
         >
           <span class="sr-only">
-            {{ dot.heroName }}: {{ dot.won ? 'Победа' : 'Поражение' }}
+            {{ dot.heroName }}: {{ dot.won ? t('player.performance.win') : t('player.performance.loss') }}
           </span>
         </li>
       </ol>
@@ -128,27 +134,27 @@ const BENCHMARK_MARKER = [
     </div>
 
     <p v-else class="perf-card__fallback-note">
-      Для ранговой оценки S+..F нужно минимум 3 обычных или рейтинговых матча и доступные бенчмарки героев.
+      {{ t('player.performance.fallbackNote') }}
     </p>
 
     <!-- Compact average stats -->
     <dl class="perf-metrics">
       <UiStat
-        label="K / D / A"
+        :label="t('player.performance.metricKda')"
         :value="`${performance.avgKills} / ${performance.avgDeaths} / ${performance.avgAssists}`"
       />
       <UiStat
-        label="Душ / мин"
+        :label="t('player.performance.metricSoulsPerMin')"
         :value="formatSoulsExact(performance.avgSoulsPerMin)"
       />
       <UiStat
         v-if="performance.avgDamagePerMin !== null"
-        label="Урон / мин"
+        :label="t('player.performance.metricDamagePerMin')"
         :value="formatSoulsExact(performance.avgDamagePerMin)"
       />
       <UiStat
         v-if="performance.mvpTop3RatePct !== null"
-        label="Top-3 MVP"
+        :label="t('player.performance.metricMvpTop3')"
         :value="`${performance.mvpTop3RatePct}%`"
       />
     </dl>

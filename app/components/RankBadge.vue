@@ -19,16 +19,18 @@ const props = withDefaults(
     eyebrow: undefined,
     sub: undefined,
     labelSuffix: undefined,
-    unrankedLabel: 'Без ранга',
+    unrankedLabel: undefined,
     title: undefined,
   },
 )
+
+const { t } = useI18n()
 
 const isUnranked = computed(() => !props.rank || props.rank.tier === 0)
 
 const displayLabel = computed(() => {
   if (!props.rank || props.rank.tier === 0)
-    return props.unrankedLabel
+    return props.unrankedLabel ?? t('ui.unranked')
   return props.labelSuffix
     ? `${props.rank.label}${props.labelSuffix}`
     : props.rank.label

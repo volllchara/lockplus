@@ -1,0 +1,82 @@
+{
+  "app": {
+    "brand": "LOCK+",
+    "skipToContent": "Перейти к основному содержимому",
+    "brandHomeAria": "LOCK+ - На главную",
+    "mainNavAria": "Основная навигация"
+  },
+  "actions": {
+    "search": "Поиск",
+    "retry": "Повторить",
+    "goHome": "На главную",
+    "backToSearch": "Вернуться к поиску",
+    "backToOverview": "Обзор матча",
+    "close": "Закрыть",
+    "resetFilters": "Сбросить фильтры",
+    "showAll": "Показать все",
+    "collapse": "Свернуть",
+    "expand": "Развернуть"
+  },
+  "states": {
+    "loading": "Загрузка..."
+  },
+  "ui": {
+    "selectValueAria": "Выбор значения",
+    "statTooltipAria": "Пояснение: {label}",
+    "unranked": "Без ранга"
+  },
+  "units": {
+    "minShort": "{value}м",
+    "soulsPerMin": "душ/мин",
+    "hpPerMin": "/мин",
+    "pointsShort": "б.",
+    "unitsShort": "ед."
+  },
+  "stages": {
+    "early": "Ранняя игра",
+    "mid": "Мидгейм",
+    "late": "Лейтгейм"
+  },
+  "phases": {
+    "lane": "Линия",
+    "mid": "Мид",
+    "late": "Лейт"
+  },
+  "severity": {
+    "low": "Низкая",
+    "medium": "Средняя",
+    "high": "Критичная"
+  },
+  "roles": {
+    "carry": "Керри",
+    "frontline": "Фронтлайн",
+    "support": "Саппорт",
+    "balanced": "Универсал"
+  },
+  "pillars": {
+    "laning": "Линия",
+    "economy": "Экономика",
+    "combat": "Бой",
+    "utility": "Утилити",
+    "objectives": "Объекты",
+    "survival": "Выживаемость"
+  },
+  "verdicts": {
+    "mvp": "MVP",
+    "svp": "SVP",
+    "ruiner": "Низкий импакт",
+    "leaver": "Ливер",
+    "leaverAt": "Ливнул {time}",
+    "leftSafe": "Вышел после лива"
+  },
+  "ranks": {
+    "currentTooltip": "Текущий ранг игрока: {label}",
+    "matchTooltip": "Ранг в матче: {label}"
+  },
+  "rating": {
+    "popoverAria": "Разбор оценки {hero}: {grade} ({score}/99)",
+    "deltaFromMedian": "{role} · {delta} от медианы",
+    "keyDeficits": "Ключевые просадки:"
+  },
+  "playerFallback": "Игрок #{id}"
+}

@@ -24,6 +24,7 @@ import {
 import { computeMedianBadge } from '~~/shared/analyzer/ranks'
 import { isAbortError } from '~~/shared/utils/abort'
 import { sanitizeHttpsImageUrl } from '~~/shared/utils/search-query'
+import { translate } from '~/utils/i18n'
 import { DeadlockClientError, getApiClients, parseMatchId, runApiCall } from './api'
 import { BoundedTtlCache } from './cache'
 import { CancellableInFlightMap } from './concurrency'
@@ -166,7 +167,7 @@ function normalizeMatchPlayer(
 
   return {
     accountId: p.account_id,
-    personaName: profile?.name || `Игрок #${p.player_slot ?? index + 1}`,
+    personaName: profile?.name || translate('playerFallback', { id: p.player_slot ?? index + 1 }),
     avatarUrl: profile?.avatar ?? null,
     playerSlot: p.player_slot ?? index + 1,
     team: p.team === 1
@@ -270,12 +271,14 @@ export async function fetchNormalizedMatch(
       const clients = getApiClients()
       const payload = (await runApiCall(
         () => clients.matches.metadata({ matchId: numericId }, { signal: upstreamSignal }),
-        { notFoundMessage: 'Матч с таким ID не найден или ещё не проиндексирован в Deadlock API.' },
+        {
+          notFoundMessage: translate('api.matchNotFound'),
+        },
       )) as MatchMetadataPayload
 
       const info = payload.match_info
       if (!info || !Array.isArray(info.players) || info.players.length === 0) {
-        throw new DeadlockClientError(404, 'Метаданные матча не содержат списка игроков.')
+        throw new DeadlockClientError(404, translate('api.matchNoPlayers'))
       }
 
       const accountIds = info.players.map(p => p.account_id).filter(id => id > 0)
